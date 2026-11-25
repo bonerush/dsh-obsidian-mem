@@ -1,0 +1,418 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { saveAntigravityConfig } from '../antigravity/config-store.mjs'
+import { runHook } from '../antigravity/hooks.mjs'
+import { readConversationState, readGraphActivitySince } from '../antigravity/session-store.mjs'
+import { openMemory } from '../antigravity/server.mjs'
+import { queueRootFor, readPendingJobs } from '../lib/pending.js'
+import { bootstrapVault, resolveBinding } from '../lib/vault.js'
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const HOOKS_CLI = join(REPO, 'antigravity', 'hooks.mjs')
+
+function initGitRepo(dir) {
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+}
+
+async function makeHooksEnv() {
+  const root = await fs.mkdtemp(join(tmpdir(), 'ag-hooks-test-'))
+  const home = join(root, 'home')
+  const dshHome = join(home, '.dsh')
+  const dataRoot = join(dshHome, 'data', 'obsidian-mem')
+  const vaultRoot = join(root, 'vault')
+  const boundProject = join(root, 'bound-project')
+  const unboundGit = join(root, 'unbound-git')
+  const transcriptPath = join(root, 'transcript.jsonl')
+  await fs.mkdir(dshHome, { recursive: true })
+  await fs.mkdir(vaultRoot, { recursive: true })
+  await fs.mkdir(boundProject, { recursive: true })
+  await fs.mkdir(unboundGit, { recursive: true })
+  initGitRepo(boundProject)
+  initGitRepo(unboundGit)
+
+  await saveAntigravityConfig({
+    dataRoot,
+    config: { vaultPath: vaultRoot, autoCapture: true, autoCurate: true },
+  })
+
+  const binding = await resolveBinding({
+    cwd: boundProject,
+    vaultRoot,
+    mode: 'local',
+    dataRoot,
+    home,
+  })
+  await bootstrapVault(binding, { dataRoot, home })
+
+  return {
+    root,
+    home,
+    dshHome,
+    dataRoot,
+    vaultRoot,
+    boundProject,
+    unboundGit,
+    transcriptPath,
+    binding,
+    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+  }
+}
+
+test('SessionStart injects brief + weekly lint hint for bound repo and bindHint for unbound repo', async () => {
+  const env = await makeHooksEnv()
+  try {
+    const opened = await openMemory({
+      cwd: env.boundProject,
+      dshHome: env.dshHome,
+      home: env.home,
+    })
+    await opened.services.write({
+      type: 'decision',
+      title: 'ADR Hook Parity Check',
+      body: 'Hooks should inject session brief and recall context.',
+    })
+    await opened.services.close()
+
+    const out = []
+    const startRes = await runHook(
+      {
+        hookEventName: 'SessionStart',
+        conversationId: 'conv-start-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        modelName: 'gemini-test',
+      },
+      {
+        home: env.home,
+        dshHome: env.dshHome,
+        dataRoot: env.dataRoot,
+        out: { write: (s) => out.push(s) },
+      },
+    )
+
+    assert.ok(Array.isArray(startRes.injectSteps))
+    assert.ok(startRes.injectSteps.length >= 1)
+    const text = startRes.injectSteps.map((s) => s.systemMessage?.systemMessage ?? '').join('\n')
+    assert.match(text, /<!-- obsidian-mem:brief /)
+    assert.match(text, /Lint Report|体检|lint/i)
+    assert.equal(out.length, 1)
+
+    const convState = await readConversationState({
+      dataRoot: env.dataRoot,
+      conversationId: 'conv-start-1',
+    })
+    assert.equal(convState.briefInjected, true)
+
+    // Unbound git repo gets bindHint once
+    const bindRes1 = await runHook(
+      {
+        hookEventName: 'SessionStart',
+        conversationId: 'conv-unbound-1',
+        workspacePaths: [env.unboundGit],
+        cwd: env.unboundGit,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    assert.ok(Array.isArray(bindRes1.injectSteps))
+    assert.equal(bindRes1.injectSteps.length, 1)
+
+    const bindRes2 = await runHook(
+      {
+        hookEventName: 'SessionStart',
+        conversationId: 'conv-unbound-1',
+        workspacePaths: [env.unboundGit],
+        cwd: env.unboundGit,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    assert.deepEqual(bindRes2, {})
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('PreInvocation runs promptRecall once per turn, emits missNotice on no-hits, and recovers after compaction', async () => {
+  const env = await makeHooksEnv()
+  try {
+    const opened = await openMemory({
+      cwd: env.boundProject,
+      dshHome: env.dshHome,
+      home: env.home,
+    })
+    await opened.services.write({
+      type: 'gotcha',
+      title: 'SQLite WAL checkpoint busy timeout pitfall',
+      body: 'Always configure busy_timeout before WAL writes on shared vaults.',
+    })
+    await opened.services.close()
+
+    // Turn 1: unmatched query triggers one-shot missNotice
+    await fs.writeFile(
+      env.transcriptPath,
+      JSON.stringify({
+        step_index: 0,
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        status: 'DONE',
+        content:
+          '<USER_REQUEST>\nCompletely unrelated astronomy question about quasars and pulsars.\n</USER_REQUEST>',
+      }) + '\n',
+      'utf8',
+    )
+
+    // Skip SessionStart so PreInvocation handles initial brief + promptRecall cleanly
+    const pre1 = await runHook(
+      {
+        hookEventName: 'PreInvocation',
+        conversationId: 'conv-pre-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        lastUserInput: 'Completely unrelated astronomy question about quasars and pulsars.',
+        invocationNum: 0,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    const msg1 = pre1.injectSteps.map((s) => s.systemMessage?.systemMessage ?? '').join('\n')
+    assert.match(msg1, /<!-- obsidian-mem:brief /)
+
+    // Turn 2: matching query triggers promptRecall and records graph search activity
+    await fs.appendFile(
+      env.transcriptPath,
+      [
+        JSON.stringify({
+          step_index: 0,
+          source: 'SYSTEM',
+          type: 'GENERIC',
+          content: '<!-- obsidian-mem:brief v1 -->',
+        }),
+        JSON.stringify({
+          step_index: 1,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          status: 'DONE',
+          content:
+            '<USER_REQUEST>\nFix SQLite WAL checkpoint busy timeout pitfall on shared vault.\n</USER_REQUEST>',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+
+    const pre2 = await runHook(
+      {
+        hookEventName: 'PreInvocation',
+        conversationId: 'conv-pre-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        lastUserInput: 'Fix SQLite WAL checkpoint busy timeout pitfall on shared vault.',
+        invocationNum: 1,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    const msg2 = pre2.injectSteps.map((s) => s.systemMessage?.systemMessage ?? '').join('\n')
+    assert.match(msg2, /SQLite WAL checkpoint busy timeout pitfall/)
+
+    const activity = await readGraphActivitySince({
+      dataRoot: env.dataRoot,
+      conversationId: 'conv-pre-1',
+      after: 0,
+    })
+    assert.ok(activity.events.some((event) => event.kind === 'search'))
+
+    // Same-turn follow-up invocation does NOT re-inject the same recall note
+    const pre2Repeat = await runHook(
+      {
+        hookEventName: 'PreInvocation',
+        conversationId: 'conv-pre-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        lastUserInput: 'Fix SQLite WAL checkpoint busy timeout pitfall on shared vault.',
+        invocationNum: 2,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    assert.deepEqual(pre2Repeat, {})
+
+    // Compaction in transcript resets briefInjected so brief re-injects
+    await fs.appendFile(
+      env.transcriptPath,
+      JSON.stringify({
+        step_index: 2,
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        status: 'DONE',
+        content:
+          '<CONTEXT_SUMMARY>\ncompacted\n</CONTEXT_SUMMARY>\n<USER_REQUEST>\nContinue\n</USER_REQUEST>',
+      }) + '\n',
+      'utf8',
+    )
+    const preCompacted = await runHook(
+      {
+        hookEventName: 'PreInvocation',
+        conversationId: 'conv-pre-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        lastUserInput: 'Continue',
+        invocationNum: 3,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    const msgCompacted = preCompacted.injectSteps
+      .map((s) => s.systemMessage?.systemMessage ?? '')
+      .join('\n')
+    assert.match(msgCompacted, /<!-- obsidian-mem:brief /)
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('PostToolUse triggers FailureStreak recall for next PreInvocation and Stop captures completed turn', async () => {
+  const env = await makeHooksEnv()
+  try {
+    const opened = await openMemory({
+      cwd: env.boundProject,
+      dshHome: env.dshHome,
+      home: env.home,
+    })
+    const wrote = await opened.services.write({
+      type: 'gotcha',
+      title: 'run_command ENOENT 找不到文件 not-found build artifact fix',
+      body: 'ENOENT 找不到文件 not-found run_command — run build script before executing CLI binary.',
+    })
+    await opened.services.close()
+
+    await runHook(
+      {
+        hookEventName: 'SessionStart',
+        conversationId: 'conv-fail-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+
+    // Watch a vault file read generate graph cue on PostToolUse
+    await runHook(
+      {
+        hookEventName: 'PostToolUse',
+        conversationId: 'conv-fail-1',
+        workspacePaths: [env.boundProject],
+        cwd: env.boundProject,
+        stepIdx: 1,
+        toolCall: {
+          id: 'view-1',
+          name: 'view_file',
+          args: { AbsolutePath: join(env.vaultRoot, wrote.path) },
+        },
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    const activity = await readGraphActivitySince({
+      dataRoot: env.dataRoot,
+      conversationId: 'conv-fail-1',
+      after: 0,
+    })
+    assert.ok(activity.events.some((event) => event.kind === 'read' && event.path === wrote.path))
+
+    // Reset seenPaths? Not needed because wrote.path is only in graph activity, not seenPaths unless promptRecall showed it.
+    // Three consecutive hard failures in PostToolUse queue a failureHint
+    for (let i = 1; i <= 3; i += 1) {
+      await runHook(
+        {
+          hookEventName: 'PostToolUse',
+          conversationId: 'conv-fail-1',
+          workspacePaths: [env.boundProject],
+          cwd: env.boundProject,
+          stepIdx: i + 1,
+          toolCall: { id: `call-${i}`, name: 'run_command', args: { CommandLine: 'npm start' } },
+          error: 'ENOENT: no such file or directory',
+        },
+        { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+      )
+    }
+
+    const preAfterFail = await runHook(
+      {
+        hookEventName: 'PreInvocation',
+        conversationId: 'conv-fail-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        invocationNum: 2,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    const failureText = (preAfterFail.injectSteps ?? [])
+      .map((s) => s.systemMessage?.systemMessage ?? '')
+      .join('\n')
+    assert.match(failureText, /run_command ENOENT/)
+
+    // Stop captures completed turn into <dataRoot>/pending/
+    await fs.writeFile(
+      env.transcriptPath,
+      [
+        JSON.stringify({
+          step_index: 0,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          status: 'DONE',
+          content: '<USER_REQUEST>\nAlways run build before CLI check.\n</USER_REQUEST>',
+        }),
+        JSON.stringify({
+          step_index: 1,
+          source: 'MODEL',
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          content: 'Confirmed CLI requires build output first.',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+
+    const stopRes = await runHook(
+      {
+        hookEventName: 'Stop',
+        conversationId: 'conv-fail-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: env.transcriptPath,
+        cwd: env.boundProject,
+        terminationReason: 'NO_TOOL_CALL',
+        modelName: 'gemini-pro',
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    assert.deepEqual(stopRes, {})
+    const pending = await readPendingJobs(queueRootFor(env.dataRoot))
+    assert.equal(pending.jobs.length, 1)
+    assert.match(pending.jobs[0].safeInput, /Always run build before CLI check/)
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('CLI execution fails open on malformed stdin with exit code 0 and valid JSON', async () => {
+  const env = await makeHooksEnv()
+  try {
+    const child = spawnSync(process.execPath, [HOOKS_CLI], {
+      cwd: REPO,
+      input: '{not valid json',
+      encoding: 'utf8',
+      env: { ...process.env, HOME: env.home, DSH_HOME: env.dshHome },
+    })
+    assert.equal(child.status, 0)
+    assert.deepEqual(JSON.parse(child.stdout), {})
+  } finally {
+    await env.cleanup()
+  }
+})

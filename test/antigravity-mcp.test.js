@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import test from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { saveAntigravityConfig } from '../antigravity/config-store.mjs'
+import { readGraphActivitySince, updateConversationState } from '../antigravity/session-store.mjs'
+import {
+  callMemoryTool,
+  createMemoryPool,
+  jsonSchemaFor,
+  listTools,
+  openMemory,
+} from '../antigravity/server.mjs'
+import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tools.js'
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const SERVER = join(REPO, 'antigravity', 'server.mjs')
+
+function initGitRepo(dir) {
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+}
+
+async function makeTempMcpEnv() {
+  const root = await fs.mkdtemp(join(tmpdir(), 'ag-mcp-test-'))
+  const home = join(root, 'home')
+  const dshHome = join(home, '.dsh')
+  const vaultRoot = join(root, 'vault')
+  const projA = join(root, 'proj-a')
+  const projB = join(root, 'proj-b')
+  await fs.mkdir(dshHome, { recursive: true })
+  await fs.mkdir(vaultRoot, { recursive: true })
+  await fs.mkdir(projA, { recursive: true })
+  await fs.mkdir(projB, { recursive: true })
+  initGitRepo(projA)
+  initGitRepo(projB)
+  return {
+    root,
+    home,
+    dshHome,
+    dataRoot: join(dshHome, 'data', 'obsidian-mem'),
+    vaultRoot,
+    projA,
+    projB,
+    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+  }
+}
+
+test('listTools mirrors TOOL_NAMES and TOOL_PARAMETERS in order', () => {
+  const tools = listTools()
+  assert.deepEqual(
+    tools.map((t) => t.name),
+    TOOL_NAMES,
+  )
+  for (const tool of tools) {
+    assert.deepEqual(tool.inputSchema, jsonSchemaFor(TOOL_PARAMETERS[tool.name]))
+  }
+})
+
+test('openMemory inherits DSH cordis.patch.yml config and records graph activity on tool calls', async () => {
+  const env = await makeTempMcpEnv()
+  try {
+    const profileDir = join(env.dshHome, 'profiles', 'desktop')
+    await fs.mkdir(profileDir, { recursive: true })
+    await fs.writeFile(
+      join(profileDir, 'cordis.patch.yml'),
+      `- insert:\n    - id: obsidian-mem\n      name: dsh-obsidian-mem\n      config:\n        vaultPath: ${env.vaultRoot}\n`,
+      'utf8',
+    )
+
+    const opened = await openMemory({
+      cwd: env.projA,
+      dshHome: env.dshHome,
+      home: env.home,
+      conversationId: 'conv-mcp-1',
+    })
+    assert.equal(opened.config.vaultPath, env.vaultRoot)
+
+    const wrote = await callMemoryTool(
+      opened,
+      'mem_write',
+      {
+        type: 'decision',
+        title: 'Antigravity MCP uses shared DSH vault',
+        body: 'Verified via openMemory test.',
+      },
+      { conversationId: 'conv-mcp-1' },
+    )
+    assert.ok(wrote.id)
+
+    const activity = await readGraphActivitySince({
+      dataRoot: opened.dataRoot,
+      conversationId: 'conv-mcp-1',
+      after: 0,
+    })
+    assert.ok(activity.events.some((event) => event.kind === 'write' && event.path === wrote.path))
+
+    await opened.services.close()
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('createMemoryPool hot-reloads when antigravity-config.json changes', async () => {
+  const env = await makeTempMcpEnv()
+  try {
+    await saveAntigravityConfig({
+      dataRoot: env.dataRoot,
+      config: { vaultPath: env.vaultRoot, briefBudgetChars: 2400 },
+    })
+    const pool = createMemoryPool({
+      dshHome: env.dshHome,
+      home: env.home,
+    })
+    const first = await pool.acquire({ cwd: env.projA })
+    assert.equal(first.config.briefBudgetChars, 2400)
+
+    await saveAntigravityConfig({
+      dataRoot: env.dataRoot,
+      config: { vaultPath: env.vaultRoot, briefBudgetChars: 3600 },
+    })
+    const second = await pool.acquire({ cwd: env.projA })
+    assert.equal(second.config.briefBudgetChars, 3600)
+    assert.notEqual(first, second)
+
+    await pool.close()
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('stdio MCP server switches workspace dynamically across roots/list_changed and handles errors cleanly', async () => {
+  const env = await makeTempMcpEnv()
+  try {
+    await saveAntigravityConfig({
+      dataRoot: env.dataRoot,
+      config: { vaultPath: env.vaultRoot },
+    })
+    await updateConversationState({
+      dataRoot: env.dataRoot,
+      conversationId: 'conv-live-a',
+      workspacePaths: [env.projA],
+    })
+
+    const child = spawn(process.execPath, [SERVER], {
+      cwd: REPO,
+      env: {
+        ...process.env,
+        HOME: env.home,
+        DSH_HOME: env.dshHome,
+        OBSIDIAN_MEM_VAULT: env.vaultRoot,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    delete child.spawnargs
+    const lines = createInterface({ input: child.stdout })
+    try {
+      const iterator = lines[Symbol.asyncIterator]()
+      const send = (msg) => child.stdin.write(`${JSON.stringify(msg)}\n`)
+      const nextMsg = async () => {
+        const { value, done } = await iterator.next()
+        if (done) throw new Error('server closed unexpectedly')
+        return JSON.parse(value)
+      }
+
+      // 1. initialize with roots capability
+      send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-06-18', capabilities: { roots: { listChanged: true } } },
+      })
+      const initReply = await nextMsg()
+      assert.equal(initReply.id, 1)
+      assert.equal(initReply.result.serverInfo.name, 'dsh-obsidian-mem')
+
+      // Server immediately asks roots/list
+      const rootsReq1 = await nextMsg()
+      assert.equal(rootsReq1.method, 'roots/list')
+      send({
+        jsonrpc: '2.0',
+        id: rootsReq1.id,
+        result: { roots: [{ uri: pathToFileURL(env.projA).href }] },
+      })
+      send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+
+      // 2. Write note into workspace A
+      send({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'mem_write',
+          arguments: {
+            type: 'gotcha',
+            title: 'Workspace A pitfall marker',
+            body: 'Specific to proj-a only.',
+          },
+        },
+      })
+      const writeARes = await nextMsg()
+      assert.equal(writeARes.id, 2)
+      assert.notEqual(
+        writeARes.result.isError,
+        true,
+        writeARes.result.content?.[0]?.text ?? 'unexpected isError',
+      )
+      const parsedA = JSON.parse(writeARes.result.content[0].text)
+      assert.ok(parsedA.path.includes('proj-a'))
+
+      // 3. Switch active root to workspace B
+      await updateConversationState({
+        dataRoot: env.dataRoot,
+        conversationId: 'conv-live-b',
+        workspacePaths: [env.projB],
+      })
+      send({ jsonrpc: '2.0', method: 'notifications/roots/list_changed' })
+      const rootsReq2 = await nextMsg()
+      assert.equal(rootsReq2.method, 'roots/list')
+      send({
+        jsonrpc: '2.0',
+        id: rootsReq2.id,
+        result: { roots: [{ uri: pathToFileURL(env.projB).href }] },
+      })
+
+      send({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'mem_write',
+          arguments: {
+            type: 'gotcha',
+            title: 'Workspace B pitfall marker',
+            body: 'Specific to proj-b only.',
+          },
+        },
+      })
+      const writeBRes = await nextMsg()
+      assert.equal(writeBRes.id, 3)
+      assert.notEqual(
+        writeBRes.result.isError,
+        true,
+        writeBRes.result.content?.[0]?.text ?? 'unexpected isError',
+      )
+      const parsedB = JSON.parse(writeBRes.result.content[0].text)
+      assert.ok(parsedB.path.includes('proj-b'))
+
+      // 4. Searching in workspace B sees B's note, not A's (project scope isolation)
+      send({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'mem_search',
+          arguments: { query: 'Workspace pitfall marker', scope: 'project' },
+        },
+      })
+      const searchRes = await nextMsg()
+      const envelope = JSON.parse(searchRes.result.content[0].text)
+      assert.equal(
+        envelope.hits.some((hit) => hit.title.includes('Workspace B')),
+        true,
+      )
+      assert.equal(
+        envelope.hits.some((hit) => hit.title.includes('Workspace A')),
+        false,
+      )
+
+      // 5. Unknown tool returns isError without killing server
+      send({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: { name: 'mem_bogus', arguments: {} },
+      })
+      const errRes = await nextMsg()
+      assert.equal(errRes.result.isError, true)
+
+      child.stdin.end()
+    } finally {
+      lines.close()
+      if (child.exitCode === null) child.kill('SIGKILL')
+      await new Promise((resolveExit) => child.once('exit', resolveExit))
+    }
+  } finally {
+    await env.cleanup()
+  }
+})
