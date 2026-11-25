@@ -11,6 +11,17 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+- **Antigravity adapter (`antigravity/`)** — brings `dsh-obsidian-mem` parity to Antigravity without modifying `lib/` or adding dependencies:
+  - Read-only DSH `cordis.patch.yml` (profile + home) inheritance overlaid with atomic `0600` `<dataRoot>/antigravity-config.json` overrides and hot-reloaded `createSettingsEditor` (`antigravity/config-store.mjs`).
+  - Shared private cross-process conversation metadata, workspace mapping (`active.json`), monotonic graph activity JSONL, and `FailureStreak` snapshot persistence (`antigravity/session-store.mjs`).
+  - Streaming Antigravity `transcript.jsonl` / `transcript_full.jsonl` reader, `<USER_REQUEST>` extraction, `<CONTEXT_SUMMARY>` compaction detection, and idempotent turn projection into `lib/capture.js#enqueueTurn` (`antigravity/transcript-bridge.mjs`).
+  - Multi-workspace stdio MCP server (`antigravity/server.mjs`) exposing the exact six `mem_*` tool schemas (`TOOL_NAMES` / `TOOL_PARAMETERS`), dynamic `roots/list_changed` + `active.json` routing, hot config reload, and live graph cues.
+  - Native lifecycle hooks CLI (`antigravity/hooks.mjs`) for `SessionStart`, `PreInvocation`, `PostToolUse`, and `Stop` matching DSH brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, bounded due `autoCurate`, `promptRecall`, `FailureStreak`, and turn capture.
+  - Antigravity aux-pane UI sidecar (`antigravity/panel-host.mjs`, `antigravity/panel-index.html`, `antigravity/react-runtime.js`) serving unmodified `lib/client.js`, `lib/memory-panel.js`, graph worker/renderer, settings routes, and background `createQueueWorker` (`createHttpLlmRoute` + `autoReviewQueue`).
+  - Native plugin bundle & `--install` / `--check` generator (`antigravity/plugin/*`, `antigravity/prepare.mjs`).
+- **Remaining unverified / runtime boundaries**:
+  - Tested against isolated throwaway `DSH_HOME`, temporary vaults, real stdio child processes, HTTP panel/graph/settings servers, mock `SidecarApp` contracts, and synthetic DOM unit tests; interactive visual rendering inside the Electron webview iframe and live end-to-end model invocations inside Antigravity desktop require host UI observation.
+
 ## 2.2.0 — 2026-11-10
 
 ### Added

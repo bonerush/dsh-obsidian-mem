@@ -20,7 +20,7 @@
 | 写 | 回合结束或工具调用 | 一次无工具调用的蒸馏 → 严格 JSON 校验 → 事务写入 vault → 刷新索引 |
 | 审计 | 随时 | 侧边栏面板（概览 / 图谱 / 健康）、诊断事件、可重放的回执 |
 
-它**不是**：一个向量数据库、一个 SaaS、或一个接管你个人知识库的工具。它是"记忆协议 + 两个适配器"（DSH 宿主插件、Codex CLI 的 MCP + hooks 适配器），两个入口复用同一套 `lib/` 实现。
+它**不是**：一个向量数据库、一个 SaaS、或一个接管你个人知识库的工具。它是"记忆协议 + 三个适配器"（DSH 宿主插件、Codex CLI 的 MCP + hooks 适配器、以及 Antigravity 的多工作区 MCP + 全生命周期 hooks + aux-pane UI sidecar 适配器），三个入口复用同一套 `lib/` 实现。
 
 ---
 
@@ -142,7 +142,7 @@
 
 ---
 
-## 架构：一个协议，两个适配器，一套事务引擎
+## 架构：一个协议，三个适配器，一套事务引擎
 
 ```mermaid
 flowchart TB
@@ -150,6 +150,7 @@ flowchart TB
     direction LR
     dsh["DSH 宿主<br/>六个 mem_* 工具<br/>会话钩子：简报 / 召回<br/>插件页：面板、图谱、设置"]
     codex["Codex CLI<br/>MCP server<br/>SessionStart / UserPromptSubmit<br/>复用同一套 lib/ 与 vault"]
+    antigravity["Antigravity 插件<br/>多工作区 MCP server<br/>SessionStart / PreInvocation / PostToolUse / Stop<br/>aux-pane Memory sidecar + worker"]
   end
 
   subgraph libs["lib/：记忆协议的实现（依赖只能向下）"]
@@ -166,6 +167,7 @@ flowchart TB
 
   dsh --> entry
   codex --> entry
+  antigravity --> entry
   entry --> orch
   orch --> domain
   domain --> leaf
@@ -186,7 +188,7 @@ flowchart TB
 
 1. **产品是 vault**，不是这个插件：`lib/` 只是把会话、模型与时序翻译成 Markdown 的适配器；索引和缓存都能重建，vault 是唯一权威。
 2. **两条可靠链路**：读链在会话开始与每一轮注入预算化导航与少量片段；写链把提交回合放进持久队列，用一次无工具调用的模型调用抽取决策/踩坑/约定，再经事务引擎落盘。
-3. **一套实现服务两个入口**：DSH 宿主插件（工具 + 钩子 + 可选 web 路由）与 Codex（MCP server + 两个 hook），没有第二套记忆实现。
+3. **一套实现服务三个入口**：DSH 宿主插件（工具 + 钩子 + 可选 web 路由）、Codex（MCP server + 两个 hook）与 Antigravity（多工作区 MCP + 全生命周期钩子 + 原生 sidecar 面板 + 配置继承），没有第二套记忆实现。
 
 ### 一次会话里的三次读、一条写链
 
@@ -242,7 +244,7 @@ sequenceDiagram
 | 注入是带预算、带来源标记的**引用数据** | 防止 vault 内容被当成指令；超预算给分页而不是截断 |
 | turn/end 先落盘再调模型；成功后收据先写再删 job | 至少一次投递；重启不重复调用模型 |
 | 网络默认关闭；`egress: remote` 是显式决定 | 端点可以是本机或远端；默认不出网，凭据只以环境变量名出现 |
-| 六个工具是模型唯一接口，契约封闭 | 换 harness 不失语义；Codex 从同一份 `TOOL_PARAMETERS` 派生 |
+| 六个工具是模型唯一接口，契约封闭 | 换 harness 不失语义；Codex 与 Antigravity 从同一份 `TOOL_PARAMETERS` 派生 |
 | 诊断内容无关、永不抛错 | 可分享给 issue，且不泄露正文/路径/查询/密钥 |
 | 架构与文件大小是测试，不是口头约定 | 无环、只向下、同层不互引；变胖要显式决定 |
 
@@ -250,15 +252,15 @@ sequenceDiagram
 
 `lib/` 有 88 个模块，按 L0–L12 分层，依赖只能向下：入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
 
-### 两个入口
+### 三个入口
 
-| | DSH 宿主插件 | Codex CLI 适配器 |
-|---|---|---|
-| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks |
-| 读 | 会话开始/每轮注入简报与召回 | 同一个 brief 走 hook 输出；提示召回镜像 |
-| 写 | turn/end 后自动蒸馏 | 无回合边界，靠工具显式写 |
-| 面板 | 概览 / 图谱 / 健康 / 设置页 | 无（行为差异，不是缺陷） |
-| 共享 | vault 协议、事务与锁、检索策略、六个工具 schema、数据根、skill、frontmatter 词表 | 同左 |
+| | DSH 宿主插件 | Codex CLI 适配器 | Antigravity 适配器 |
+|---|---|---|---|
+| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks | 多工作区 MCP server + `hooks.json`（`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`）+ 原生 UI sidecar |
+| 读 | 会话开始/每轮注入简报与召回 | 同一个 brief 走 hook 输出；提示召回镜像 | 同一 brief、`bindHint`、hot 增量/续页、`weeklyLintHint`、`promptRecall`、`FailureStreak` 与压缩后恢复 |
+| 写 | turn/end 后自动蒸馏 | 无回合边界，靠工具显式写 | `Stop`（`NO_TOOL_CALL`）投影转录进 `$DSH_HOME/data/obsidian-mem/pending/`；sidecar `createQueueWorker` 经 HTTP 路由蒸馏 |
+| 面板 | 概览 / 图谱 / 健康 / 设置页 | 无（行为差异，不是缺陷） | Antigravity aux pane（`Memory`）承载概览 / 图谱 / 检索 / 健康 / 整理审阅与设置（写 `<dataRoot>/antigravity-config.json`，只读继承 DSH YAML） |
+| 共享 | vault 协议、事务与锁、检索策略、六个工具 schema、数据根、skill、frontmatter 词表 | 同左 | 同左 |
 
 ### 存储位置
 
@@ -348,7 +350,7 @@ DSH 插件详情页的"配置"区可以编辑全部字段（基础 / 采集与�
 | `retrievalEngine` | `hybrid` | `lexical` / `sparse` / `hybrid`；`hybrid` 在 provider 未配置时自动退回词法并记录原因 |
 | `retrievalProvider` | `enabled:false`、`egress:loopback` | `enabled` 后按 `egress`（loopback / remote）、`apiStyle`（embed / openai）、`endpoint`、`model`、`dimensions`、`timeoutMs`、`rerank` 配置 |
 | `retrievalProvider.apiKeyEnv` | `""` | **环境变量名**，不是密钥；请求前才读取，缺失 → `provider-credential` 且不打开 socket |
-| `distill.transport` | `host` | `host` 用宿主 llm（endpoint 必须为空）；`http` 由插件直接调 OpenAI 兼容 `/chat/completions`（Codex / TUI / CLI 也能蒸馏） |
+| `distill.transport` | `host` | `host` 用宿主 llm（endpoint 必须为空）；`http` 由插件直接调 OpenAI 兼容 `/chat/completions`（Codex / Antigravity / TUI / CLI 也能蒸馏） |
 | `distill.egress` / `endpoint` / `apiStyle` / `apiKeyEnv` | `loopback` / `""` / `openai-chat` / `""` | 与检索同一套 egress 规则；`http` 必须给 endpoint，`host` 禁止给 |
 | `distill.maxItems` / `minConfidence` | `12` / `0.75` | 超过上限整批拒绝；低于置信度进 Inbox |
 | `distill.maxInputChars` / `maxOutputTokens` / `timeoutMs` / `maxRetries` | `24000` / `4000` / `60000` / `3` | 失败是终态并保留原始输出，可显式重试 |
@@ -432,6 +434,7 @@ MIT。图谱 worker 内打包的 D3 模块（`d3-force` / `d3-quadtree` / `d3-di
 ## 更多文档
 
 - [`docs/guide/`](docs/guide/README.md)：一小时项目指南（概念、架构、会话、存储、可靠性、排障、Codex）
+- [`antigravity/README.md`](antigravity/README.md)：Antigravity 适配器总览、DSH 配置继承与本地安装（`node antigravity/prepare.mjs --install`）
 - [`docs/p0-compatibility.md`](docs/p0-compatibility.md)：宿主事实测量（会话、事件、`ctx.llm`、注入时序）
 - [`CHANGELOG.md`](CHANGELOG.md)：每个版本的能力与未验证清单
 - [`docs/dogfood-results.md`](docs/dogfood-results.md)、[`docs/smoke-results.md`](docs/smoke-results.md)：端到端运行记录

@@ -40,6 +40,13 @@
     "lib/user-source.js",
     "lib/habit-semantic.js",
     "lib/habit-store.js",
-    "lib/habit-curation.js"
+    "lib/habit-curation.js",
+    "antigravity/config-store.mjs",
+    "antigravity/session-store.mjs",
+    "antigravity/transcript-bridge.mjs",
+    "antigravity/server.mjs",
+    "antigravity/hooks.mjs",
+    "antigravity/panel-host.mjs",
+    "antigravity/prepare.mjs"
   ]
 }

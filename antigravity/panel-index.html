@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Obsidian Memory</title>
+  <script src="/preload.js"></script>
+  <style>
+    :root {
+      --ag-font: var(--font-family, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      --dsw-alias-bg-base: var(--background, #181a1f);
+      --dsw-alias-bg-layer-1: var(--card, #20232a);
+      --dsw-alias-bg-layer-2: var(--secondary, #272b34);
+      --dsw-alias-bg-overlay: var(--muted, #2f343f);
+      --dsw-alias-border-l1: var(--border, rgba(128, 128, 128, 0.24));
+      --dsw-alias-border-l2: var(--card-border, rgba(128, 128, 128, 0.36));
+      --dsw-alias-brand-primary: var(--primary, #5b8af0);
+      --dsw-alias-interactive-bg-hover: rgba(128, 128, 128, 0.12);
+      --dsw-alias-label-primary: var(--foreground, #e8eaed);
+      --dsw-alias-label-secondary: var(--secondary-foreground, #b4bac4);
+      --dsw-alias-label-tertiary: var(--muted-foreground, #8e96a3);
+      --dsw-alias-label-dimmed: var(--placeholder, #676f7d);
+      --dsw-alias-link: var(--primary, #7aa2f7);
+      --dsw-alias-state-business-primary: var(--primary, #7aa2f7);
+      --dsw-alias-state-error-primary: var(--error, #f7768e);
+      --dsw-alias-state-success-primary: #73daca;
+      --dsw-alias-state-warn-primary: #e0af68;
+      --dsw-font-s-strong-14: 600 14px/1.3 var(--ag-font);
+      --dsw-font-xs-13: 400 13px/1.5 var(--ag-font);
+      --dsw-font-xxs-12: 400 12px/1.6 var(--ag-font);
+      --dsw-font-xxs-strong-12: 600 12px/1.4 var(--ag-font);
+      --dsw-font-xxxs-11: 400 11px/1.5 var(--ag-font);
+      --dsw-font-xxxs-strong-11: 600 11px/1.35 var(--ag-font);
+      --dsw-shadow-lv1: 0 2px 8px rgba(0, 0, 0, 0.18);
+      --dsw-shadow-lv3: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--dsw-alias-bg-base);
+      color: var(--dsw-alias-label-primary);
+      font: var(--dsw-font-xxs-12);
+    }
+
+    #ag-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    #ag-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--dsw-alias-border-l1);
+      background: var(--dsw-alias-bg-layer-1);
+      flex: none;
+    }
+
+    #ag-toolbar-meta {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: var(--dsw-font-xxxs-11);
+      color: var(--dsw-alias-label-secondary);
+    }
+
+    #ag-settings-toggle {
+      padding: 4px 10px;
+      border: 1px solid var(--dsw-alias-border-l1);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--dsw-alias-label-primary);
+      font: var(--dsw-font-xxxs-strong-11);
+      cursor: pointer;
+      flex: none;
+    }
+
+    #ag-settings-toggle:hover {
+      background: var(--dsw-alias-interactive-bg-hover);
+    }
+
+    #ag-root {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #ag-settings-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      padding: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="ag-shell">
+    <div id="ag-toolbar">
+      <span id="ag-toolbar-meta">obsidian-mem</span>
+      <button id="ag-settings-toggle" type="button">Settings</button>
+    </div>
+    <div id="ag-root"></div>
+  </div>
+  <script type="module">
+    import * as React from '/react-runtime.js'
+
+    const nativeFetch = window.fetch.bind(window)
+    const tokenParam = new URLSearchParams(window.location.search).get('token')
+
+    window.fetch = (input, init = {}) => {
+      const urlText = typeof input === 'string' ? input : input?.url ?? ''
+      let normalized = urlText
+      if (normalized.startsWith('obsidian-mem/')) {
+        normalized = '/' + normalized
+      }
+      if (normalized.startsWith('/obsidian-mem/')) {
+        const headers = new Headers(init.headers || {})
+        headers.set('x-obsidian-mem-panel', '1')
+        if (!headers.has('content-type') && (init.method || 'GET').toUpperCase() !== 'GET') {
+          headers.set('content-type', 'application/json')
+        }
+        if (window.sidecar && typeof window.sidecar.fetch === 'function') {
+          return window.sidecar.fetch(normalized, { ...init, headers })
+        }
+        if (tokenParam) headers.set('X-Sidecar-Token', tokenParam)
+        return nativeFetch(normalized, { ...init, headers })
+      }
+      return nativeFetch(input, init)
+    }
+
+    function syncThemeMode() {
+      try {
+        const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
+        const hex = bg.match(/^#([0-9a-f]{6})$/iu)
+        let dark = true
+        if (hex) {
+          const n = parseInt(hex[1], 16)
+          const lum = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000
+          dark = lum < 128
+        }
+        if (dark) document.body.setAttribute('data-ds-dark-theme', '1')
+        else document.body.removeAttribute('data-ds-dark-theme')
+      } catch {
+        // Default styling remains usable if computed colors aren't hex.
+      }
+    }
+    syncThemeMode()
+    window.addEventListener('message', (event) => {
+      if (event?.data?.type === 'theme-change') {
+        queueMicrotask(syncThemeMode)
+      }
+    })
+
+    const registeredTabs = []
+    const registeredSlots = []
+    let listeners = new Set()
+
+    window.__ModuleLoader__ = {
+      load(mod) {
+        if (!mod || typeof mod.factory !== 'function') return
+        const plugin = mod.factory((name) => (name === 'react' ? React : null))
+        const ctx = {
+          effect(fn) {
+            fn()
+          },
+          betterSidebar: {
+            registerTab(tab) {
+              registeredTabs.push(tab)
+              for (const cb of listeners) cb()
+              return () => {}
+            },
+          },
+          inject(_deps, fn) {
+            const scoped = {
+              slots: {
+                inject(_slotName, inner) {
+                  inner()
+                },
+                register(meta, factory) {
+                  registeredSlots.push({ meta, factory })
+                  for (const cb of listeners) cb()
+                  return () => {}
+                },
+              },
+            }
+            fn(scoped)
+          },
+        }
+        plugin?.apply?.(ctx)
+      },
+    }
+
+    async function fetchSessionInfo(workspaceUris) {
+      const qs = new URLSearchParams()
+      const explicitSession =
+        window.sidecar?.conversationId ||
+        new URLSearchParams(window.location.search).get('sessionId') ||
+        new URLSearchParams(window.location.search).get('conversationId') ||
+        ''
+      if (explicitSession) qs.set('conversationId', explicitSession)
+      if (Array.isArray(workspaceUris) && workspaceUris.length > 0) {
+        qs.set('workspaceUri', workspaceUris[0])
+      }
+      const resp = await window.fetch('/obsidian-mem/antigravity/session?' + qs.toString())
+      if (!resp.ok) return { sessionId: explicitSession || null, cwd: null }
+      return resp.json()
+    }
+
+    function AppShell() {
+      const [mode, setMode] = React.useState('panel')
+      const [sessionInfo, setSessionInfo] = React.useState({ sessionId: null, cwd: null })
+      const [, forceUpdate] = React.useState(0)
+
+      React.useEffect(() => {
+        const bump = () => forceUpdate((n) => n + 1)
+        listeners.add(bump)
+        return () => listeners.delete(bump)
+      }, [])
+
+      React.useEffect(() => {
+        const btn = document.getElementById('ag-settings-toggle')
+        if (!btn) return undefined
+        const toggle = () => setMode((m) => (m === 'settings' ? 'panel' : 'settings'))
+        btn.textContent = mode === 'settings' ? 'Panel' : 'Settings'
+        btn.addEventListener('click', toggle)
+        return () => btn.removeEventListener('click', toggle)
+      }, [mode])
+
+      React.useEffect(() => {
+        const meta = document.getElementById('ag-toolbar-meta')
+        if (meta) {
+          meta.textContent = sessionInfo.cwd
+            ? sessionInfo.cwd.split(/[\\/]/).filter(Boolean).pop() || 'obsidian-mem'
+            : 'obsidian-mem'
+        }
+      }, [sessionInfo.cwd])
+
+      React.useEffect(() => {
+        let alive = true
+        async function refresh(uris) {
+          try {
+            const info = await fetchSessionInfo(uris)
+            if (alive) setSessionInfo(info)
+          } catch {
+            // Best-effort polling keeps previous session visible.
+          }
+        }
+        void (async () => {
+          const initialUris = window.sidecar?.getWorkspaceUris
+            ? await window.sidecar.getWorkspaceUris().catch(() => [])
+            : []
+          await refresh(initialUris)
+        })()
+
+        const unsubWorkspace = window.sidecar?.onWorkspaceChange
+          ? window.sidecar.onWorkspaceChange((uris) => void refresh(uris))
+          : () => {}
+        const timer = setInterval(() => {
+          void (async () => {
+            const uris = window.sidecar?.getWorkspaceUris
+              ? await window.sidecar.getWorkspaceUris().catch(() => [])
+              : []
+            await refresh(uris)
+          })()
+        }, 4000)
+        return () => {
+          alive = false
+          unsubWorkspace()
+          clearInterval(timer)
+        }
+      }, [])
+
+      const tab = registeredTabs[0] ?? null
+      const settingsSlot = registeredSlots[0] ?? null
+
+      if (mode === 'settings' && settingsSlot) {
+        return React.createElement(
+          'div',
+          { id: 'ag-settings-scroll' },
+          settingsSlot.factory({ view: 'detail' }),
+        )
+      }
+      if (tab) {
+        return tab.component({
+          scope: { sessionId: sessionInfo.sessionId },
+          visible: true,
+        })
+      }
+      return React.createElement(
+        'div',
+        { style: { padding: '16px', color: 'var(--dsw-alias-label-secondary)' } },
+        'Loading memory panel…',
+      )
+    }
+
+    await import('/obsidian-mem/client.js')
+    React.render(React.createElement(AppShell, null), document.getElementById('ag-root'))
+  </script>
+</body>
+</html>

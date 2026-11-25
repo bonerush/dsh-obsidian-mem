@@ -20,7 +20,7 @@ Three chains make up the whole system:
 | Write | turn end or a tool call | one tool-free distillation call → strict JSON validation → transactional write into the vault → index refresh |
 | Audit | any time | sidebar panel (overview / graph / health), diagnostic events, replayable receipts |
 
-It is **not** a vector database, a SaaS, or a tool that takes over your personal knowledge base. It is a memory protocol plus two adapters (the DSH host plugin and a Codex CLI MCP + hooks adapter) sharing a single `lib/` implementation.
+It is **not** a vector database, a SaaS, or a tool that takes over your personal knowledge base. It is a memory protocol plus three adapters (the DSH host plugin, a Codex CLI MCP + hooks adapter, and an Antigravity plugin with MCP + lifecycle hooks + aux-pane UI sidecar) sharing a single `lib/` implementation.
 
 ---
 
@@ -142,7 +142,7 @@ The revert removed only the visualization (`lib/semantic-map.js`, `lib/recall-tr
 
 ---
 
-## Architecture: one protocol, two adapters, one transaction engine
+## Architecture: one protocol, three adapters, one transaction engine
 
 ```mermaid
 flowchart TB
@@ -150,6 +150,7 @@ flowchart TB
     direction LR
     dsh["DSH host<br/>six mem_* tools<br/>session hooks: brief / recall<br/>plugin page: panel, graph, settings"]
     codex["Codex CLI<br/>MCP server<br/>SessionStart / UserPromptSubmit<br/>shares lib/ and the vault"]
+    antigravity["Antigravity plugin<br/>multi-workspace MCP<br/>SessionStart / PreInvocation / PostToolUse / Stop<br/>aux-pane Memory sidecar + worker"]
   end
 
   subgraph libs["lib/: the memory protocol (imports only downward)"]
@@ -166,6 +167,7 @@ flowchart TB
 
   dsh --> entry
   codex --> entry
+  antigravity --> entry
   entry --> orch
   orch --> domain
   domain --> leaf
@@ -186,7 +188,7 @@ In three sentences:
 
 1. **The product is the vault**, not the plugin: `lib/` only translates sessions, models and timing into Markdown; the index and caches are rebuildable, and the vault is the only authority.
 2. **Two reliable chains**: the read chain injects budgeted navigation and a few snippets at session start and on every turn; the write chain stages a committed turn in a durable queue, makes one tool-free model call to extract decisions/pitfalls/conventions, and applies them through the transaction engine.
-3. **One implementation serves two entry points**: the DSH host plugin (tools + hooks + optional web routes) and Codex (an MCP server + two hooks); there is no second memory implementation.
+3. **One implementation serves three entry points**: the DSH host plugin (tools + hooks + optional web routes), Codex (an MCP server + two hooks), and Antigravity (multi-workspace MCP + full lifecycle hooks + native sidecar panel + config inheritance); there is no second memory implementation.
 
 ### Three reads and one write chain per session
 
@@ -242,7 +244,7 @@ sequenceDiagram
 | Injection is budgeted, source-tagged **quoted data** | Vault content must not become instructions; over-budget content is paged, not truncated |
 | `turn/end` persists before any model call; the receipt is written before the job is deleted | At-least-once delivery; a restart never re-calls the model for the same work |
 | Network is off by default; `egress: remote` is an explicit decision | Endpoints may be local or remote; credentials appear only as environment-variable names |
-| The six tools are the model's only interface, with a closed contract | Changing harness does not lose semantics; Codex derives from the same `TOOL_PARAMETERS` |
+| The six tools are the model's only interface, with a closed contract | Changing harness does not lose semantics; Codex and Antigravity derive from the same `TOOL_PARAMETERS` |
 | Diagnostics are content-blind and never throw | They can be attached to an issue without leaking bodies, paths, queries or keys |
 | Architecture and file size are tests, not conventions | No cycles, downward-only, no same-layer imports; growth requires an explicit decision |
 
@@ -250,15 +252,15 @@ sequenceDiagram
 
 `lib/` has 88 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
-### Two entry points
+### Three entry points
 
-| | DSH host plugin | Codex CLI adapter |
-|---|---|---|
-| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks |
-| Read | brief and recall injected at session start / each turn | the same brief through hook output; prompt recall mirrored |
-| Write | automatic distillation after `turn/end` | no turn boundary; notes via explicit tool calls |
-| Panel | overview / graph / health / settings page | none (a behavioural difference, not a defect) |
-| Shared | vault protocol, transaction and locks, retrieval policy, six-tool schema, data root, skill, frontmatter vocabulary | same |
+| | DSH host plugin | Codex CLI adapter | Antigravity adapter |
+|---|---|---|---|
+| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks | Multi-workspace MCP server + `hooks.json` (`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`) + native UI sidecar |
+| Read | brief and recall injected at session start / each turn | the same brief through hook output; prompt recall mirrored | same brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, `promptRecall`, `FailureStreak`, compaction recovery |
+| Write | automatic distillation after `turn/end` | no turn boundary; notes via explicit tool calls | `Stop` (`NO_TOOL_CALL`) projects transcript into `$DSH_HOME/data/obsidian-mem/pending/`; sidecar `createQueueWorker` distils via HTTP route |
+| Panel | overview / graph / health / settings page | none (a behavioural difference, not a defect) | Antigravity aux pane (`Memory`) hosting overview / graph / search / health / curation review + settings (`antigravity-config.json`, inheriting DSH YAML read-only) |
+| Shared | vault protocol, transaction and locks, retrieval policy, six-tool schema, data root, skill, frontmatter vocabulary | same | same |
 
 ### Where data lives
 
@@ -346,7 +348,7 @@ The DSH plugin detail page's configuration section edits every field (Basic / Ca
 | `retrievalEngine` | `hybrid` | `lexical` / `sparse` / `hybrid`; with no provider configured, hybrid falls back to lexical and records why |
 | `retrievalProvider` | `enabled:false`, `egress:loopback` | once enabled: `egress` (loopback / remote), `apiStyle` (embed / openai), `endpoint`, `model`, `dimensions`, `timeoutMs`, `rerank` |
 | `retrievalProvider.apiKeyEnv` | `""` | the **environment-variable name**, not the secret; read immediately before the request; missing → `provider-credential` with no socket opened |
-| `distill.transport` | `host` | `host` uses the host llm (endpoint must be empty); `http` calls an OpenAI-compatible `/chat/completions` directly, so Codex / TUI / CLI can distil too |
+| `distill.transport` | `host` | `host` uses the host llm (endpoint must be empty); `http` calls an OpenAI-compatible `/chat/completions` directly, so Codex / Antigravity / TUI / CLI can distil too |
 | `distill.egress` / `endpoint` / `apiStyle` / `apiKeyEnv` | `loopback` / `""` / `openai-chat` / `""` | same egress rules as retrieval; `http` requires an endpoint, `host` forbids one |
 | `distill.maxItems` / `minConfidence` | `12` / `0.75` | over-limit batches are refused whole; below min confidence goes to the Inbox |
 | `distill.maxInputChars` / `maxOutputTokens` / `timeoutMs` / `maxRetries` | `24000` / `4000` / `60000` / `3` | failure is terminal and keeps the raw output; retry is explicit |
@@ -428,6 +430,7 @@ MIT. The D3 modules bundled into the graph worker (`d3-force` / `d3-quadtree` / 
 ## Further documentation
 
 - [`docs/guide/`](docs/guide/README.md): the one-hour project guide (concepts, architecture, sessions, storage, reliability, troubleshooting, Codex)
+- [`antigravity/README.md`](antigravity/README.md): Antigravity adapter overview, DSH config inheritance, and installation (`node antigravity/prepare.mjs --install`)
 - [`docs/p0-compatibility.md`](docs/p0-compatibility.md): measured host facts (sessions, events, `ctx.llm`, injection timing)
 - [`CHANGELOG.md`](CHANGELOG.md): capabilities and unverified items for every version
 - [`docs/dogfood-results.md`](docs/dogfood-results.md) and [`docs/smoke-results.md`](docs/smoke-results.md): end-to-end run records
