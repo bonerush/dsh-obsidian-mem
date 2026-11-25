@@ -5,6 +5,20 @@
 export const Fragment = Symbol('obsidian-mem.Fragment')
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
+const SVG_ATTR_ALIASES = new Map([
+  ['strokeWidth', 'stroke-width'],
+  ['strokeLinecap', 'stroke-linecap'],
+  ['strokeLinejoin', 'stroke-linejoin'],
+  ['strokeMiterlimit', 'stroke-miterlimit'],
+  ['strokeDasharray', 'stroke-dasharray'],
+  ['strokeDashoffset', 'stroke-dashoffset'],
+  ['strokeOpacity', 'stroke-opacity'],
+  ['fillOpacity', 'fill-opacity'],
+  ['fillRule', 'fill-rule'],
+  ['clipRule', 'clip-rule'],
+  ['clipPath', 'clip-path'],
+  ['textAnchor', 'text-anchor'],
+])
 const UNITLESS_STYLES = new Set([
   'animationIterationCount',
   'aspectRatio',
@@ -282,6 +296,11 @@ function bindEvent(fiber, dom, propName, handler) {
   fiber.listeners.set(propName, [[rawEvent, handler]])
 }
 
+function normalizeAttributeName(key, isSvg) {
+  if (isSvg && SVG_ATTR_ALIASES.has(key)) return SVG_ATTR_ALIASES.get(key)
+  return key
+}
+
 function updateDomProps(fiber, dom, prevProps, nextProps, isSvg) {
   for (const key of Object.keys(prevProps)) {
     if (key === 'children') continue
@@ -294,8 +313,10 @@ function updateDomProps(fiber, dom, prevProps, nextProps, isSvg) {
         dom.removeAttribute('class')
       } else if (key === 'htmlFor') {
         dom.removeAttribute('for')
+      } else if (key === 'tabIndex') {
+        dom.removeAttribute('tabindex')
       } else {
-        dom.removeAttribute(key)
+        dom.removeAttribute(normalizeAttributeName(key, isSvg))
       }
     }
   }
@@ -315,6 +336,13 @@ function updateDomProps(fiber, dom, prevProps, nextProps, isSvg) {
     } else if (key === 'htmlFor') {
       if (value == null || value === false) dom.removeAttribute('for')
       else dom.setAttribute('for', String(value))
+    } else if (key === 'tabIndex') {
+      if (value === null || value === undefined || value === false) {
+        dom.removeAttribute('tabindex')
+      } else {
+        dom.tabIndex = Number(value)
+        dom.setAttribute('tabindex', String(value))
+      }
     } else if (key === 'value') {
       const nextVal = value == null ? '' : String(value)
       if (dom.value !== nextVal) dom.value = nextVal
@@ -322,18 +350,23 @@ function updateDomProps(fiber, dom, prevProps, nextProps, isSvg) {
       const checked = Boolean(value)
       if (dom.checked !== checked) dom.checked = checked
     } else if (typeof value === 'boolean') {
+      const attrName = normalizeAttributeName(key, isSvg)
+      if (key.startsWith('aria-')) {
+        dom.setAttribute(attrName, value ? 'true' : 'false')
+        continue
+      }
       if (
         !isSvg &&
         (key === 'disabled' || key === 'readOnly' || key === 'selected' || key === 'multiple')
       ) {
         dom[key] = value
       }
-      if (value) dom.setAttribute(key, '')
-      else dom.removeAttribute(key)
+      if (value) dom.setAttribute(attrName, '')
+      else dom.removeAttribute(attrName)
     } else if (value === null || value === undefined) {
-      dom.removeAttribute(key)
+      dom.removeAttribute(normalizeAttributeName(key, isSvg))
     } else {
-      dom.setAttribute(key, String(value))
+      dom.setAttribute(normalizeAttributeName(key, isSvg), String(value))
     }
   }
 }
@@ -554,6 +587,11 @@ function mountOrUpdate(parentDom, prevFiber, vnode, parentIsSvg) {
     vnode.props.children ?? [],
     childSvg,
   )
+  // Re-apply <select value> after <option> children exist so initial mount picks the right option.
+  if (tag === 'select' && Object.hasOwn(vnode.props, 'value')) {
+    const nextVal = vnode.props.value == null ? '' : String(vnode.props.value)
+    if (fiber.dom.value !== nextVal) fiber.dom.value = nextVal
+  }
 
   if (prevRef !== vnode.ref) {
     if (prevRef) setRef(prevRef, null)

@@ -555,18 +555,20 @@ export async function createPanelRuntime(options = {}) {
  */
 export function attachToSidecarApp(app, runtime, { ResponseClass = null } = {}) {
   const wrapResponse = (reply) => {
-    const contentType = reply.headers?.['content-type'] ?? 'application/json; charset=utf-8'
+    const headers = { ...(reply.headers ?? {}) }
+    const contentType = headers['content-type'] ?? 'application/json; charset=utf-8'
+    delete headers['content-type']
     if (ResponseClass !== null) {
       return new ResponseClass(reply.body, {
         status: reply.status,
         contentType,
-        headers: reply.headers,
+        headers,
       })
     }
     return {
       status: reply.status,
       contentType,
-      headers: reply.headers,
+      headers,
       body: reply.body,
     }
   }

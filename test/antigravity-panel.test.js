@@ -164,8 +164,20 @@ test('micro-React runtime handles hooks, keyed reconciliation, SVG namespace, re
         { ref: refObj, className: 'box' },
         h(
           'svg',
-          { width: 24, height: 24, viewBox: '0 0 24 24' },
+          {
+            width: 24,
+            height: 24,
+            viewBox: '0 0 24 24',
+            strokeWidth: 1.7,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+          },
           h('circle', { cx: 12, cy: 12, r: 4 }),
+        ),
+        h(
+          'button',
+          { type: 'button', role: 'tab', 'aria-selected': count > 0, tabIndex: count },
+          `${id}:${count}:${doubled}`,
         ),
         h('span', null, `${id}:${count}:${doubled}`),
         h('input', {
@@ -173,6 +185,12 @@ test('micro-React runtime handles hooks, keyed reconciliation, SVG namespace, re
           value: String(count),
           onChange: (e) => setCount(Number(e.target.value)),
         }),
+        h(
+          'select',
+          { value: count > 0 ? 'b' : 'a' },
+          h('option', { value: 'a' }, 'A'),
+          h('option', { value: 'b' }, 'B'),
+        ),
       )
     }
 
@@ -180,24 +198,32 @@ test('micro-React runtime handles hooks, keyed reconciliation, SVG namespace, re
     await new Promise((resolveTick) => setTimeout(resolveTick, 20))
 
     assert.equal(container.childNodes[0].attributes.get('class'), 'box')
-    assert.equal(container.childNodes[0].childNodes[0].namespaceURI, 'http://www.w3.org/2000/svg')
-    assert.equal(
-      container.childNodes[0].childNodes[0].childNodes[0].namespaceURI,
-      'http://www.w3.org/2000/svg',
-    )
+    const svgEl = container.childNodes[0].childNodes[0]
+    assert.equal(svgEl.namespaceURI, 'http://www.w3.org/2000/svg')
+    assert.equal(svgEl.attributes.get('viewBox'), '0 0 24 24')
+    assert.equal(svgEl.attributes.get('stroke-width'), '1.7')
+    assert.equal(svgEl.attributes.get('stroke-linecap'), 'round')
+    assert.equal(svgEl.attributes.get('stroke-linejoin'), 'round')
+    assert.equal(svgEl.childNodes[0].namespaceURI, 'http://www.w3.org/2000/svg')
+    const tabBtn = container.childNodes[0].childNodes[1]
+    assert.equal(tabBtn.attributes.get('aria-selected'), 'false')
+    const selectEl = container.childNodes[0].childNodes[4]
+    assert.equal(selectEl.value, 'a')
     assert.ok(events.includes('layout-mount:a:div'))
     assert.ok(events.includes('effect:a:0'))
 
     triggerUpdate()
     await new Promise((resolveTick) => setTimeout(resolveTick, 20))
-    assert.equal(container.childNodes[0].childNodes[1].childNodes[0].textContent, 'a:1:2')
+    assert.equal(container.childNodes[0].childNodes[2].childNodes[0].textContent, 'a:1:2')
+    assert.equal(tabBtn.attributes.get('aria-selected'), 'true')
+    assert.equal(selectEl.value, 'b')
     assert.ok(events.includes('layout-cleanup:a:0'))
 
-    const inputEl = container.childNodes[0].childNodes[2]
+    const inputEl = container.childNodes[0].childNodes[3]
     inputEl.value = '7'
     inputEl.dispatch('input')
     await new Promise((resolveTick) => setTimeout(resolveTick, 20))
-    assert.equal(container.childNodes[0].childNodes[1].childNodes[0].textContent, 'a:7:14')
+    assert.equal(container.childNodes[0].childNodes[2].childNodes[0].textContent, 'a:7:14')
 
     React.render(null, container)
     await new Promise((resolveTick) => setTimeout(resolveTick, 20))
@@ -243,6 +269,8 @@ test('panel-host standalone server serves HTML shell, client assets, panel/graph
     assert.match(html, /--dsw-alias-bg-base/)
     assert.match(html, /__ModuleLoader__/)
     assert.match(html, /\/obsidian-mem\/client\.js/)
+    // window.sidecar.fetch calls global fetch internally; calling it inside window.fetch causes recursion.
+    assert.doesNotMatch(html, /window\.sidecar\.fetch\(/)
 
     for (const assetPath of [
       '/react-runtime.js',

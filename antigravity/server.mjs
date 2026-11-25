@@ -14,6 +14,13 @@ import { searchEnvelope } from '../lib/tool-schema.js'
 import { TOOL_NAMES, TOOL_PARAMETERS, createMemoryServices } from '../lib/tools.js'
 
 import { loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
+import {
+  PANEL_RESOURCE_URI,
+  createMcpAppController,
+  isUiTool,
+  listUiTools,
+  readPanelResourceHtml,
+} from './mcp-app.mjs'
 import { appendGraphActivity, readActiveSession } from './session-store.mjs'
 
 /** The MCP protocol revision this server advertises. */
@@ -296,6 +303,8 @@ export async function serve(io = {}) {
   const dshHome = resolveDshHome(io.dshHome, home)
   const dataRoot = io.dataRoot ?? resolveDataRoot(dshHome)
   const pool = createMemoryPool({ home, dshHome, dataRoot }, io.open ?? openMemory)
+  /** @type {ReturnType<typeof createMcpAppController> | null} */
+  let mcpApp = null
 
   const send = (message) => output.write(`${JSON.stringify(message)}\n`)
   const fixedCwd = process.env.OBSIDIAN_MEM_CWD ?? null
@@ -351,9 +360,27 @@ export async function serve(io = {}) {
     return { cwd: process.cwd(), conversationId: active?.conversationId ?? null }
   }
 
+  const getMcpApp = () => {
+    if (mcpApp === null) {
+      mcpApp = createMcpAppController({
+        home,
+        dshHome,
+        dataRoot,
+        resolveContext,
+        getMemoryHandle: (opts) => pool.acquire(opts),
+      })
+    }
+    return mcpApp
+  }
+
   const handleToolCall = async (id, params) => {
     const name = params?.name
     try {
+      if (isUiTool(name)) {
+        const result = await getMcpApp().callTool(name, params?.arguments ?? {})
+        send({ jsonrpc: '2.0', id, result })
+        return
+      }
       const { cwd, conversationId } = await resolveContext()
       const opened = await pool.acquire({ cwd, conversationId })
       const result = await callMemoryTool(opened, name, params?.arguments ?? {}, {
@@ -406,7 +433,10 @@ export async function serve(io = {}) {
           id,
           result: {
             protocolVersion: typeof asked === 'string' ? asked : PROTOCOL_VERSION,
-            capabilities: { tools: {} },
+            capabilities: {
+              tools: {},
+              resources: { subscribe: false, listChanged: false },
+            },
             serverInfo: SERVER_INFO,
           },
         })
@@ -418,9 +448,56 @@ export async function serve(io = {}) {
       case 'ping':
         send({ jsonrpc: '2.0', id, result: {} })
         return
-      case 'tools/list':
-        send({ jsonrpc: '2.0', id, result: { tools: listTools() } })
+      case 'prompts/list':
+        send({ jsonrpc: '2.0', id, result: { prompts: [] } })
         return
+      case 'tools/list':
+        send({ jsonrpc: '2.0', id, result: { tools: [...listTools(), ...listUiTools()] } })
+        return
+      case 'resources/list':
+        send({
+          jsonrpc: '2.0',
+          id,
+          result: {
+            resources: [
+              {
+                uri: PANEL_RESOURCE_URI,
+                name: 'Obsidian Memory Panel',
+                description:
+                  'Interactive project memory overview, knowledge graph, search, health curation queue, and settings panel',
+                mimeType: 'text/html;profile=mcp-app',
+                _meta: { ui: { prefersBorder: false } },
+              },
+            ],
+          },
+        })
+        return
+      case 'resources/read': {
+        if (params?.uri !== PANEL_RESOURCE_URI) {
+          send({
+            jsonrpc: '2.0',
+            id,
+            error: { code: -32602, message: `unknown resource uri: ${String(params?.uri)}` },
+          })
+          return
+        }
+        const html = await readPanelResourceHtml()
+        send({
+          jsonrpc: '2.0',
+          id,
+          result: {
+            contents: [
+              {
+                uri: PANEL_RESOURCE_URI,
+                mimeType: 'text/html;profile=mcp-app',
+                text: html,
+                _meta: { ui: { prefersBorder: false } },
+              },
+            ],
+          },
+        })
+        return
+      }
       case 'tools/call':
         await handleToolCall(id, params)
         return
@@ -455,10 +532,12 @@ export async function serve(io = {}) {
 
   await new Promise((resolveClose) => lines.on('close', resolveClose))
   await working
+  if (mcpApp !== null) await mcpApp.close().catch(() => {})
   await pool.close()
   return {
     close: async () => {
       lines.close()
+      if (mcpApp !== null) await mcpApp.close().catch(() => {})
       await pool.close()
     },
   }

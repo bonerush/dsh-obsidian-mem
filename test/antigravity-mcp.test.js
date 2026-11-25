@@ -281,6 +281,98 @@ test('stdio MCP server switches workspace dynamically across roots/list_changed 
       const errRes = await nextMsg()
       assert.equal(errRes.result.isError, true)
 
+      // 6. MCP App metadata, UI resource & in-process RPC bridge for Antigravity left sidebar
+      send({ jsonrpc: '2.0', id: 6, method: 'tools/list' })
+      const toolsListRes = await nextMsg()
+      const panelTool = toolsListRes.result.tools.find((item) => item.name === 'mem_panel')
+      const rpcTool = toolsListRes.result.tools.find((item) => item.name === 'mem_app_rpc')
+      assert.ok(panelTool)
+      assert.equal(panelTool._meta?.ui?.resourceUri, 'ui://obsidian-mem/panel.html')
+      assert.ok(
+        panelTool._meta?.['com.google.antigravity/ui']?.entrypoints?.some(
+          (entry) => entry.type === 'global',
+        ),
+      )
+      assert.deepEqual(rpcTool?._meta?.ui?.visibility, ['app'])
+
+      send({ jsonrpc: '2.0', id: 7, method: 'resources/list' })
+      const resList = await nextMsg()
+      assert.equal(resList.result.resources[0].uri, 'ui://obsidian-mem/panel.html')
+      assert.equal(resList.result.resources[0].mimeType, 'text/html;profile=mcp-app')
+
+      send({
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'resources/read',
+        params: { uri: 'ui://obsidian-mem/panel.html' },
+      })
+      const resRead = await nextMsg()
+      const appHtml = resRead.result.contents[0].text
+      assert.match(appHtml, /ui\/initialize/)
+      assert.doesNotMatch(appHtml, /<script[^>]+src=/i)
+
+      send({
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'tools/call',
+        params: { name: 'mem_panel', arguments: {} },
+      })
+      const panelCallRes = await nextMsg()
+      assert.equal(panelCallRes.result.structuredContent.initialView, 'overview')
+      assert.ok(panelCallRes.result.structuredContent.activeSession.sessionId)
+
+      send({
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: {
+          name: 'mem_app_rpc',
+          arguments: { action: 'panel', payload: { action: 'overview' } },
+        },
+      })
+      const appOverviewRes = await nextMsg()
+      assert.equal(appOverviewRes.result.structuredContent.ok, true)
+      assert.equal(appOverviewRes.result.structuredContent.value.project.state, 'bound')
+
+      send({
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: {
+          name: 'mem_app_rpc',
+          arguments: { action: 'graph', payload: { action: 'snapshot', scope: 'all' } },
+        },
+      })
+      const appGraphRes = await nextMsg()
+      assert.equal(appGraphRes.result.structuredContent.ok, true)
+      assert.ok(appGraphRes.result.structuredContent.value.nodes.length >= 1)
+
+      send({
+        jsonrpc: '2.0',
+        id: 12,
+        method: 'tools/call',
+        params: {
+          name: 'mem_app_rpc',
+          arguments: { action: 'settings', payload: { action: 'read' } },
+        },
+      })
+      const appSettingsRes = await nextMsg()
+      assert.equal(appSettingsRes.result.structuredContent.ok, true)
+      assert.equal(appSettingsRes.result.structuredContent.value.writable, true)
+
+      send({
+        jsonrpc: '2.0',
+        id: 13,
+        method: 'tools/call',
+        params: {
+          name: 'mem_app_rpc',
+          arguments: { action: 'read_note', payload: { path: parsedB.path } },
+        },
+      })
+      const appNoteRes = await nextMsg()
+      assert.equal(appNoteRes.result.structuredContent.ok, true)
+      assert.match(appNoteRes.result.structuredContent.value.body, /Specific to proj-b/)
+
       child.stdin.end()
     } finally {
       lines.close()

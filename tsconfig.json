@@ -45,6 +45,7 @@
     "antigravity/session-store.mjs",
     "antigravity/transcript-bridge.mjs",
     "antigravity/server.mjs",
+    "antigravity/mcp-app.mjs",
     "antigravity/hooks.mjs",
     "antigravity/panel-host.mjs",
     "antigravity/prepare.mjs"
