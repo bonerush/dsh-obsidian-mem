@@ -11,6 +11,14 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Added
+
+- Codex serves the shared Memory and Settings pages on loopback. Its MCP server
+  and hooks use the same validated settings, and memory activity appears in the graph.
+- The Codex `Stop` hook queues completed root turns for the existing distillation
+  worker when an HTTP model is configured. The Codex queue is separate from DSH's
+  pending work and writes to the shared vault through the existing transaction path.
+
 ## 2.2.0 — 2026-11-10
 
 ### Added

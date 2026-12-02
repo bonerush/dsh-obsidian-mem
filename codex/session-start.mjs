@@ -41,7 +41,8 @@ import { DEFAULT_MAX_MS, DEFAULT_MAX_NOTES } from '../lib/curation-scan.js'
 import { deliveryStateEpoch, reconcileTranscript } from '../lib/delivery-state.js'
 import { bindHintWithin } from '../lib/init-hint.js'
 import { resolveBinding } from '../lib/vault.js'
-import { openMemory } from './server.mjs'
+import { openMemory } from './runtime.mjs'
+import { wakeWorker } from './worker.mjs'
 
 /**
  * The `source` values that open a conversation with no project context in it.
@@ -367,6 +368,8 @@ async function deliveryContextFor(memory, cwd, options) {
 export async function briefFor(cwd, open, onCurated, options = {}) {
   const memory = open({ cwd })
   try {
+    if (memory.config?.enabled === false) return null
+    if (memory.config?.distill?.transport === 'http') wakeWorker(cwd)
     let delivery = null
     try {
       delivery = await deliveryContextFor(memory, cwd, options)
@@ -421,7 +424,7 @@ export async function briefFor(cwd, open, onCurated, options = {}) {
       }
     }
     const text = typeof brief.text === 'string' ? brief.text.trim() : ''
-    return text === '' ? null : text
+    return text === '' || memory.config?.injectBrief === false ? null : text
   } finally {
     // The hook process is about to exit, but the vault lock and the index handle
     // are not the operating system's to clean up: release them here so a killed

@@ -149,7 +149,7 @@ flowchart TB
   subgraph hosts["Hosts: wiring only"]
     direction LR
     dsh["DSH host<br/>six mem_* tools<br/>session hooks: brief / recall<br/>plugin page: panel, graph, settings"]
-    codex["Codex CLI<br/>MCP server<br/>SessionStart / UserPromptSubmit<br/>shares lib/ and the vault"]
+    codex["Codex<br/>MCP server, hooks, local panel<br/>shares lib/ and the vault"]
   end
 
   subgraph libs["lib/: the memory protocol (imports only downward)"]
@@ -186,7 +186,7 @@ In three sentences:
 
 1. **The product is the vault**, not the plugin: `lib/` only translates sessions, models and timing into Markdown; the index and caches are rebuildable, and the vault is the only authority.
 2. **Two reliable chains**: the read chain injects budgeted navigation and a few snippets at session start and on every turn; the write chain stages a committed turn in a durable queue, makes one tool-free model call to extract decisions/pitfalls/conventions, and applies them through the transaction engine.
-3. **One implementation serves two entry points**: the DSH host plugin (tools + hooks + optional web routes) and Codex (an MCP server + two hooks); there is no second memory implementation.
+3. **One implementation serves two entry points.** The DSH host plugin and the Codex adapter share the tools, recall policy, distillation worker and panel.
 
 ### Three reads and one write chain per session
 
@@ -254,10 +254,10 @@ sequenceDiagram
 
 | | DSH host plugin | Codex CLI adapter |
 |---|---|---|
-| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks |
+| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server and `SessionStart`, `UserPromptSubmit`, `Stop` hooks |
 | Read | brief and recall injected at session start / each turn | the same brief through hook output; prompt recall mirrored |
-| Write | automatic distillation after `turn/end` | no turn boundary; notes via explicit tool calls |
-| Panel | overview / graph / health / settings page | none (a behavioural difference, not a defect) |
+| Write | automatic distillation after `turn/end` | automatic capture through `Stop` with an HTTP model, plus explicit tool writes |
+| Panel | overview / graph / health / settings page | shared views served on loopback |
 | Shared | vault protocol, transaction and locks, retrieval policy, six-tool schema, data root, skill, frontmatter vocabulary | same |
 
 ### Where data lives

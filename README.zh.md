@@ -149,7 +149,7 @@ flowchart TB
   subgraph hosts["宿主：只负责接线"]
     direction LR
     dsh["DSH 宿主<br/>六个 mem_* 工具<br/>会话钩子：简报 / 召回<br/>插件页：面板、图谱、设置"]
-    codex["Codex CLI<br/>MCP server<br/>SessionStart / UserPromptSubmit<br/>复用同一套 lib/ 与 vault"]
+    codex["Codex<br/>MCP server、会话钩子、本地面板<br/>复用同一套 lib/ 与 vault"]
   end
 
   subgraph libs["lib/：记忆协议的实现（依赖只能向下）"]
@@ -186,7 +186,7 @@ flowchart TB
 
 1. **产品是 vault**，不是这个插件：`lib/` 只是把会话、模型与时序翻译成 Markdown 的适配器；索引和缓存都能重建，vault 是唯一权威。
 2. **两条可靠链路**：读链在会话开始与每一轮注入预算化导航与少量片段；写链把提交回合放进持久队列，用一次无工具调用的模型调用抽取决策/踩坑/约定，再经事务引擎落盘。
-3. **一套实现服务两个入口**：DSH 宿主插件（工具 + 钩子 + 可选 web 路由）与 Codex（MCP server + 两个 hook），没有第二套记忆实现。
+3. **一套实现服务两个入口。** DSH 宿主插件和 Codex 适配器共用记忆工具、召回策略、蒸馏流程和面板。
 
 ### 一次会话里的三次读、一条写链
 
@@ -254,10 +254,10 @@ sequenceDiagram
 
 | | DSH 宿主插件 | Codex CLI 适配器 |
 |---|---|---|
-| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks |
+| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server 与 `SessionStart`、`UserPromptSubmit`、`Stop` 钩子 |
 | 读 | 会话开始/每轮注入简报与召回 | 同一个 brief 走 hook 输出；提示召回镜像 |
-| 写 | turn/end 后自动蒸馏 | 无回合边界，靠工具显式写 |
-| 面板 | 概览 / 图谱 / 健康 / 设置页 | 无（行为差异，不是缺陷） |
+| 写 | turn/end 后自动蒸馏 | 配置 HTTP 模型后由 `Stop` 自动采集，也可通过工具写入 |
+| 面板 | 概览 / 图谱 / 健康 / 设置页 | 共用页面组件，通过本地浏览器打开 |
 | 共享 | vault 协议、事务与锁、检索策略、六个工具 schema、数据根、skill、frontmatter 词表 | 同左 |
 
 ### 存储位置

@@ -600,16 +600,17 @@ test('the plugin ships its hook at the path Codex discovers, and not in the mani
   assert.equal(groups[0].matcher, '*')
   const handler = groups[0].hooks[0]
   assert.equal(handler.type, 'command')
-  assert.match(handler.command, /session-start\.mjs$/)
+  assert.match(handler.command, /session-start\.mjs["']?$/)
   assert.equal(handler.timeout, 15)
-  assert.match(config.hooks.UserPromptSubmit[0].hooks[0].command, /prompt-submit\.mjs$/)
+  assert.match(config.hooks.UserPromptSubmit[0].hooks[0].command, /prompt-submit\.mjs["']?$/)
+  assert.match(config.hooks.Stop[0].hooks[0].command, /stop\.mjs["']?$/)
   assert.equal(typeof handler.statusMessage, 'string')
   // An absolute path, because Codex copies the plugin into
   // ~/.codex/plugins/cache/… and a relative one would resolve inside that copy.
   // Use isAbsolute rather than the POSIX spelling startsWith('/'): the property
   // being checked is "absolute", and on Windows an absolute path begins with a
   // drive letter (C:\…), so the slash test is a host-specific literal.
-  const script = handler.command.replace(/^node /, '')
+  const script = handler.command.slice('node '.length).replace(/^["']|["']$/gu, '')
   assert.equal(isAbsolute(script), true)
   assert.equal(existsSync(script), true)
   assert.equal(script, HOOK)
@@ -628,7 +629,7 @@ test('the plugin ships its hook at the path Codex discovers, and not in the mani
       'run: node codex/prepare.mjs',
     )
   } else {
-    assert.match(hooksConfig().hooks.SessionStart[0].hooks[0].command, /session-start\.mjs$/)
+    assert.match(hooksConfig().hooks.SessionStart[0].hooks[0].command, /session-start\.mjs["']?$/)
   }
   assert.deepEqual(readdirSync(join(PLUGIN, 'skills')), ['obsidian-mem'])
 })
