@@ -149,7 +149,7 @@ flowchart TB
   subgraph hosts["Hosts: wiring only"]
     direction LR
     dsh["DSH host<br/>six mem_* tools<br/>session hooks: brief / recall<br/>plugin page: panel, graph, settings"]
-    codex["Codex CLI<br/>MCP server<br/>SessionStart / UserPromptSubmit<br/>shares lib/ and the vault"]
+    codex["Codex<br/>MCP server, hooks, local panel<br/>shares lib/ and the vault"]
     antigravity["Antigravity plugin<br/>multi-workspace MCP<br/>SessionStart / PreInvocation / PostToolUse / Stop<br/>aux-pane Memory sidecar + worker"]
   end
 
@@ -188,7 +188,7 @@ In three sentences:
 
 1. **The product is the vault**, not the plugin: `lib/` only translates sessions, models and timing into Markdown; the index and caches are rebuildable, and the vault is the only authority.
 2. **Two reliable chains**: the read chain injects budgeted navigation and a few snippets at session start and on every turn; the write chain stages a committed turn in a durable queue, makes one tool-free model call to extract decisions/pitfalls/conventions, and applies them through the transaction engine.
-3. **One implementation serves three entry points**: the DSH host plugin (tools + hooks + optional web routes), Codex (an MCP server + two hooks), and Antigravity (multi-workspace MCP + full lifecycle hooks + native sidecar panel + config inheritance); there is no second memory implementation.
+3. **One implementation serves three entry points**: the DSH host plugin (tools + hooks + optional web routes), Codex (MCP server, `SessionStart`/`UserPromptSubmit`/`Stop` hooks, and loopback panel), and Antigravity (multi-workspace MCP + full lifecycle hooks + native sidecar/app panel + config inheritance); there is no second memory implementation.
 
 ### Three reads and one write chain per session
 
@@ -256,10 +256,10 @@ sequenceDiagram
 
 | | DSH host plugin | Codex CLI adapter | Antigravity adapter |
 |---|---|---|---|
-| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server + `SessionStart` / `UserPromptSubmit` hooks | Multi-workspace MCP server + `hooks.json` (`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`) + native UI sidecar |
+| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server and `SessionStart`, `UserPromptSubmit`, `Stop` hooks | Multi-workspace MCP server + `hooks.json` (`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`) + native UI sidecar |
 | Read | brief and recall injected at session start / each turn | the same brief through hook output; prompt recall mirrored | same brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, `promptRecall`, `FailureStreak`, compaction recovery |
-| Write | automatic distillation after `turn/end` | no turn boundary; notes via explicit tool calls | `Stop` (`NO_TOOL_CALL`) projects transcript into `$DSH_HOME/data/obsidian-mem/pending/`; sidecar `createQueueWorker` distils via HTTP route |
-| Panel | overview / graph / health / settings page | none (a behavioural difference, not a defect) | Antigravity aux pane (`Memory`) hosting overview / graph / search / health / curation review + settings (`antigravity-config.json`, inheriting DSH YAML read-only) |
+| Write | automatic distillation after `turn/end` | automatic capture through `Stop` with an HTTP model, plus explicit tool writes | `Stop` (`NO_TOOL_CALL`) projects transcript into `$DSH_HOME/data/obsidian-mem/pending/`; sidecar `createQueueWorker` distils via HTTP route |
+| Panel | overview / graph / health / settings page | shared views served on loopback | Antigravity panel hosting overview / graph / search / health / curation review + settings (`antigravity-config.json`, inheriting DSH YAML read-only) |
 | Shared | vault protocol, transaction and locks, retrieval policy, six-tool schema, data root, skill, frontmatter vocabulary | same | same |
 
 ### Where data lives

@@ -41,7 +41,17 @@ export function mcpConfig() {
         command: 'node',
         args: [join(HERE, 'server.mjs')],
         cwd: REPO,
-        env_vars: ['HOME', 'PATH', 'DSH_HOME', 'OBSIDIAN_MEM_VAULT', 'OBSIDIAN_MEM_CWD'],
+        env_vars: [
+          'HOME',
+          'USERPROFILE',
+          'PATH',
+          'DSH_HOME',
+          'OBSIDIAN_MEM_VAULT',
+          'OBSIDIAN_MEM_CWD',
+          'OBSIDIAN_MEM_BIND_HINT',
+          'OBSIDIAN_MEM_EMBED_API_KEY',
+          'OBSIDIAN_MEM_DISTILL_API_KEY',
+        ],
         startup_timeout_sec: 20,
         tool_timeout_sec: 120,
       },
@@ -72,6 +82,13 @@ export function mcpConfig() {
  * @returns {object} the `hooks/hooks.json` contents.
  */
 export function hooksConfig() {
+  const command = (file) => {
+    const path = join(HERE, file)
+    if (/^[\w.:/\\-]+$/u.test(path)) return 'node ' + path
+    return process.platform === 'win32'
+      ? `node "${path}"`
+      : `node '${path.replaceAll("'", "'\\''")}'`
+  }
   return {
     hooks: {
       SessionStart: [
@@ -80,7 +97,7 @@ export function hooksConfig() {
           hooks: [
             {
               type: 'command',
-              command: `node ${join(HERE, 'session-start.mjs')}`,
+              command: command('session-start.mjs'),
               timeout: 15,
               statusMessage: 'obsidian-mem: recalling project memory',
             },
@@ -92,9 +109,21 @@ export function hooksConfig() {
           hooks: [
             {
               type: 'command',
-              command: `node ${join(HERE, 'prompt-submit.mjs')}`,
+              command: command('prompt-submit.mjs'),
               timeout: 15,
               statusMessage: 'obsidian-mem: finding relevant project notes',
+            },
+          ],
+        },
+      ],
+      Stop: [
+        {
+          hooks: [
+            {
+              type: 'command',
+              command: command('stop.mjs'),
+              timeout: 10,
+              statusMessage: 'obsidian-mem: capturing the finished turn',
             },
           ],
         },
@@ -114,6 +143,7 @@ export function problems() {
   if (!existsSync(join(HERE, 'server.mjs'))) found.push('missing codex/server.mjs')
   if (!existsSync(join(HERE, 'session-start.mjs'))) found.push('missing codex/session-start.mjs')
   if (!existsSync(join(HERE, 'prompt-submit.mjs'))) found.push('missing codex/prompt-submit.mjs')
+  if (!existsSync(join(HERE, 'stop.mjs'))) found.push('missing codex/stop.mjs')
   if (!existsSync(join(HERE, 'marketplace', '.agents', 'plugins', 'marketplace.json'))) {
     found.push('missing marketplace/.agents/plugins/marketplace.json')
   }
@@ -157,7 +187,7 @@ export function main({
       }
     }
     if (stale) return 1
-    log('prepare --check: ok (6 tools, skill, .mcp.json and both hooks)')
+    log('prepare --check: ok (6 tools, skill, .mcp.json and 3 hooks)')
     return 0
   }
 

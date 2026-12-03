@@ -29,16 +29,16 @@
 //
 // stdout is the protocol channel. Nothing here may print to it: diagnostics go to
 // stderr, and `console.log` is never used.
-import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { validateConfig } from '../lib/config.js'
-import { createDiagnostics } from '../lib/debug.js'
-import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { resolveDataRoot } from '../lib/paths.js'
 import { searchEnvelope } from '../lib/tool-schema.js'
-import { TOOL_NAMES, TOOL_PARAMETERS, createMemoryServices } from '../lib/tools.js'
+import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tools.js'
+import { openMemory, readSettings } from './runtime.mjs'
+import { wakeWorker } from './worker.mjs'
+
+export { openMemory } from './runtime.mjs'
 
 /** The MCP revision this server implements; `initialize` echoes the client's when it sends one. */
 export const PROTOCOL_VERSION = '2025-06-18'
@@ -101,61 +101,9 @@ export function listTools() {
 }
 
 /**
- * Open the memory layer for one working directory.
- *
- * Every input has the same default the DSH plugin would use, so the two
- * harnesses agree about the vault and the data root without any configuration:
- * `OBSIDIAN_MEM_VAULT` (then `OBSIDIAN_MEM_CWD`, `DSH_HOME`) exist so a test —
- * or a second checkout — can point somewhere else without touching the real one.
- * `OBSIDIAN_MEM_BIND_HINT=0` is the one switch that is read here rather than from a
- * DSH row, because the SessionStart hook is a separate process with no Cordis row.
- *
- * @param {{ cwd?: string, dshHome?: string, vaultPath?: string, bindHint?: boolean, home?: string }} [options] - overrides; every one of them defaults to what the DSH plugin would use.
- * @returns {{ services: object, config: object, dataRoot: string, cwd: string, diagnostics: object }} the opened layer, with the ring its own `mem_admin` reads.
- */
-export function openMemory(options = {}) {
-  const home = options.home ?? homedir()
-  const cwd = options.cwd ?? process.env.OBSIDIAN_MEM_CWD ?? process.cwd()
-  const vaultPath = options.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
-  // The one config switch this adapter reads from the environment: the unbound-session
-  // notice (`lib/init-hint.js`), which the SessionStart hook would otherwise have no
-  // way to turn off in a scratch directory. Any value but `0`/`false` is on, so a typo
-  // cannot silently disable a notice the user asked for.
-  const rawBindHint = options.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
-  const bindHint =
-    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
-  const config = validateConfig({
-    ...(vaultPath === undefined ? {} : { vaultPath }),
-    ...(bindHint === undefined ? {} : { bindHint }),
-  })
-  const dataRoot = resolveDataRoot(options.dshHome ?? process.env.DSH_HOME ?? undefined)
-  let sink = null
-  try {
-    sink = openDiagnosticJournal({ dataRoot, config })
-  } catch {
-    // The MCP tool remains usable when its optional support journal is unavailable.
-  }
-  // One ring per server, with its own sink: this process has no Cordis logger, so
-  // emission goes to stderr and only when the env flag is set. The DSH side keeps
-  // its own instance, which is why the tool's answer is always about the process
-  // the caller is actually talking to.
-  const diagnostics = createDiagnostics({
-    logger: { info: (line) => process.stderr.write(line + '\n') },
-    sink,
-  })
-  return {
-    services: createMemoryServices({ config, dataRoot, cwd, home, diagnostics }),
-    config,
-    dataRoot,
-    cwd,
-    diagnostics,
-  }
-}
-
-/**
  * Run one tool against an open memory layer.
  *
- * @param {{ services: object }} memory - the result of {@link openMemory}.
+ * @param {{ services: object, cwd?: string, config?: object }} memory - the result of {@link openMemory}.
  * @param {string} name - one of `TOOL_NAMES`.
  * @param {object} args - tool arguments.
  * @returns {Promise<unknown>} the operation's result, as JSON-serialisable data.
@@ -174,7 +122,15 @@ export async function callMemoryTool(memory, name, args = {}) {
     throw new RangeError(
       `unknown tool ${JSON.stringify(name)}; this server exposes ${TOOL_NAMES.join(', ')}`,
     )
-  const result = await memory.services[service](args)
+  const exec = { agent: { session: { header: { id: 'codex:mcp', cwd: memory.cwd } } } }
+  const result = await memory.services[service](args, undefined, exec)
+  if (
+    service === 'admin' &&
+    args.action === 'jobs' &&
+    args.retry === true &&
+    memory.config?.distill?.transport === 'http'
+  )
+    wakeWorker(memory.cwd)
   // mem_search's facts are non-enumerable on the service's hits array; MCP sends
   // JSON, which would drop them silently. Build the same envelope the DSH tool
   // returns so a Codex caller can tell a window-cut answer from a complete one.
@@ -225,20 +181,31 @@ export async function serve(io = {}) {
    * @type {{ services: object, config: object, dataRoot: string, cwd: string }|null}
    */
   let memory = null
+  let settingsVersion = null
   let workspace = process.env.OBSIDIAN_MEM_CWD ?? null
   let roots = null
   let nextId = 1
   const pendingRoots = new Map()
 
   const openOnce = async () => {
-    if (memory === null) {
-      if (roots !== null) {
-        const root = await roots
+    if (roots !== null) {
+      const request = roots
+      const root = await request
+      if (roots === request) {
         roots = null
-        if (root !== null && workspace === null) workspace = root
+        workspace = root ?? process.env.OBSIDIAN_MEM_CWD ?? null
       }
-      memory = open({ cwd: workspace ?? process.cwd() })
-      warn(`opened vault ${memory.config.vaultPath} data root ${memory.dataRoot} cwd ${memory.cwd}`)
+    }
+    const cwd = workspace ?? process.cwd()
+    const raw = readSettings(resolveDataRoot())
+    const version = JSON.stringify(raw)
+    if (memory !== null && (settingsVersion !== version || memory.cwd !== cwd)) {
+      await memory.services.close()
+      memory = null
+    }
+    if (memory === null) {
+      memory = open({ cwd, raw })
+      settingsVersion = version
     }
     return memory
   }
@@ -283,22 +250,22 @@ export async function serve(io = {}) {
     }
   }
 
+  function receiveRoots(message) {
+    const settle = pendingRoots.get(message.id)
+    if (settle === undefined) return
+    pendingRoots.delete(message.id)
+    const first = Array.isArray(message.result?.roots) ? message.result.roots[0]?.uri : undefined
+    try {
+      settle(typeof first === 'string' && first.startsWith('file://') ? fileURLToPath(first) : null)
+    } catch {
+      settle(null)
+    }
+  }
+
   const handle = async (message) => {
     const { id, method, params } = message
-    // A response to our own roots/list request. It is answered here rather than
-    // inside the request's own handler: see the deadlock note above.
-    if (method === undefined) {
-      const settle = pendingRoots.get(id)
-      if (settle === undefined) return
-      pendingRoots.delete(id)
-      const first = Array.isArray(message.result?.roots) ? message.result.roots[0]?.uri : undefined
-      try {
-        settle(
-          typeof first === 'string' && first.startsWith('file://') ? fileURLToPath(first) : null,
-        )
-      } catch {
-        settle(null)
-      }
+    if (method === 'notifications/roots/list_changed' && !process.env.OBSIDIAN_MEM_CWD) {
+      roots = askRoots()
       return
     }
     if (id === undefined) return // a notification: nothing to answer, ever
@@ -349,6 +316,10 @@ export async function serve(io = {}) {
       message = JSON.parse(text)
     } catch {
       warn(`ignoring a line that is not JSON: ${text.slice(0, 120)}`)
+      return
+    }
+    if (message?.method === undefined) {
+      if (message !== null) receiveRoots(message)
       return
     }
     queue.push(message)

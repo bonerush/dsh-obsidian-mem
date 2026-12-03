@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  --dsw-alias-bg-base: light-dark(#fff, #1b1c1f);
+  --dsw-alias-bg-layer-1: light-dark(#f6f7f9, #24262b);
+  --dsw-alias-bg-layer-2: light-dark(#eef0f4, #2d2d30);
+  --dsw-alias-bg-overlay: light-dark(#fff, #2b2b30);
+  --dsw-alias-border-l1: light-dark(#dce0e7, #424248);
+  --dsw-alias-border-l2: light-dark(#ccd1db, #52525a);
+  --dsw-alias-interactive-bg-hover: light-dark(#eaedf5, #34343b);
+  --dsw-alias-label-primary: light-dark(#20242c, #e6e6e9);
+  --dsw-alias-label-secondary: light-dark(#525966, #b8bac5);
+  --dsw-alias-label-tertiary: light-dark(#666e7c, #a5a7b3);
+  --dsw-alias-label-dimmed: var(--dsw-alias-label-tertiary);
+  --dsw-alias-brand-primary: light-dark(#385ccc, #91a9ff);
+  --dsw-alias-link: var(--dsw-alias-brand-primary);
+  --dsw-alias-state-business-primary: light-dark(#3f5cf0, #4d6bfe);
+  --dsw-alias-state-error-primary: light-dark(#af3434, #ff9696);
+  --dsw-alias-state-success-primary: light-dark(#217447, #73d79d);
+  --dsw-alias-state-warn-primary: light-dark(#865500, #f8c46b);
+  --dsw-font-s-strong-14: 600 14px/1.5 system-ui, sans-serif;
+  --dsw-font-xs-13: 400 13px/1.5 system-ui, sans-serif;
+  --dsw-font-xxs-12: 400 12px/1.5 system-ui, sans-serif;
+  --dsw-font-xxs-strong-12: 600 12px/1.5 system-ui, sans-serif;
+  --dsw-font-xxxs-11: 400 11px/1.5 system-ui, sans-serif;
+  --dsw-font-xxxs-strong-11: 600 11px/1.5 system-ui, sans-serif;
+  --dsw-shadow-lv1: 0 1px 3px #0002;
+  --dsw-shadow-lv3: 0 8px 24px #0004;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+}
+
+body { margin: 0; }
+#memory { height: 100dvh; display: flex; flex-direction: column; }
+#memory > header {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+#memory > header button {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: transparent;
+  color: inherit;
+  font: var(--dsw-font-xxs-strong-12);
+  cursor: pointer;
+}
+#memory > header button[aria-pressed="true"], #memory > header button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.memory-page, .settings-page { flex: 1; min-height: 0; }
+.settings-page { overflow: auto; }
+
+@media (max-width: 420px) {
+  #memory .mem-tab { padding-inline: 8px; }
+  #memory .mem-tab-icon { display: none; }
+}
+
+@media (max-width: 340px) {
+  #memory .mem-clock { display: none; }
+}
