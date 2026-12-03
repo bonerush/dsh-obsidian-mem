@@ -86,6 +86,20 @@ test('prepareCheckout and installPlugin write runnable plugin bundles passing --
     )
     assert.match(installedMain, /panel-host\.mjs/)
     assert.match(installedMain, /sidecar_sdk/)
+
+    const canonicalSkill = await fs.readFile(
+      join(REPO, 'skills', 'obsidian-mem', 'SKILL.md'),
+      'utf8',
+    )
+    const installedSkill = await fs.readFile(
+      join(targetDir, 'skills', 'obsidian-mem', 'SKILL.md'),
+      'utf8',
+    )
+    assert.equal(installedSkill, canonicalSkill)
+
+    const installedRules = await fs.readFile(join(targetDir, 'rules', 'AGENTS.md'), 'utf8')
+    assert.match(installedRules, /习惯：/)
+    assert.match(installedRules, /ask the user whether to bind/i)
   } finally {
     await fs.rm(tempRoot, { recursive: true, force: true })
   }

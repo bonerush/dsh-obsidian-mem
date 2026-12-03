@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { DEFAULT_BRIEF_BUDGET_CHARS, buildBrief } from '../lib/brief.js'
 import { enqueueTurn } from '../lib/capture.js'
+import { validateConfig } from '../lib/config.js'
 import { readCurationView } from '../lib/curation-view.js'
 import { recordDiagnostic } from '../lib/debug.js'
 import {
@@ -25,6 +26,8 @@ import { sha256Hex } from '../lib/routing.js'
 import { readSessionState, saveSessionState } from '../lib/session-state.js'
 import { resolveBinding } from '../lib/vault.js'
 
+import { loadEffectiveConfig } from './config-store.mjs'
+import { applyRetrievalCredentialEnv } from './credentials.mjs'
 import { openMemory } from './server.mjs'
 import {
   appendGraphActivity,
@@ -41,6 +44,7 @@ import {
   toDshSession,
   transcriptBriefStatus,
 } from './transcript-bridge.mjs'
+import { wakeQueueWorker } from './worker.mjs'
 
 const DEBUG = process.env.OBSIDIAN_MEM_HOOK_DEBUG === '1'
 const MAX_SENT_HASHES = 64
@@ -121,6 +125,18 @@ function mapHostToolCall(toolCall) {
       return {
         name: 'grep',
         args: { path: resolveMaybeSymlink(args.SearchPath ?? args.search_path ?? args.path) },
+      }
+    case 'list_dir':
+      return {
+        name: 'ls',
+        args: { path: resolveMaybeSymlink(args.DirectoryPath ?? args.directory_path ?? args.path) },
+      }
+    case 'find_by_name':
+      return {
+        name: 'glob',
+        args: {
+          path: resolveMaybeSymlink(args.SearchDirectory ?? args.search_directory ?? args.path),
+        },
       }
     default:
       return { name, args }
@@ -646,8 +662,37 @@ async function handlePreInvocation({
   return injectPayload(messages)
 }
 
-async function handlePostToolUse({ input, memory, bindingResolution, state, conversationId, cwd }) {
-  const { config, dataRoot, diagnostics, services } = memory
+async function loadHookConfig({ dshHome, dataRoot, profile }) {
+  const vaultPath = process.env.OBSIDIAN_MEM_VAULT
+  const rawBindHint = process.env.OBSIDIAN_MEM_BIND_HINT
+  const bindHint =
+    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
+  const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile })
+  const baseRaw =
+    loaded?.raw !== null && typeof loaded?.raw === 'object' && !Array.isArray(loaded.raw)
+      ? loaded.raw
+      : {}
+  const merged = {
+    ...baseRaw,
+    ...(vaultPath === undefined ? {} : { vaultPath }),
+    ...(bindHint === undefined ? {} : { bindHint }),
+  }
+  if (!loaded.valid && vaultPath === undefined && bindHint === undefined) {
+    throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
+  }
+  return validateConfig(merged)
+}
+
+async function handlePostToolUse({
+  input,
+  config,
+  dataRoot,
+  bindingResolution,
+  state,
+  conversationId,
+  cwd,
+  ensureOpen,
+}) {
   const bound = bindingResolution?.kind === 'bound'
   const toolCall = input.toolCall
   const rawError = typeof input.error === 'string' ? input.error : ''
@@ -712,6 +757,8 @@ async function handlePostToolUse({ input, memory, bindingResolution, state, conv
   if (run !== null) {
     const query = queryForFailure(run)
     if (query !== null) {
+      const memory = await ensureOpen()
+      const { diagnostics, services } = memory
       const exec = { agent: { session: { header: { id: conversationId ?? 'ag', cwd } } } }
       const maxChars = Number.isSafeInteger(config.recallBudgetChars)
         ? config.recallBudgetChars
@@ -754,8 +801,18 @@ async function handlePostToolUse({ input, memory, bindingResolution, state, conv
   return {}
 }
 
-async function handleStop({ input, memory, bindingResolution, state, conversationId, cwd }) {
-  const { config, dataRoot } = memory
+async function handleStop({
+  input,
+  config,
+  dataRoot,
+  dshHome,
+  home,
+  bindingResolution,
+  state,
+  conversationId,
+  cwd,
+  io,
+}) {
   if (input.terminationReason !== 'NO_TOOL_CALL' || config.autoCapture === false) {
     return {}
   }
@@ -777,14 +834,16 @@ async function handleStop({ input, memory, bindingResolution, state, conversatio
 
   if (turnEnds.length === 0) return {}
   const queueRoot = queueRootFor(dataRoot)
+  let enqueued = 0
   for (const event of turnEnds) {
-    await enqueueTurn({
+    const queued = await enqueueTurn({
       session,
       event,
       binding: bindingResolution,
       queueRoot,
       config,
-    }).catch(() => {})
+    }).catch(() => null)
+    if (queued !== null) enqueued += 1
   }
 
   if (conversationId && highestStepIndex > state.lastCapturedStepIndex) {
@@ -795,6 +854,16 @@ async function handleStop({ input, memory, bindingResolution, state, conversatio
         ...current,
         lastCapturedStepIndex: Math.max(current.lastCapturedStepIndex, highestStepIndex),
       }),
+    })
+  }
+
+  if (enqueued > 0 && io?.wakeWorker !== false) {
+    wakeQueueWorker({
+      dshHome,
+      dataRoot,
+      home,
+      config,
+      profile: io?.profile,
     })
   }
   return {}
@@ -814,6 +883,7 @@ export async function runHook(rawInput, io = {}) {
   const home = io.home ?? homedir()
   /** @type {object} */
   let response
+  /** @type {any} */
   let memory = null
 
   try {
@@ -832,23 +902,30 @@ export async function runHook(rawInput, io = {}) {
         : null
     const cwd = await resolveTargetCwd(input, dataRoot)
 
-    memory = await (io.open ?? openMemory)({
-      cwd,
-      dshHome,
-      dataRoot,
-      home,
-      conversationId,
-    })
+    const ensureOpen = async () => {
+      if (memory === null) {
+        memory = await (io.open ?? openMemory)({
+          cwd,
+          dshHome,
+          dataRoot,
+          home,
+          conversationId,
+        })
+      }
+      return memory
+    }
 
-    if (memory.config.enabled === false) {
+    const config = await loadHookConfig({ dshHome, dataRoot, profile: io.profile })
+    if (config.enabled === false) {
       out.write('{}\n')
       return {}
     }
+    applyRetrievalCredentialEnv(config, { dshHome, home })
 
     let state =
       conversationId !== null
         ? await updateConversationState({
-            dataRoot: memory.dataRoot,
+            dataRoot,
             conversationId,
             workspacePaths: Array.isArray(input.workspacePaths) ? input.workspacePaths : undefined,
             cwd,
@@ -861,7 +938,7 @@ export async function runHook(rawInput, io = {}) {
             modelName: typeof input.modelName === 'string' ? input.modelName : undefined,
           })
         : await readConversationState({
-            dataRoot: memory.dataRoot,
+            dataRoot,
             conversationId: 'ephemeral',
           }).catch(() => ({
             seenPaths: [],
@@ -882,16 +959,17 @@ export async function runHook(rawInput, io = {}) {
 
     const bindingResolution = await resolveBinding({
       cwd,
-      vaultRoot: memory.config.vaultPath,
+      vaultRoot: config.vaultPath,
       mode: 'show',
       home,
     }).catch(() => null)
 
     switch (input.hookEventName) {
-      case 'SessionStart':
+      case 'SessionStart': {
+        const opened = await ensureOpen()
         response = await handleSessionStart({
           input,
-          memory,
+          memory: opened,
           bindingResolution,
           state,
           conversationId,
@@ -899,10 +977,12 @@ export async function runHook(rawInput, io = {}) {
           home,
         })
         break
-      case 'PreInvocation':
+      }
+      case 'PreInvocation': {
+        const opened = await ensureOpen()
         response = await handlePreInvocation({
           input,
-          memory,
+          memory: opened,
           bindingResolution,
           state,
           conversationId,
@@ -910,24 +990,31 @@ export async function runHook(rawInput, io = {}) {
           home,
         })
         break
+      }
       case 'PostToolUse':
         response = await handlePostToolUse({
           input,
-          memory,
+          config,
+          dataRoot,
           bindingResolution,
           state,
           conversationId,
           cwd,
+          ensureOpen,
         })
         break
       case 'Stop':
         response = await handleStop({
           input,
-          memory,
+          config,
+          dataRoot,
+          dshHome,
+          home,
           bindingResolution,
           state,
           conversationId,
           cwd,
+          io,
         })
         break
       default:

@@ -18,14 +18,16 @@ release artifact. The versioning policy is in the README, under Development.
 - The Codex `Stop` hook queues completed root turns for the existing distillation
   worker when an HTTP model is configured. The Codex queue is separate from DSH's
   pending work and writes to the shared vault through the existing transaction path.
-- **Antigravity adapter (`antigravity/`)** — brings `dsh-obsidian-mem` parity to Antigravity without adding runtime dependencies:
-  - Read-only DSH `cordis.patch.yml` (profile + home) inheritance overlaid with atomic `0600` `<dataRoot>/antigravity-config.json` overrides and hot-reloaded `createSettingsEditor` (`antigravity/config-store.mjs`).
+- **Antigravity adapter (`antigravity/`)** — brings 1:1 `dsh-obsidian-mem` parity to Antigravity without adding runtime dependencies:
+  - Read-only DSH `cordis.patch.yml` (profile + home, ignoring unrelated `!!js` YAML tag warnings) inheritance overlaid with atomic `0600` `<dataRoot>/antigravity-config.json` overrides and hot-reloaded `createSettingsEditor` (`antigravity/config-store.mjs`).
+  - Shared credential and loopback proxy resolution (`antigravity/credentials.mjs`) reading missing `distill.apiKeyEnv` and `retrievalProvider.apiKeyEnv` secrets from `$DSH_HOME/.credentials.yaml` (`refs:`), keeping `127.0.0.1`/`::1`/`localhost` out of `HTTP_PROXY`.
+  - Single-flight PID-locked queue worker (`antigravity/worker.mjs`) woken on `Stop` turn capture and `mem_admin(action="jobs", retry=true)` to drain pending distillation jobs, run due curation, and trigger `autoReviewQueue`.
   - Shared private cross-process conversation metadata, workspace mapping (`active.json`), monotonic graph activity JSONL, and `FailureStreak` snapshot persistence (`antigravity/session-store.mjs`).
   - Streaming Antigravity `transcript.jsonl` / `transcript_full.jsonl` reader, `<USER_REQUEST>` extraction, `<CONTEXT_SUMMARY>` compaction detection, and idempotent turn projection into `lib/capture.js#enqueueTurn` (`antigravity/transcript-bridge.mjs`).
-  - Multi-workspace stdio MCP server (`antigravity/server.mjs`) exposing the exact six `mem_*` tool schemas (`TOOL_NAMES` / `TOOL_PARAMETERS`), dynamic `roots/list_changed` + `active.json` routing, hot config reload, live graph cues, and `mem_panel` (`ui://obsidian-mem/panel.html`) MCP App entrypoint.
-  - Native lifecycle hooks CLI (`antigravity/hooks.mjs`) for `SessionStart`, `PreInvocation`, `PostToolUse`, and `Stop` matching DSH brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, bounded due `autoCurate`, `promptRecall`, `FailureStreak`, and turn capture.
-  - Antigravity aux-pane UI sidecar (`antigravity/panel-host.mjs`, `antigravity/panel-index.html`, `antigravity/react-runtime.js`) serving `lib/client.js`, `lib/memory-panel.js`, graph worker/renderer, settings routes, and background `createQueueWorker` (`createHttpLlmRoute` + `autoReviewQueue`).
-  - Native plugin bundle & `--install` / `--check` generator (`antigravity/plugin/*`, `antigravity/prepare.mjs`).
+  - Multi-workspace stdio MCP server (`antigravity/server.mjs`) exposing the exact six `mem_*` tool schemas (`TOOL_NAMES` / `TOOL_PARAMETERS`), dynamic `roots/list_changed` + `active.json` routing, hot config reload, live graph cues, and `mem_panel` (`ui://obsidian-mem/panel.html`, `antigravity/mcp-app.mjs` bundling real React 18, `codex/panel.css`, and verbatim `lib/*` UI/worker modules under CSP `default-src 'none'`).
+  - Native lifecycle hooks CLI (`antigravity/hooks.mjs`) for `SessionStart`, `PreInvocation`, `PostToolUse`, and `Stop` matching DSH brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, bounded due `autoCurate`, `promptRecall`, `FailureStreak`, fast non-error `PostToolUse` skipping, and turn capture with worker wake.
+  - Antigravity aux-pane UI sidecar (`antigravity/panel-host.mjs`, `antigravity/panel-index.html`) serving real React 18 UMD (`react` / `react-dom`), `codex/panel.css`, verbatim `lib/client.js`, `lib/memory-panel.js`, graph worker/renderer, settings routes, and background `createQueueWorker` (`buildDistillRoute` + `autoReviewQueue`).
+  - Native plugin bundle & `--install` / `--check` generator (`antigravity/plugin/*`, `antigravity/prepare.mjs`), syncing canonical `skills/obsidian-mem/SKILL.md` 1:1 and matching DSH system rules (`习惯：…` learning + ask-before-bind).
 
 ## 2.2.0 — 2026-11-10
 

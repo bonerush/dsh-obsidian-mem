@@ -4,171 +4,175 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Obsidian Memory</title>
-  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/panel.css" />
   <style>
     :root {
-      --ag-font: var(--font-family, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-      --dsw-alias-bg-base: var(--background, #181a1f);
-      --dsw-alias-bg-layer-1: var(--card, #20232a);
-      --dsw-alias-bg-layer-2: var(--secondary, #272b34);
-      --dsw-alias-bg-overlay: var(--muted, #2f343f);
-      --dsw-alias-border-l1: var(--border, rgba(128, 128, 128, 0.24));
-      --dsw-alias-border-l2: var(--card-border, rgba(128, 128, 128, 0.36));
-      --dsw-alias-brand-primary: var(--primary, #5b8af0);
-      --dsw-alias-interactive-bg-hover: rgba(128, 128, 128, 0.12);
-      --dsw-alias-label-primary: var(--foreground, #e8eaed);
-      --dsw-alias-label-secondary: var(--secondary-foreground, #b4bac4);
-      --dsw-alias-label-tertiary: var(--muted-foreground, #8e96a3);
-      --dsw-alias-label-dimmed: var(--placeholder, #676f7d);
-      --dsw-alias-link: var(--primary, #7aa2f7);
-      --dsw-alias-state-business-primary: var(--primary, #7aa2f7);
-      --dsw-alias-state-error-primary: var(--error, #f7768e);
-      --dsw-alias-state-success-primary: #73daca;
-      --dsw-alias-state-warn-primary: #e0af68;
-      --dsw-font-s-strong-14: 600 14px/1.3 var(--ag-font);
-      --dsw-font-xs-13: 400 13px/1.5 var(--ag-font);
-      --dsw-font-xxs-12: 400 12px/1.6 var(--ag-font);
-      --dsw-font-xxs-strong-12: 600 12px/1.4 var(--ag-font);
-      --dsw-font-xxxs-11: 400 11px/1.5 var(--ag-font);
-      --dsw-font-xxxs-strong-11: 600 11px/1.35 var(--ag-font);
-      --dsw-shadow-lv1: 0 2px 8px rgba(0, 0, 0, 0.18);
-      --dsw-shadow-lv3: 0 8px 24px rgba(0, 0, 0, 0.28);
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    html,
-    body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: var(--dsw-alias-bg-base);
-      color: var(--dsw-alias-label-primary);
-      font: var(--dsw-font-xxs-12);
-    }
-
-    #ag-shell {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      height: 100%;
+      color-scheme: light dark;
+      --ag-font: var(--font-family, system-ui, sans-serif);
+      --dsw-alias-bg-base: var(--background, light-dark(#fff, #1b1c1f));
+      --dsw-alias-bg-layer-1: var(--card, light-dark(#f6f7f9, #24262b));
+      --dsw-alias-bg-layer-2: var(--secondary, light-dark(#eef0f4, #2d2d30));
+      --dsw-alias-bg-overlay: var(--muted, light-dark(#fff, #2b2b30));
+      --dsw-alias-border-l1: var(--border, light-dark(#dce0e7, #424248));
+      --dsw-alias-border-l2: var(--card-border, light-dark(#ccd1db, #52525a));
+      --dsw-alias-interactive-bg-hover: light-dark(#eaedf5, #34343b);
+      --dsw-alias-label-primary: var(--foreground, light-dark(#20242c, #e6e6e9));
+      --dsw-alias-label-secondary: var(--secondary-foreground, light-dark(#525966, #b8bac5));
+      --dsw-alias-label-tertiary: var(--muted-foreground, light-dark(#666e7c, #a5a7b3));
+      --dsw-alias-label-dimmed: var(--dsw-alias-label-tertiary);
+      --dsw-alias-brand-primary: var(--primary, light-dark(#385ccc, #91a9ff));
+      --dsw-alias-link: var(--dsw-alias-brand-primary);
+      --dsw-alias-state-business-primary: var(--primary, light-dark(#3f5cf0, #4d6bfe));
+      --dsw-alias-state-error-primary: var(--error, light-dark(#af3434, #ff9696));
+      --dsw-alias-state-success-primary: light-dark(#217447, #73d79d);
+      --dsw-alias-state-warn-primary: light-dark(#865500, #f8c46b);
       background: var(--dsw-alias-bg-base);
       color: var(--dsw-alias-label-primary);
     }
 
-    #ag-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 6px 10px;
-      border-bottom: 1px solid var(--dsw-alias-border-l1);
-      background: var(--dsw-alias-bg-layer-1);
-      flex: none;
-    }
-
-    #ag-toolbar-meta {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font: var(--dsw-font-xxxs-11);
-      color: var(--dsw-alias-label-secondary);
-    }
-
-    #ag-settings-toggle {
-      padding: 4px 10px;
-      border: 1px solid var(--dsw-alias-border-l1);
-      border-radius: 6px;
-      background: transparent;
-      color: var(--dsw-alias-label-primary);
-      font: var(--dsw-font-xxxs-strong-11);
-      cursor: pointer;
-      flex: none;
-    }
-
-    #ag-settings-toggle:hover {
-      background: var(--dsw-alias-interactive-bg-hover);
-    }
-
-    #ag-root {
-      flex: 1 1 auto;
-      min-height: 0;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      background: var(--dsw-alias-bg-base);
-      color: var(--dsw-alias-label-primary);
-    }
-
-    #ag-settings-scroll {
-      flex: 1 1 auto;
-      min-height: 0;
-      overflow: auto;
-      padding: 12px;
-      background: var(--dsw-alias-bg-base);
-      color: var(--dsw-alias-label-primary);
-    }
-
-    #ag-settings-scroll select option {
+    .settings-page select option {
       background: var(--dsw-alias-bg-layer-1);
       color: var(--dsw-alias-label-primary);
     }
   </style>
+  <script src="/preload.js"></script>
+  <script src="/react.js"></script>
+  <script src="/react-dom.js"></script>
+  <script>
+    ;(() => {
+      const nativeFetch = window.fetch.bind(window)
+      const tokenParam = new URLSearchParams(window.location.search).get('token')
+
+      window.fetch = (input, init = {}) => {
+        const urlText = typeof input === 'string' ? input : input?.url ?? ''
+        let normalized = urlText
+        if (normalized.startsWith('obsidian-mem/')) normalized = '/' + normalized
+        if (normalized.startsWith('/obsidian-mem/')) {
+          const headers = new Headers(init.headers || {})
+          headers.set('x-obsidian-mem-panel', '1')
+          // Replicate preload's X-Sidecar-Token injection on nativeFetch rather than
+          // calling window.sidecar.fetch (sidecar_sdk's secureFetch invokes global fetch()).
+          if (tokenParam && !headers.has('x-sidecar-token')) {
+            headers.set('X-Sidecar-Token', tokenParam)
+          }
+          if (!headers.has('content-type') && (init.method || 'GET').toUpperCase() !== 'GET') {
+            headers.set('content-type', 'application/json')
+          }
+          return nativeFetch(normalized, { ...init, headers })
+        }
+        return nativeFetch(input, init)
+      }
+
+      const LOCALE_KEY = 'dsh-obsidian-mem:locale'
+      const detectLocale = () => {
+        try {
+          return String(navigator?.language ?? '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+        } catch {
+          return 'en'
+        }
+      }
+      const storedLocale = () => {
+        try {
+          const v = localStorage.getItem(LOCALE_KEY)
+          if (v === 'en' || v === 'zh') return v
+          return 'en'
+        } catch {
+          return detectLocale()
+        }
+      }
+
+      const listeners = new Set()
+      let mountedLocale = storedLocale()
+      let panelView = null
+      let settingsView = null
+
+      window.__agMemoryBridge = {
+        getLocale: () => mountedLocale,
+        subscribe(fn) {
+          listeners.add(fn)
+          return () => listeners.delete(fn)
+        },
+        getViews: () => ({ panel: panelView, settings: settingsView, locale: mountedLocale }),
+      }
+
+      const notify = () => {
+        for (const fn of listeners) fn()
+      }
+
+      window.__ModuleLoader__ = {
+        load(mod) {
+          if (!mod || typeof mod.factory !== 'function') return
+          const plugin = mod.factory((name) => (name === 'react' ? window.React : null), {
+            onLocaleChange(next) {
+              mountedLocale = next === 'en' ? 'en' : 'zh'
+              notify()
+            },
+          })
+          const ctx = {
+            effect(fn) {
+              fn()
+            },
+            betterSidebar: {
+              registerTab(tab) {
+                panelView = tab?.component ?? null
+                notify()
+                return () => {}
+              },
+            },
+            inject(_deps, fn) {
+              const scoped = {
+                slots: {
+                  inject(_slotName, inner) {
+                    inner()
+                  },
+                  register(_meta, factory) {
+                    settingsView = () => factory({ view: 'detail' })
+                    notify()
+                    return () => {}
+                  },
+                },
+              }
+              fn(scoped)
+            },
+          }
+          plugin?.apply?.(ctx)
+        },
+      }
+    })()
+  </script>
+  <script src="/obsidian-mem/client.js"></script>
 </head>
 <body>
-  <div id="ag-shell">
-    <div id="ag-toolbar">
-      <span id="ag-toolbar-meta">obsidian-mem</span>
-      <button id="ag-settings-toggle" type="button">Settings</button>
-    </div>
-    <div id="ag-root"></div>
-  </div>
+  <div id="memory"></div>
   <script type="module">
-    import * as React from '/react-runtime.js'
+    const React = window.React
+    const ReactDOM = window.ReactDOM
+    const h = React.createElement
 
-    const nativeFetch = window.fetch.bind(window)
-    const tokenParam = new URLSearchParams(window.location.search).get('token')
-
-    window.fetch = (input, init = {}) => {
-      const urlText = typeof input === 'string' ? input : input?.url ?? ''
-      let normalized = urlText
-      if (normalized.startsWith('obsidian-mem/')) {
-        normalized = '/' + normalized
-      }
-      if (normalized.startsWith('/obsidian-mem/')) {
-        const headers = new Headers(init.headers || {})
-        headers.set('x-obsidian-mem-panel', '1')
-        // Replicate preload's X-Sidecar-Token injection on nativeFetch rather than
-        // calling window.sidecar.fetch (sidecar_sdk's secureFetch invokes global fetch()).
-        if (tokenParam && !headers.has('x-sidecar-token')) {
-          headers.set('X-Sidecar-Token', tokenParam)
-        }
-        if (!headers.has('content-type') && (init.method || 'GET').toUpperCase() !== 'GET') {
-          headers.set('content-type', 'application/json')
-        }
-        return nativeFetch(normalized, { ...init, headers })
-      }
-      return nativeFetch(input, init)
+    function isHexColorDark(hex) {
+      const m = hex.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/iu)
+      if (!m) return null
+      const full = m[1].length === 3 ? m[1].replace(/(.)/g, '$1$1') : m[1]
+      const n = parseInt(full, 16)
+      const lum = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000
+      return lum < 128
     }
 
     function syncThemeMode() {
       try {
         const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
-        const hex = bg.match(/^#([0-9a-f]{6})$/iu)
-        let dark = true
-        if (hex) {
-          const n = parseInt(hex[1], 16)
-          const lum = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000
-          dark = lum < 128
+        let dark = isHexColorDark(bg)
+        if (dark === null) {
+          dark =
+            typeof window.matchMedia === 'function'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              : true
         }
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         if (dark) document.body.setAttribute('data-ds-dark-theme', '1')
         else document.body.removeAttribute('data-ds-dark-theme')
       } catch {
-        // Default styling remains usable if computed colors aren't hex.
+        // Safe fallback when computed theme properties are absent.
       }
     }
     syncThemeMode()
@@ -177,52 +181,18 @@
         queueMicrotask(syncThemeMode)
       }
     })
-
-    const registeredTabs = []
-    const registeredSlots = []
-    let listeners = new Set()
-
-    window.__ModuleLoader__ = {
-      load(mod) {
-        if (!mod || typeof mod.factory !== 'function') return
-        const plugin = mod.factory((name) => (name === 'react' ? React : null))
-        const ctx = {
-          effect(fn) {
-            fn()
-          },
-          betterSidebar: {
-            registerTab(tab) {
-              registeredTabs.push(tab)
-              for (const cb of listeners) cb()
-              return () => {}
-            },
-          },
-          inject(_deps, fn) {
-            const scoped = {
-              slots: {
-                inject(_slotName, inner) {
-                  inner()
-                },
-                register(meta, factory) {
-                  registeredSlots.push({ meta, factory })
-                  for (const cb of listeners) cb()
-                  return () => {}
-                },
-              },
-            }
-            fn(scoped)
-          },
-        }
-        plugin?.apply?.(ctx)
-      },
+    if (typeof window.matchMedia === 'function') {
+      const media = window.matchMedia('(prefers-color-scheme: dark)')
+      media.addEventListener?.('change', syncThemeMode)
     }
 
     async function fetchSessionInfo(workspaceUris) {
       const qs = new URLSearchParams()
+      const searchParams = new URLSearchParams(window.location.search)
       const explicitSession =
         window.sidecar?.conversationId ||
-        new URLSearchParams(window.location.search).get('sessionId') ||
-        new URLSearchParams(window.location.search).get('conversationId') ||
+        searchParams.get('sessionId') ||
+        searchParams.get('conversationId') ||
         ''
       if (explicitSession) qs.set('conversationId', explicitSession)
       if (Array.isArray(workspaceUris) && workspaceUris.length > 0) {
@@ -233,34 +203,12 @@
       return resp.json()
     }
 
-    function AppShell() {
-      const [mode, setMode] = React.useState('panel')
+    function PanelHost() {
+      const [showSettings, setShowSettings] = React.useState(false)
       const [sessionInfo, setSessionInfo] = React.useState({ sessionId: null, cwd: null })
-      const [, forceUpdate] = React.useState(0)
+      const [, setTick] = React.useState(0)
 
-      React.useEffect(() => {
-        const bump = () => forceUpdate((n) => n + 1)
-        listeners.add(bump)
-        return () => listeners.delete(bump)
-      }, [])
-
-      React.useEffect(() => {
-        const btn = document.getElementById('ag-settings-toggle')
-        if (!btn) return undefined
-        const toggle = () => setMode((m) => (m === 'settings' ? 'panel' : 'settings'))
-        btn.textContent = mode === 'settings' ? 'Panel' : 'Settings'
-        btn.addEventListener('click', toggle)
-        return () => btn.removeEventListener('click', toggle)
-      }, [mode])
-
-      React.useEffect(() => {
-        const meta = document.getElementById('ag-toolbar-meta')
-        if (meta) {
-          meta.textContent = sessionInfo.cwd
-            ? sessionInfo.cwd.split(/[\\/]/).filter(Boolean).pop() || 'obsidian-mem'
-            : 'obsidian-mem'
-        }
-      }, [sessionInfo.cwd])
+      React.useEffect(() => window.__agMemoryBridge.subscribe(() => setTick((n) => n + 1)), [])
 
       React.useEffect(() => {
         let alive = true
@@ -275,8 +223,8 @@
           try {
             const info = await fetchSessionInfo(uris)
             if (alive) setSessionInfo(info)
-          } catch (error) {
-            console.warn('obsidian-mem session refresh failed:', error)
+          } catch {
+            // Keep prior sessionInfo if transient poll fails.
           }
         }
         void (async () => {
@@ -300,31 +248,49 @@
         }
       }, [])
 
-      const tab = registeredTabs[0] ?? null
-      const settingsSlot = registeredSlots[0] ?? null
+      const { panel, settings, locale } = window.__agMemoryBridge.getViews()
+      const en = locale === 'en'
 
-      if (mode === 'settings' && settingsSlot) {
-        return React.createElement(
-          'div',
-          { id: 'ag-settings-scroll' },
-          settingsSlot.factory({ view: 'detail' }),
-        )
-      }
-      if (tab) {
-        return tab.component({
-          scope: { sessionId: sessionInfo.sessionId },
-          visible: true,
-        })
-      }
-      return React.createElement(
-        'div',
-        { style: { padding: '16px', color: 'var(--dsw-alias-label-secondary)' } },
-        'Loading memory panel…',
+      return h(
+        React.Fragment,
+        null,
+        h(
+          'header',
+          null,
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': String(!showSettings),
+              onClick: () => setShowSettings(false),
+            },
+            en ? 'Memory' : '记忆',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': String(showSettings),
+              onClick: () => setShowSettings(true),
+            },
+            en ? 'Settings' : '设置',
+          ),
+        ),
+        h(
+          'section',
+          { className: 'memory-page', hidden: showSettings },
+          panel
+            ? h(panel, { scope: { sessionId: sessionInfo.sessionId }, visible: !showSettings })
+            : null,
+        ),
+        showSettings && settings ? h('section', { className: 'settings-page' }, h(settings)) : null,
       )
     }
 
-    await import('/obsidian-mem/client.js')
-    React.render(React.createElement(AppShell, null), document.getElementById('ag-root'))
+    const mount = document.getElementById('memory')
+    if (mount && typeof ReactDOM?.createRoot === 'function') {
+      ReactDOM.createRoot(mount).render(h(PanelHost))
+    }
   </script>
 </body>
 </html>

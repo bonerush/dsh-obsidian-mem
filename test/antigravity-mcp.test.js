@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import vm from 'node:vm'
 
 import { saveAntigravityConfig } from '../antigravity/config-store.mjs'
 import { readGraphActivitySince, updateConversationState } from '../antigravity/session-store.mjs'
@@ -309,7 +310,142 @@ test('stdio MCP server switches workspace dynamically across roots/list_changed 
       const resRead = await nextMsg()
       const appHtml = resRead.result.contents[0].text
       assert.match(appHtml, /ui\/initialize/)
+      assert.match(appHtml, /ag-workspace-select/)
+      assert.match(appHtml, /ReactDOM\.createRoot/)
+      assert.match(appHtml, /window\.__agGraphWorkerFactory/)
       assert.doesNotMatch(appHtml, /<script[^>]+src=/i)
+
+      // Execute the embedded SEP-1865 React 18 bundle + Worker in an isolated VM context
+      const scripts = [...appHtml.matchAll(/<script>([\s\S]*?)<\/script>/gu)].map((m) => m[1])
+      assert.equal(scripts.length, 6)
+      const noop = () => {}
+      let fakeDoc
+      const makeNode = (tag, nodeType = 1) => ({
+        nodeType,
+        tagName: tag,
+        namespaceURI: 'http://www.w3.org/1999/xhtml',
+        get ownerDocument() {
+          return fakeDoc
+        },
+        style: {},
+        childNodes: [],
+        firstChild: null,
+        lastChild: null,
+        nextSibling: null,
+        parentNode: null,
+        textContent: '',
+        appendChild(child) {
+          child.parentNode = this
+          this.childNodes.push(child)
+          if (!this.firstChild) this.firstChild = child
+          this.lastChild = child
+          return child
+        },
+        insertBefore: noop,
+        removeChild: noop,
+        setAttribute: noop,
+        removeAttribute: noop,
+        addEventListener: noop,
+        removeEventListener: noop,
+        contains: () => false,
+      })
+      const rootNode = makeNode('div', 1)
+      fakeDoc = {
+        documentElement: { style: { setProperty: noop } },
+        body: { setAttribute: noop, removeAttribute: noop },
+        head: makeNode('head', 1),
+        activeElement: null,
+        getElementById: (id) => (id === 'memory' ? rootNode : null),
+        querySelector: () => null,
+        createElement: (t) => makeNode(t, 1),
+        createElementNS: (_ns, t) => makeNode(t, 1),
+        createTextNode: (t) => ({ nodeType: 3, textContent: String(t), ownerDocument: fakeDoc }),
+        createDocumentFragment: () => makeNode('#fragment', 11),
+        addEventListener: noop,
+        removeEventListener: noop,
+      }
+      const vmTimers = []
+      const sandbox = {
+        window: null,
+        parent: { postMessage: noop },
+        HTMLIFrameElement: function () {},
+        document: fakeDoc,
+        navigator: { language: 'en-US', languages: ['en-US'] },
+        localStorage: { getItem: () => null, setItem: noop, length: 0 },
+        location: { href: 'about:blank', search: '' },
+        Response: globalThis.Response,
+        Headers: globalThis.Headers,
+        DOMException: globalThis.DOMException,
+        Float32Array: globalThis.Float32Array,
+        addEventListener: noop,
+        matchMedia: () => ({ matches: true, addEventListener: noop }),
+        queueMicrotask,
+        setTimeout: (fn, ms) => {
+          const handle = setTimeout(fn, ms)
+          vmTimers.push(handle)
+          return handle
+        },
+        clearTimeout,
+        setInterval: (fn, ms) => {
+          const handle = setInterval(fn, ms)
+          vmTimers.push(handle)
+          return handle
+        },
+        clearInterval,
+        console,
+        URLSearchParams,
+        Map,
+        Set,
+        Promise,
+        Object,
+        Array,
+        JSON,
+        Math,
+        Date,
+        RegExp,
+        Error,
+        TypeError,
+        RangeError,
+        String,
+        Number,
+        Boolean,
+      }
+      sandbox.window = sandbox
+      sandbox.globalThis = sandbox
+      sandbox.self = sandbox
+      const vmCtx = vm.createContext(sandbox)
+      try {
+        for (const body of scripts) vm.runInContext(body, vmCtx)
+        const bridgeState = sandbox.__agMcpBridge.getState()
+        assert.equal(typeof bridgeState.panel, 'function')
+        assert.equal(typeof bridgeState.settings, 'function')
+        const worker = new sandbox.Worker('/obsidian-mem/graph-worker.js')
+        let workerErr = null
+        worker.onerror = (err) => {
+          workerErr = err
+        }
+        const workerTick = await new Promise((resolveTick) => {
+          const bail = setTimeout(() => resolveTick(null), 500)
+          worker.onmessage = (evt) => {
+            clearTimeout(bail)
+            resolveTick(evt.data)
+          }
+          worker.postMessage({
+            nodes: { a: [0, 0], b: [10, 10] },
+            links: [['a', 'b']],
+            alpha: 1,
+            run: true,
+          })
+        })
+        worker.terminate()
+        assert.equal(workerErr, null)
+        assert.ok(Array.isArray(workerTick?.id) && workerTick.id.length === 2)
+      } finally {
+        for (const handle of vmTimers) {
+          clearTimeout(handle)
+          clearInterval(handle)
+        }
+      }
 
       send({
         jsonrpc: '2.0',
@@ -378,6 +514,47 @@ test('stdio MCP server switches workspace dynamically across roots/list_changed 
       lines.close()
       if (child.exitCode === null) child.kill('SIGKILL')
       await new Promise((resolveExit) => child.once('exit', resolveExit))
+    }
+
+    // 7. openMemory wires kickQueueWorker into mem_admin(action="jobs", retry=true)
+    let kicked = 0
+    const openedRetry = await openMemory({
+      cwd: env.projB,
+      dshHome: env.dshHome,
+      home: env.home,
+      kickQueueWorker: () => {
+        kicked += 1
+      },
+    })
+    try {
+      const retryQueueDir = join(env.dataRoot, 'pending')
+      await fs.mkdir(retryQueueDir, { recursive: true })
+      await fs.writeFile(
+        join(retryQueueDir, 'job-retry-test-1.json'),
+        JSON.stringify({
+          schema: 1,
+          jobId: 'job-retry-test-1',
+          sessionId: 'sess-retry-1',
+          projectId: 'not-used-here',
+          fromSeq: 1,
+          toSeq: 4,
+          state: 'failed',
+          attempts: 3,
+          safeInput: 'test',
+          allowedEvents: [],
+          route: {},
+        }),
+        'utf8',
+      )
+      const retried = await callMemoryTool(openedRetry, 'mem_admin', {
+        action: 'jobs',
+        retry: true,
+        jobId: 'job-retry-test-1',
+      })
+      assert.equal(retried.result.status, 'retried')
+      assert.equal(kicked, 1)
+    } finally {
+      await openedRetry.services.close()
     }
   } finally {
     await env.cleanup()

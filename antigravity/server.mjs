@@ -14,6 +14,7 @@ import { searchEnvelope } from '../lib/tool-schema.js'
 import { TOOL_NAMES, TOOL_PARAMETERS, createMemoryServices } from '../lib/tools.js'
 
 import { loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
+import { applyRetrievalCredentialEnv } from './credentials.mjs'
 import {
   PANEL_RESOURCE_URI,
   createMcpAppController,
@@ -22,6 +23,7 @@ import {
   readPanelResourceHtml,
 } from './mcp-app.mjs'
 import { appendGraphActivity, readActiveSession } from './session-store.mjs'
+import { wakeQueueWorker } from './worker.mjs'
 
 /** The MCP protocol revision this server advertises. */
 export const PROTOCOL_VERSION = '2025-06-18'
@@ -118,6 +120,7 @@ function buildEffectiveConfig(loaded, { vaultPath, bindHint }) {
  * @param {boolean|string} [options.bindHint] - bind hint toggle override.
  * @param {string} [options.home] - home directory test seam.
  * @param {string|null} [options.conversationId] - default Antigravity conversation id.
+ * @param {() => void} [options.kickQueueWorker] - optional callback to wake queue worker on retry.
  * @returns {Promise<{services: object, config: any, dataRoot: string, cwd: string, diagnostics: object, fingerprint: string, conversationId: string|null, flushActivity: () => Promise<void>}>} opened handle.
  */
 export async function openMemory(options = {}) {
@@ -132,6 +135,7 @@ export async function openMemory(options = {}) {
 
   const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
   const config = buildEffectiveConfig(loaded, { vaultPath, bindHint })
+  applyRetrievalCredentialEnv(config, { dshHome, home })
 
   let sink = null
   try {
@@ -156,12 +160,25 @@ export async function openMemory(options = {}) {
     pendingActivity.add(task)
   }
 
+  const kickQueueWorker =
+    typeof options.kickQueueWorker === 'function'
+      ? options.kickQueueWorker
+      : () =>
+          wakeQueueWorker({
+            dshHome,
+            dataRoot,
+            home,
+            profile: options.profile,
+            config,
+          })
+
   const services = createMemoryServices({
     config,
     dataRoot,
     cwd,
     home,
     diagnostics,
+    kickQueueWorker,
     onAccess,
   })
 

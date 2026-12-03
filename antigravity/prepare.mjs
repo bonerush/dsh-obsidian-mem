@@ -27,6 +27,11 @@ export const ALLOWED_PLUGIN_KEYS = new Set([
   'disabled',
 ])
 
+/** Canonical DSH portable methodology skill copied 1:1 into Antigravity. */
+export const CANONICAL_SKILL_PATH = join(REPO, 'skills', 'obsidian-mem', 'SKILL.md')
+/** Bundle path for the synced skill inside `antigravity/plugin/`. */
+export const BUNDLED_SKILL_REL = join('skills', 'obsidian-mem', 'SKILL.md')
+
 const STATIC_ASSETS = [
   'plugin.json',
   'README.md',
@@ -162,14 +167,27 @@ async function writeGeneratedFiles(targetDir, options = {}) {
   await fs.writeFile(join(targetDir, 'sidecars', 'memory-panel', 'main.mjs'), sidecarMain, 'utf8')
 }
 
+async function syncCanonicalSkill(targetDir) {
+  if (!existsSync(CANONICAL_SKILL_PATH)) return
+  const dest = join(targetDir, BUNDLED_SKILL_REL)
+  await fs.mkdir(dirname(dest), { recursive: true })
+  const canonical = await fs.readFile(CANONICAL_SKILL_PATH, 'utf8')
+  const existing = existsSync(dest) ? await fs.readFile(dest, 'utf8') : null
+  if (existing !== canonical) {
+    await fs.writeFile(dest, canonical, 'utf8')
+  }
+}
+
 /**
  * Generate `mcp_config.json`, `hooks.json`, and `sidecars/memory-panel/main.mjs`
  * inside `antigravity/plugin/` so `--check` and local testing match this checkout.
+ * Also syncs `skills/obsidian-mem/SKILL.md` verbatim into the bundle.
  *
  * @param {{nodePath?: string}} [options] - Node executable override.
  * @returns {Promise<void>} resolves once generated files are written.
  */
 export async function prepareCheckout(options = {}) {
+  await syncCanonicalSkill(PLUGIN_SOURCE_DIR)
   await writeGeneratedFiles(PLUGIN_SOURCE_DIR, options)
 }
 
@@ -185,6 +203,7 @@ export async function installPlugin({
   nodePath = process.execPath,
 } = {}) {
   const dest = resolve(targetDir)
+  await syncCanonicalSkill(PLUGIN_SOURCE_DIR)
   // Refuse overwriting an unexpected non-plugin folder by removing only our managed subdirs.
   await fs.mkdir(dest, { recursive: true })
   for (const managedDir of ['assets', 'rules', 'skills', 'sidecars']) {
@@ -221,6 +240,16 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
   ]) {
     if (!existsSync(join(dir, rel))) {
       found.push(`missing required file: ${rel}`)
+    }
+  }
+
+  if (existsSync(CANONICAL_SKILL_PATH) && existsSync(join(dir, BUNDLED_SKILL_REL))) {
+    const [canonicalSkill, bundledSkill] = await Promise.all([
+      fs.readFile(CANONICAL_SKILL_PATH, 'utf8'),
+      fs.readFile(join(dir, BUNDLED_SKILL_REL), 'utf8'),
+    ])
+    if (bundledSkill !== canonicalSkill) {
+      found.push(`${BUNDLED_SKILL_REL} is out of sync with skills/obsidian-mem/SKILL.md`)
     }
   }
 

@@ -122,7 +122,7 @@ function readBoundedTextSync(path) {
 function parsePatchFileSync(path, packageName) {
   const file = readBoundedTextSync(path)
   if (!file.exists) return null
-  const parsed = YAML.parse(file.text ?? '')
+  const parsed = YAML.parse(file.text ?? '', { logLevel: 'error' })
   const state = { found: false, disabled: false, config: undefined, hasConfig: false }
   applyPatchDoc(parsed, packageName, state)
   state.hasConfig = state.config !== undefined

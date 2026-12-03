@@ -1,6 +1,7 @@
 // @ts-check
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +13,6 @@ import { createDiagnostics, recordDiagnostic } from '../lib/debug.js'
 import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { createGraphActivity } from '../lib/graph-activity.js'
 import { registerGraphRoute } from '../lib/graph-route.js'
-import { createHttpLlmRoute } from '../lib/model-transport.js'
 import { registerPanelRoute } from '../lib/panel-route.js'
 import { expandHomePath, resolveDataRoot } from '../lib/paths.js'
 import { queueRootFor } from '../lib/pending.js'
@@ -23,6 +23,7 @@ import { createMemoryServices } from '../lib/tools.js'
 import { resolveBinding } from '../lib/vault.js'
 
 import { createSettingsEditor, loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
+import { applyRetrievalCredentialEnv, buildDistillRoute } from './credentials.mjs'
 import {
   appendGraphActivity,
   findSessionCwd,
@@ -32,10 +33,21 @@ import {
   updateConversationState,
 } from './session-store.mjs'
 
+const require = createRequire(import.meta.url)
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LIB_DIR = resolve(HERE, '..', 'lib')
 const PANEL_HTML_PATH = join(HERE, 'panel-index.html')
-const REACT_RUNTIME_PATH = join(HERE, 'react-runtime.js')
+const PANEL_CSS_PATH = resolve(HERE, '..', 'codex', 'panel.css')
+const REACT_UMD_PATH = join(
+  dirname(require.resolve('react/package.json')),
+  'umd',
+  'react.production.min.js',
+)
+const REACT_DOM_UMD_PATH = join(
+  dirname(require.resolve('react-dom/package.json')),
+  'umd',
+  'react-dom.production.min.js',
+)
 const CLIENT_JS_PATH = join(LIB_DIR, 'client.js')
 const PACKAGE_NAME = 'dsh-obsidian-mem'
 const AUTO_REVIEW_COOLDOWN_MS = 5 * 60 * 1000
@@ -57,19 +69,6 @@ function workspaceUriToPath(uri) {
     }
   }
   return resolve(uri)
-}
-
-function buildLlmRoute(config) {
-  if (config?.distill?.transport !== 'http') return null
-  return createHttpLlmRoute({
-    endpoint: config.distill.endpoint,
-    egress: config.distill.egress,
-    apiStyle: config.distill.apiStyle,
-    apiKeyEnv: config.distill.apiKeyEnv,
-    model: config.distill.model,
-    provider: config.distill.provider,
-    timeoutMs: config.distill.timeoutMs,
-  })
 }
 
 function decorateServicesWithBrief(services, { dataRoot, config, home, diagnostics }) {
@@ -232,6 +231,7 @@ export async function createPanelRuntime(options = {}) {
     await services?.close?.().catch(() => {})
 
     config = nextConfig
+    applyRetrievalCredentialEnv(config, { dshHome, home })
     let sink = null
     try {
       sink = openDiagnosticJournal({ dataRoot, config })
@@ -239,7 +239,7 @@ export async function createPanelRuntime(options = {}) {
       // Optional journal.
     }
     diagnostics = createDiagnostics({ logger: { info: warn }, sink })
-    modelRoute = buildLlmRoute(config)
+    modelRoute = buildDistillRoute(config, { dshHome, home })
 
     const maybeAutoReview = async (binding) => {
       if (disposed || config.autoReview === false) return
@@ -387,7 +387,7 @@ export async function createPanelRuntime(options = {}) {
         body: readAsset(PANEL_HTML_PATH),
       }
     }
-    if (pathname === '/react-runtime.js') {
+    if (pathname === '/react.js') {
       return {
         status: 200,
         headers: {
@@ -395,7 +395,29 @@ export async function createPanelRuntime(options = {}) {
           'cache-control': 'no-cache',
           'x-content-type-options': 'nosniff',
         },
-        body: readAsset(REACT_RUNTIME_PATH),
+        body: readAsset(REACT_UMD_PATH),
+      }
+    }
+    if (pathname === '/react-dom.js') {
+      return {
+        status: 200,
+        headers: {
+          'content-type': 'text/javascript; charset=utf-8',
+          'cache-control': 'no-cache',
+          'x-content-type-options': 'nosniff',
+        },
+        body: readAsset(REACT_DOM_UMD_PATH),
+      }
+    }
+    if (pathname === '/panel.css') {
+      return {
+        status: 200,
+        headers: {
+          'content-type': 'text/css; charset=utf-8',
+          'cache-control': 'no-cache',
+          'x-content-type-options': 'nosniff',
+        },
+        body: readAsset(PANEL_CSS_PATH),
       }
     }
     if (pathname === '/preload.js') {
@@ -578,23 +600,21 @@ export function attachToSidecarApp(app, runtime, { ResponseClass = null } = {}) 
     return reply.body
   })
 
-  app.api(
-    '/react-runtime.js',
-    async () => {
-      const reply = await runtime.dispatch('GET', '/react-runtime.js')
-      return wrapResponse(reply)
-    },
-    'GET',
-  )
-
-  app.api(
+  for (const staticPath of [
+    '/react.js',
+    '/react-dom.js',
+    '/panel.css',
     '/obsidian-mem/client.js',
-    async () => {
-      const reply = await runtime.dispatch('GET', '/obsidian-mem/client.js')
-      return wrapResponse(reply)
-    },
-    'GET',
-  )
+  ]) {
+    app.api(
+      staticPath,
+      async () => {
+        const reply = await runtime.dispatch('GET', staticPath)
+        return wrapResponse(reply)
+      },
+      'GET',
+    )
+  }
 
   app.api(
     '/obsidian-mem/antigravity/session',

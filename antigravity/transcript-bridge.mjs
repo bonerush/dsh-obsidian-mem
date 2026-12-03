@@ -114,7 +114,7 @@ export async function readAntigravityTranscript(transcriptPath, options = {}) {
   }
 
   let fullByStep = null
-  if (needsFull) {
+  if (needsFull && !transcriptPath.endsWith('transcript_full.jsonl')) {
     const companionPath =
       typeof options.fullTranscriptPath === 'string' && options.fullTranscriptPath.trim() !== ''
         ? options.fullTranscriptPath

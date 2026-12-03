@@ -396,6 +396,63 @@ test('PostToolUse triggers FailureStreak recall for next PreInvocation and Stop 
     const pending = await readPendingJobs(queueRootFor(env.dataRoot))
     assert.equal(pending.jobs.length, 1)
     assert.match(pending.jobs[0].safeInput, /Always run build before CLI check/)
+
+    // Direct transcript_full.jsonl path parses cleanly without self-join crash
+    await fs.writeFile(
+      join(env.root, 'transcript_full.jsonl'),
+      [
+        JSON.stringify({
+          step_index: 0,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          status: 'DONE',
+          truncated_fields: ['content'],
+          content: '<USER_REQUEST>\nFull transcript direct check.\n</USER_REQUEST>',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+    const preFull = await runHook(
+      {
+        hookEventName: 'PreInvocation',
+        conversationId: 'conv-full-1',
+        workspacePaths: [env.boundProject],
+        transcriptPath: join(env.root, 'transcript_full.jsonl'),
+        cwd: env.boundProject,
+        lastUserInput: 'Full transcript direct check.',
+        invocationNum: 0,
+      },
+      { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } },
+    )
+    assert.ok(Array.isArray(preFull.injectSteps))
+
+    // list_dir on vault records a read graph cue without opening SQLite services when no failure streak exists
+    let openCalls = 0
+    await runHook(
+      {
+        hookEventName: 'PostToolUse',
+        conversationId: 'conv-fail-1',
+        workspacePaths: [env.boundProject],
+        cwd: env.boundProject,
+        stepIdx: 9,
+        toolCall: {
+          id: 'ls-1',
+          name: 'list_dir',
+          args: { DirectoryPath: join(env.vaultRoot, wrote.path) },
+        },
+      },
+      {
+        home: env.home,
+        dshHome: env.dshHome,
+        dataRoot: env.dataRoot,
+        out: { write() {} },
+        open: async () => {
+          openCalls += 1
+          throw new Error('openMemory should not run on clean PostToolUse')
+        },
+      },
+    )
+    assert.equal(openCalls, 0)
   } finally {
     await env.cleanup()
   }

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import test from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 
 import { saveAntigravityConfig } from '../antigravity/config-store.mjs'
 import {
@@ -15,84 +15,8 @@ import {
 import { appendGraphActivity, updateConversationState } from '../antigravity/session-store.mjs'
 import { bootstrapVault, resolveBinding } from '../lib/vault.js'
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const RUNTIME_URL = pathToFileURL(join(REPO, 'antigravity', 'react-runtime.js')).href
-
 function initGitRepo(dir) {
   execFileSync('git', ['init', '-q'], { cwd: dir })
-}
-
-function createFakeDom() {
-  class FakeNode {
-    constructor(nodeType, tagName = null, namespaceURI = null) {
-      this.nodeType = nodeType
-      this.tagName = tagName
-      this.namespaceURI = namespaceURI
-      this.parentNode = null
-      this.childNodes = []
-      this.attributes = new Map()
-      this.listeners = new Map()
-      this.style = {}
-      this.value = ''
-      this.checked = false
-      this.disabled = false
-      this.textContent = ''
-    }
-    appendChild(child) {
-      return this.insertBefore(child, null)
-    }
-    insertBefore(child, ref) {
-      if (child.nodeType === 11) {
-        for (const grand of [...child.childNodes]) {
-          this.insertBefore(grand, ref)
-        }
-        return child
-      }
-      if (child.parentNode) child.parentNode.removeChild(child)
-      child.parentNode = this
-      const idx = ref ? this.childNodes.indexOf(ref) : -1
-      if (idx >= 0) this.childNodes.splice(idx, 0, child)
-      else this.childNodes.push(child)
-      return child
-    }
-    removeChild(child) {
-      const idx = this.childNodes.indexOf(child)
-      if (idx >= 0) {
-        this.childNodes.splice(idx, 1)
-        child.parentNode = null
-      }
-      return child
-    }
-    setAttribute(k, v) {
-      this.attributes.set(String(k), String(v))
-    }
-    removeAttribute(k) {
-      this.attributes.delete(String(k))
-    }
-    addEventListener(type, fn) {
-      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
-      this.listeners.get(type).add(fn)
-    }
-    removeEventListener(type, fn) {
-      this.listeners.get(type)?.delete(fn)
-    }
-    dispatch(type, event = {}) {
-      const evt = { type, target: this, currentTarget: this, preventDefault() {}, ...event }
-      for (const fn of [...(this.listeners.get(type) ?? [])]) fn(evt)
-    }
-  }
-  return {
-    createElement: (tag) =>
-      new FakeNode(1, String(tag).toLowerCase(), 'http://www.w3.org/1999/xhtml'),
-    createElementNS: (ns, tag) => new FakeNode(1, String(tag), ns),
-    createTextNode: (text) => {
-      const node = new FakeNode(3, '#text')
-      node.textContent = String(text)
-      return node
-    },
-    createDocumentFragment: () => new FakeNode(11, '#fragment'),
-    FakeNode,
-  }
 }
 
 async function makePanelEnv() {
@@ -132,109 +56,7 @@ async function makePanelEnv() {
   }
 }
 
-test('micro-React runtime handles hooks, keyed reconciliation, SVG namespace, refs, and normalized events', async () => {
-  const prevDoc = globalThis.document
-  const doc = createFakeDom()
-  globalThis.document = doc
-  try {
-    const React = await import(`${RUNTIME_URL}?v=${Date.now()}`)
-    const h = React.createElement
-    const container = doc.createElement('div')
-    const events = []
-    let triggerUpdate = null
-
-    function Counter({ id }) {
-      const [count, setCount] = React.useState(0)
-      const refObj = React.useRef(null)
-      const doubled = React.useMemo(() => count * 2, [count])
-      triggerUpdate = () => setCount((c) => c + 1)
-
-      React.useLayoutEffect(() => {
-        events.push(`layout-mount:${id}:${refObj.current?.tagName}`)
-        return () => events.push(`layout-cleanup:${id}:${count}`)
-      }, [id, count])
-
-      React.useEffect(() => {
-        events.push(`effect:${id}:${count}`)
-        return () => events.push(`effect-cleanup:${id}`)
-      }, [id])
-
-      return h(
-        'div',
-        { ref: refObj, className: 'box' },
-        h(
-          'svg',
-          {
-            width: 24,
-            height: 24,
-            viewBox: '0 0 24 24',
-            strokeWidth: 1.7,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-          },
-          h('circle', { cx: 12, cy: 12, r: 4 }),
-        ),
-        h(
-          'button',
-          { type: 'button', role: 'tab', 'aria-selected': count > 0, tabIndex: count },
-          `${id}:${count}:${doubled}`,
-        ),
-        h('span', null, `${id}:${count}:${doubled}`),
-        h('input', {
-          type: 'text',
-          value: String(count),
-          onChange: (e) => setCount(Number(e.target.value)),
-        }),
-        h(
-          'select',
-          { value: count > 0 ? 'b' : 'a' },
-          h('option', { value: 'a' }, 'A'),
-          h('option', { value: 'b' }, 'B'),
-        ),
-      )
-    }
-
-    React.render(h(Counter, { id: 'a' }), container)
-    await new Promise((resolveTick) => setTimeout(resolveTick, 20))
-
-    assert.equal(container.childNodes[0].attributes.get('class'), 'box')
-    const svgEl = container.childNodes[0].childNodes[0]
-    assert.equal(svgEl.namespaceURI, 'http://www.w3.org/2000/svg')
-    assert.equal(svgEl.attributes.get('viewBox'), '0 0 24 24')
-    assert.equal(svgEl.attributes.get('stroke-width'), '1.7')
-    assert.equal(svgEl.attributes.get('stroke-linecap'), 'round')
-    assert.equal(svgEl.attributes.get('stroke-linejoin'), 'round')
-    assert.equal(svgEl.childNodes[0].namespaceURI, 'http://www.w3.org/2000/svg')
-    const tabBtn = container.childNodes[0].childNodes[1]
-    assert.equal(tabBtn.attributes.get('aria-selected'), 'false')
-    const selectEl = container.childNodes[0].childNodes[4]
-    assert.equal(selectEl.value, 'a')
-    assert.ok(events.includes('layout-mount:a:div'))
-    assert.ok(events.includes('effect:a:0'))
-
-    triggerUpdate()
-    await new Promise((resolveTick) => setTimeout(resolveTick, 20))
-    assert.equal(container.childNodes[0].childNodes[2].childNodes[0].textContent, 'a:1:2')
-    assert.equal(tabBtn.attributes.get('aria-selected'), 'true')
-    assert.equal(selectEl.value, 'b')
-    assert.ok(events.includes('layout-cleanup:a:0'))
-
-    const inputEl = container.childNodes[0].childNodes[3]
-    inputEl.value = '7'
-    inputEl.dispatch('input')
-    await new Promise((resolveTick) => setTimeout(resolveTick, 20))
-    assert.equal(container.childNodes[0].childNodes[2].childNodes[0].textContent, 'a:7:14')
-
-    React.render(null, container)
-    await new Promise((resolveTick) => setTimeout(resolveTick, 20))
-    assert.equal(container.childNodes.length, 0)
-    assert.ok(events.includes('effect-cleanup:a'))
-  } finally {
-    globalThis.document = prevDoc
-  }
-})
-
-test('panel-host standalone server serves HTML shell, client assets, panel/graph/settings routes, and SidecarApp bridge', async () => {
+test('panel-host standalone server serves React 18 DSH shell, client assets, panel/graph/settings routes, and SidecarApp bridge', async () => {
   const env = await makePanelEnv()
   const runtime = await createPanelRuntime({
     dshHome: env.dshHome,
@@ -262,18 +84,30 @@ test('panel-host standalone server serves HTML shell, client assets, panel/graph
       kind: 'write',
     })
 
-    // 1. HTML + static JS bundles
+    // 1. HTML + static JS/CSS bundles
     const htmlRes = await fetch(`${started.baseUrl}/`)
     assert.equal(htmlRes.status, 200)
     const html = await htmlRes.text()
     assert.match(html, /--dsw-alias-bg-base/)
     assert.match(html, /__ModuleLoader__/)
+    assert.match(html, /onLocaleChange/)
+    assert.match(html, /ReactDOM\.createRoot/)
+    assert.match(html, /\/panel\.css/)
+    assert.match(html, /\/react\.js/)
+    assert.match(html, /\/react-dom\.js/)
     assert.match(html, /\/obsidian-mem\/client\.js/)
+    assert.doesNotMatch(html, /react-runtime\.js/)
     // window.sidecar.fetch calls global fetch internally; calling it inside window.fetch causes recursion.
     assert.doesNotMatch(html, /window\.sidecar\.fetch\(/)
 
+    const cssRes = await fetch(`${started.baseUrl}/panel.css`)
+    assert.equal(cssRes.status, 200)
+    assert.match(cssRes.headers.get('content-type') ?? '', /text\/css/)
+    assert.match(await cssRes.text(), /#memory\s*>/)
+
     for (const assetPath of [
-      '/react-runtime.js',
+      '/react.js',
+      '/react-dom.js',
       '/obsidian-mem/client.js',
       '/obsidian-mem/memory-panel.js',
       '/obsidian-mem/graph-renderer.js',
@@ -389,6 +223,9 @@ test('panel-host standalone server serves HTML shell, client assets, panel/graph
     }
     attachToSidecarApp(fakeSidecarApp, runtime, { ResponseClass: FakeResponse })
     assert.ok(registeredPages.has('/'))
+    assert.ok(registeredApis.has('GET /react.js'))
+    assert.ok(registeredApis.has('GET /react-dom.js'))
+    assert.ok(registeredApis.has('GET /panel.css'))
     assert.ok(registeredApis.has('POST /obsidian-mem/panel'))
     assert.ok(registeredApis.has('POST /obsidian-mem/settings'))
     assert.ok(registeredApis.has('GET /obsidian-mem/memory-panel.js'))
