@@ -28,7 +28,7 @@ import { wakeQueueWorker } from './worker.mjs'
 /** The MCP protocol revision this server advertises. */
 export const PROTOCOL_VERSION = '2025-06-18'
 /** Server identity returned during MCP `initialize`. */
-export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '2.2.0' })
+export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '3.0.0' })
 
 const DESCRIPTION = Object.freeze({
   mem_search:

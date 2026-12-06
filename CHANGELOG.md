@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 3.0.0 — 2026-12-06
+
 ### Added
 
 - Codex serves the shared Memory and Settings pages on loopback. Its MCP server
