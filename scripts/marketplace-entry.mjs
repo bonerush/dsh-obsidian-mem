@@ -418,7 +418,7 @@ export async function main(options = {}) {
         '-e',
         "const m = await import('./scripts/lib/entries.mjs');" +
           'const all = m.readEntries();' +
-          'const mine = all.find((e) => e.url.includes("dsh-obsidian-mem"));' +
+          'const mine = all.find((e) => e.url.includes("bonerush/dsh-obsidian-mem"));' +
           'if (!mine) throw new Error("entry not found");' +
           'const bad = m.tarballProblem(mine.tarball);' +
           'if (bad) throw new Error(bad);' +

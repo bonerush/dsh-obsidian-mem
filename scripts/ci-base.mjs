@@ -13,9 +13,10 @@
 //     branch, where it is all zeros;
 //   * anything else falls back to the merge base with the default branch.
 //
-// Every path validates before it answers. A base that is not a commit, or that is
-// not an ancestor of `HEAD`, is an error rather than an empty diff: the point of
-// the gate is to look at what changed, and "I could not tell" must not read as
+// Every path validates before it answers. A `before` SHA from a force-push may
+// no longer exist or be an ancestor of `HEAD`, so it falls through to the merge
+// base with the default branch; an invalid `PR_BASE` or missing merge base is
+// still an error rather than an empty diff so "I could not tell" never reads as
 // "nothing changed".
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -39,14 +40,22 @@ function git(args, cwd) {
  * @returns {{sha: string|null, reason: string}} the base, or why there is none.
  */
 export function resolveBase(env, cwd = process.cwd()) {
-  const candidates = []
-  if (env.PR_BASE) candidates.push(['the pull request base', env.PR_BASE])
-  if (env.BEFORE && !ZERO.test(env.BEFORE)) candidates.push(['the previous head', env.BEFORE])
-  for (const [label, sha] of candidates) {
-    if (git(['rev-parse', '--verify', sha + '^{commit}'], cwd) === null) {
-      return { sha: null, reason: label + ' ' + sha + ' is not a commit in this checkout' }
+  if (env.PR_BASE) {
+    if (git(['rev-parse', '--verify', env.PR_BASE + '^{commit}'], cwd) === null) {
+      return {
+        sha: null,
+        reason: 'the pull request base ' + env.PR_BASE + ' is not a commit in this checkout',
+      }
     }
-    return { sha, reason: label + ' from the event' }
+    return { sha: env.PR_BASE, reason: 'the pull request base from the event' }
+  }
+  if (env.BEFORE && !ZERO.test(env.BEFORE)) {
+    const exists = git(['rev-parse', '--verify', env.BEFORE + '^{commit}'], cwd) !== null
+    const ancestor =
+      exists && git(['merge-base', '--is-ancestor', env.BEFORE, 'HEAD'], cwd) !== null
+    if (ancestor) {
+      return { sha: env.BEFORE, reason: 'the previous head from the event' }
+    }
   }
   const branch = env.DEFAULT_BRANCH || 'main'
   const mergeBase =
