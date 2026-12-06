@@ -2,7 +2,7 @@
 // @ts-check
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { DEFAULT_BRIEF_BUDGET_CHARS, buildBrief } from '../lib/brief.js'
@@ -81,13 +81,19 @@ function injectPayload(messages) {
 
 function resolveMaybeSymlink(targetPath) {
   if (typeof targetPath !== 'string' || targetPath.trim() === '') return targetPath
-  try {
-    return realpathSync(targetPath)
-  } catch {
+  if (!isAbsolute(targetPath)) return targetPath
+  const nativeRealpath = realpathSync.native ?? realpathSync
+  const absent = []
+  let current = resolve(targetPath)
+  for (;;) {
     try {
-      return join(realpathSync(dirname(targetPath)), basename(resolve(targetPath)))
+      const base = nativeRealpath(current)
+      return absent.length === 0 ? base : join(base, ...absent)
     } catch {
-      return targetPath
+      const parent = dirname(current)
+      if (parent === current) return targetPath
+      absent.unshift(basename(current))
+      current = parent
     }
   }
 }
