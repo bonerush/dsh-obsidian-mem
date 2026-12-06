@@ -391,6 +391,31 @@ test('ci-base prefers the event SHA and refuses to guess', (t) => {
   assert.match(bogus.reason, /not a commit/)
 })
 
+test('ci-base falls back to the default-branch merge base after a force-push', (t) => {
+  const { root, lib } = fixture(t)
+  const mainSha = git(root, ['rev-parse', 'HEAD']).trim()
+  git(root, ['checkout', '-q', '-b', 'feat/rewritten'])
+  writeFileSync(lib, 'export const x = 2\n')
+  git(root, ['add', '-A'])
+  git(root, ['commit', '-q', '-m', 'rewritten tip'])
+  assert.deepEqual(resolveBase({ BEFORE: 'e'.repeat(40), DEFAULT_BRANCH: 'main' }, root), {
+    sha: mainSha,
+    reason: 'the merge base against main',
+  })
+  // Even when the old commit object is still present in the checkout, a
+  // force-push rewrites history so `before` is no longer an ancestor of HEAD.
+  git(root, ['branch', 'old-tip', 'HEAD'])
+  git(root, ['reset', '--hard', mainSha])
+  writeFileSync(lib, 'export const x = 3\n')
+  git(root, ['add', '-A'])
+  git(root, ['commit', '-q', '-m', 'new history'])
+  const nonAncestor = git(root, ['rev-parse', 'old-tip']).trim()
+  assert.deepEqual(resolveBase({ BEFORE: nonAncestor, DEFAULT_BRANCH: 'main' }, root), {
+    sha: mainSha,
+    reason: 'the merge base against main',
+  })
+})
+
 test('ci-base refuses a base that equals HEAD', (t) => {
   const { root } = fixture(t)
   // On a branch named main with no origin, the merge base with main is HEAD itself.
