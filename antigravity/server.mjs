@@ -2,7 +2,7 @@
 // @ts-check
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { isAbsolute, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -301,9 +301,8 @@ function parseRootUris(rootsResult) {
 }
 
 function sameOrNested(child, root) {
-  const resolvedChild = resolve(child)
-  const resolvedRoot = resolve(root)
-  return resolvedChild === resolvedRoot || resolvedChild.startsWith(`${resolvedRoot}/`)
+  const rel = relative(resolve(root), resolve(child))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
 /**

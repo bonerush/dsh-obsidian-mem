@@ -2,7 +2,7 @@
 // @ts-check
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { DEFAULT_BRIEF_BUDGET_CHARS, buildBrief } from '../lib/brief.js'
@@ -85,7 +85,7 @@ function resolveMaybeSymlink(targetPath) {
     return realpathSync(targetPath)
   } catch {
     try {
-      return join(realpathSync(dirname(targetPath)), resolve(targetPath).split('/').pop() ?? '')
+      return join(realpathSync(dirname(targetPath)), basename(resolve(targetPath)))
     } catch {
       return targetPath
     }

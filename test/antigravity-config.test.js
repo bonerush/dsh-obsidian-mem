@@ -25,6 +25,7 @@ import {
   resolveModelEnvironment,
 } from '../antigravity/credentials.mjs'
 import { drainAntigravityQueue, wakeQueueWorker } from '../antigravity/worker.mjs'
+import { assertPrivateFile, skipWithoutFileSymlink } from './platform-capabilities.js'
 
 async function makeTempEnv() {
   const root = await fs.mkdtemp(join(tmpdir(), 'ag-config-test-'))
@@ -35,7 +36,7 @@ async function makeTempEnv() {
     root,
     dshHome,
     dataRoot,
-    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+    cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   }
 }
 
@@ -140,8 +141,7 @@ test('saveAntigravityConfig writes atomic 0600 JSON and overrides DSH config wit
       config: nextConfig,
     })
     assert.equal(saved.path, antigravityConfigPath(env.dataRoot))
-    const stat = await fs.lstat(saved.path)
-    assert.equal(stat.mode & 0o777, 0o600)
+    await assertPrivateFile(saved.path, 0o600)
 
     const reloaded = await loadEffectiveConfig({
       dshHome: env.dshHome,
@@ -157,7 +157,7 @@ test('saveAntigravityConfig writes atomic 0600 JSON and overrides DSH config wit
   }
 })
 
-test('saveAntigravityConfig refuses unknown keys and symlinks', async () => {
+test('saveAntigravityConfig refuses unknown keys', async () => {
   const env = await makeTempEnv()
   try {
     await assert.rejects(
@@ -167,30 +167,41 @@ test('saveAntigravityConfig refuses unknown keys and symlinks', async () => {
       }),
       /unknown/i,
     )
-
-    await fs.mkdir(env.dataRoot, { recursive: true })
-    const outside = join(env.root, 'outside.json')
-    await fs.writeFile(outside, '{}', 'utf8')
-    await fs.symlink(outside, antigravityConfigPath(env.dataRoot))
-
-    const loaded = await loadEffectiveConfig({
-      dshHome: env.dshHome,
-      dataRoot: env.dataRoot,
-    })
-    assert.equal(loaded.valid, false)
-    assert.match(loaded.error ?? '', /symlink/i)
-
-    await assert.rejects(
-      saveAntigravityConfig({
-        dataRoot: env.dataRoot,
-        config: { vaultPath: '~/Documents/safe' },
-      }),
-      /symlink/i,
-    )
   } finally {
     await env.cleanup()
   }
 })
+
+test(
+  'saveAntigravityConfig and loadEffectiveConfig refuse symlinks',
+  { skip: skipWithoutFileSymlink() },
+  async () => {
+    const env = await makeTempEnv()
+    try {
+      await fs.mkdir(env.dataRoot, { recursive: true })
+      const outside = join(env.root, 'outside.json')
+      await fs.writeFile(outside, '{}', 'utf8')
+      await fs.symlink(outside, antigravityConfigPath(env.dataRoot))
+
+      const loaded = await loadEffectiveConfig({
+        dshHome: env.dshHome,
+        dataRoot: env.dataRoot,
+      })
+      assert.equal(loaded.valid, false)
+      assert.match(loaded.error ?? '', /symlink/i)
+
+      await assert.rejects(
+        saveAntigravityConfig({
+          dataRoot: env.dataRoot,
+          config: { vaultPath: '~/Documents/safe' },
+        }),
+        /symlink/i,
+      )
+    } finally {
+      await env.cleanup()
+    }
+  },
+)
 
 test('createSettingsEditor integrates with lib/settings-route shape and calls onSaved', async () => {
   const env = await makeTempEnv()
@@ -427,7 +438,7 @@ test('credentials and worker drain queued jobs using $DSH_HOME/.credentials.yaml
     assert.equal(spawnedArgs.opts.detached, true)
     assert.equal(spawnedArgs.opts.env.TEST_DISTILL_KEY, 'secret-from-dsh-creds')
   } finally {
-    mockLlm.close()
+    await new Promise((resolveClose) => mockLlm.close(resolveClose))
     await env.cleanup()
   }
 })

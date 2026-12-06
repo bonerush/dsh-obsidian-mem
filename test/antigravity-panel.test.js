@@ -52,7 +52,7 @@ async function makePanelEnv() {
     vaultRoot,
     projectDir,
     binding,
-    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+    cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   }
 }
 
@@ -72,11 +72,16 @@ test('panel-host standalone server serves React 18 DSH shell, client assets, pan
       workspacePaths: [env.projectDir],
     })
     const opened = await runtime.getServicesForSession('conv-panel-1')
-    const wrote = await opened.write({
-      type: 'decision',
-      title: 'Panel host verification ADR',
-      body: 'Verifies overview and graph APIs through panel-host.',
-    })
+    let wrote
+    try {
+      wrote = await opened.write({
+        type: 'decision',
+        title: 'Panel host verification ADR',
+        body: 'Verifies overview and graph APIs through panel-host.',
+      })
+    } finally {
+      await opened.close()
+    }
     await appendGraphActivity({
       dataRoot: env.dataRoot,
       conversationId: 'conv-panel-1',

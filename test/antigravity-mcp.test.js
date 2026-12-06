@@ -47,7 +47,7 @@ async function makeTempMcpEnv() {
     vaultRoot,
     projA,
     projB,
-    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+    cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   }
 }
 
@@ -152,6 +152,7 @@ test('stdio MCP server switches workspace dynamically across roots/list_changed 
       env: {
         ...process.env,
         HOME: env.home,
+        USERPROFILE: env.home,
         DSH_HOME: env.dshHome,
         OBSIDIAN_MEM_VAULT: env.vaultRoot,
       },

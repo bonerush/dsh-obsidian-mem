@@ -101,6 +101,6 @@ test('prepareCheckout and installPlugin write runnable plugin bundles passing --
     assert.match(installedRules, /习惯：/)
     assert.match(installedRules, /ask the user whether to bind/i)
   } finally {
-    await fs.rm(tempRoot, { recursive: true, force: true })
+    await fs.rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

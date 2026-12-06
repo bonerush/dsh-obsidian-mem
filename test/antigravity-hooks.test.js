@@ -60,7 +60,7 @@ async function makeHooksEnv() {
     unboundGit,
     transcriptPath,
     binding,
-    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+    cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   }
 }
 
@@ -465,7 +465,7 @@ test('CLI execution fails open on malformed stdin with exit code 0 and valid JSO
       cwd: REPO,
       input: '{not valid json',
       encoding: 'utf8',
-      env: { ...process.env, HOME: env.home, DSH_HOME: env.dshHome },
+      env: { ...process.env, HOME: env.home, USERPROFILE: env.home, DSH_HOME: env.dshHome },
     })
     assert.equal(child.status, 0)
     assert.deepEqual(JSON.parse(child.stdout), {})

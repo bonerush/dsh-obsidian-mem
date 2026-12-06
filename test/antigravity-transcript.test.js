@@ -36,7 +36,7 @@ async function makeWorkspaceWithVault() {
     dataRoot,
     projectDir,
     binding,
-    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+    cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   }
 }
 

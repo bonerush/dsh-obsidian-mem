@@ -1,6 +1,6 @@
 // @ts-check
 import { promises as fs } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import { readPrivateJson, withPrivateLock, writePrivateJson } from '../lib/delivery-state.js'
 import { FailureStreak } from '../lib/failure-streak.js'
@@ -45,6 +45,11 @@ function activeFilePath(dataRoot) {
 function activityFilePath(dataRoot, conversationId) {
   assertConversationId(conversationId)
   return join(antigravityRoot(dataRoot), 'activity', `${sha256Hex(conversationId)}.jsonl`)
+}
+
+function isSameOrNestedPath(child, root) {
+  const rel = relative(resolve(root), resolve(child))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
 function normalizeWorkspaceKey(workspacePath) {
@@ -386,8 +391,8 @@ export async function readActiveSession({
     }
     // Check prefix match in case the caller gave a subdirectory inside a tracked workspace.
     const candidates = Object.entries(read.value.byWorkspace ?? {})
-      .filter(([rootKey]) => key === rootKey || key.startsWith(`${rootKey}/`))
-      .sort((left, right) => right[0].length - left[0].length)
+      .filter(([rootKey]) => isSameOrNestedPath(key, rootKey))
+      .sort((left, right) => resolve(right[0]).length - resolve(left[0]).length)
     if (candidates.length > 0 && typeof candidates[0][1]?.conversationId === 'string') {
       return candidates[0][1]
     }
@@ -439,8 +444,8 @@ async function readActivityLines({ path, root }) {
     return { events: [], missing: false, symlink: lstat.isSymbolicLink() }
   }
   // Verify no ancestor directory inside `root` is a symlink.
-  const rel = path.slice(root.length)
-  if (!path.startsWith(root) || rel === '') {
+  const rel = relative(resolve(root), resolve(path))
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
     return { events: [], missing: false, symlink: true }
   }
   const text = await fs.readFile(path, 'utf8')

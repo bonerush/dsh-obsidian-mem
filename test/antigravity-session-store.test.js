@@ -16,6 +16,7 @@ import {
   serializeFailureStreak,
   updateConversationState,
 } from '../antigravity/session-store.mjs'
+import { skipWithoutFileSymlink } from './platform-capabilities.js'
 
 async function makeTempDataRoot() {
   const root = await fs.mkdtemp(join(tmpdir(), 'ag-session-test-'))
@@ -24,7 +25,7 @@ async function makeTempDataRoot() {
   return {
     root,
     dataRoot,
-    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+    cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   }
 }
 
@@ -220,18 +221,22 @@ test('serializeFailureStreak and hydrateFailureStreak round-trip three-failure t
   assert.equal(hydrateFailureStreak(serializeFailureStreak(streak2)).consume(), null)
 })
 
-test('symlinked conversation state fails closed instead of reading or writing outside root', async () => {
-  const env = await makeTempDataRoot()
-  try {
-    const agDir = join(env.dataRoot, 'antigravity', 'sessions')
-    await fs.mkdir(agDir, { recursive: true })
-    const outside = join(env.root, 'outside.json')
-    await fs.writeFile(outside, '{"briefInjected":true}', 'utf8')
-    // Even if an attacker placed a symlink at active.json, reading refuses it
-    await fs.symlink(outside, join(env.dataRoot, 'antigravity', 'active.json'))
-    const active = await readActiveSession({ dataRoot: env.dataRoot })
-    assert.equal(active, null)
-  } finally {
-    await env.cleanup()
-  }
-})
+test(
+  'symlinked conversation state fails closed instead of reading or writing outside root',
+  { skip: skipWithoutFileSymlink() },
+  async () => {
+    const env = await makeTempDataRoot()
+    try {
+      const agDir = join(env.dataRoot, 'antigravity', 'sessions')
+      await fs.mkdir(agDir, { recursive: true })
+      const outside = join(env.root, 'outside.json')
+      await fs.writeFile(outside, '{"briefInjected":true}', 'utf8')
+      // Even if an attacker placed a symlink at active.json, reading refuses it
+      await fs.symlink(outside, join(env.dataRoot, 'antigravity', 'active.json'))
+      const active = await readActiveSession({ dataRoot: env.dataRoot })
+      assert.equal(active, null)
+    } finally {
+      await env.cleanup()
+    }
+  },
+)
