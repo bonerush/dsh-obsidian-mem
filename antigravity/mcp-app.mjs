@@ -447,7 +447,7 @@ function mcpAppBootstrapScript() {
       try {
         const initRes = await sendRpcRequest('ui/initialize', {
           protocolVersion: '2026-01-26',
-          appInfo: { name: 'obsidian-mem-panel', version: '2.2.0' },
+          appInfo: { name: 'obsidian-mem-panel', version: '3.0.0' },
           appCapabilities: {},
         })
         hostState.hostContext = initRes?.hostContext ?? null
