@@ -39,7 +39,7 @@ const DOCUMENTS = ['AGENTS.md', 'README.md', 'README.zh.md']
  * into. `client/graph-worker.js` itself stays unmarked because it runs against
  * worker globals and the program's `types` is `["node"]` alone.
  */
-const SCANNED_DIRECTORIES = ['lib', 'scripts', 'codex', 'client']
+const SCANNED_DIRECTORIES = ['lib', 'scripts', 'codex', 'client', 'antigravity']
 
 /** The `files` list from `tsconfig.json`, as repository-relative POSIX paths. */
 function configuredFiles() {
@@ -159,6 +159,7 @@ const CURATION_DOCUMENTS = [
   'README.zh.md',
   'skills/obsidian-mem/SKILL.md',
   'codex/marketplace/plugins/dsh-obsidian-mem/skills/obsidian-mem/SKILL.md',
+  'antigravity/plugin/skills/obsidian-mem/SKILL.md',
 ]
 
 test('both README sides and both skill editions name the curation switch and its approval route', () => {

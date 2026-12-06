@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SHIM = join(HERE, 'shim.mjs')
@@ -74,6 +74,15 @@ export function readDshCredential(name, file = join(homedir(), '.dsh', '.credent
 /** The environment the shim should run under: defaults, then the caller's own. */
 export function resolveEnvironment(env = process.env, readCredential = readDshCredential) {
   const out = { ...env }
+  // Node's fetch must use the operator's proxy on networks where the gateway
+  // hostname only resolves through it. Keep local upstreams on loopback.
+  out.NODE_USE_ENV_PROXY ??= '1'
+  if (process.platform === 'win32') out.NODE_USE_SYSTEM_CA ??= '1'
+  const noProxy = [out.no_proxy ?? out.NO_PROXY, '127.0.0.1', '::1', '[::1]', 'localhost']
+    .filter(Boolean)
+    .join(',')
+  out.NO_PROXY = noProxy
+  out.no_proxy = noProxy
   for (const [key, value] of Object.entries(DEFAULTS)) {
     if (out[key] === undefined || String(out[key]).trim() === '') out[key] = value
   }
@@ -87,27 +96,29 @@ export function resolveEnvironment(env = process.env, readCredential = readDshCr
   return out
 }
 
-const detach = process.argv.includes('--detach')
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const detach = process.argv.includes('--detach')
 
-if (!detach) {
-  // The shim owns its own wiring (loadConfig -> startShim, its banner and its
-  // signal handlers), so a launcher that hand-rolled a server would be a second
-  // copy of all four. Give the child the resolved environment and let it run.
-  const child = spawn(process.execPath, [SHIM], { env: resolveEnvironment(), stdio: 'inherit' })
-  const code = await new Promise((resolve) => child.on('exit', (value) => resolve(value ?? 1)))
-  process.exitCode = code
-} else {
-  const spawnEnv = resolveEnvironment()
-  const child = spawn(process.execPath, [SHIM], {
-    env: spawnEnv,
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-  })
-  child.unref()
-  process.stdout.write('embed-gateway: started pid ' + child.pid + '\n')
-  const port = spawnEnv.EMBED_PORT
-  process.stdout.write(
-    'embed-gateway: detached; probe http://' + spawnEnv.EMBED_HOST + ':' + port + '/health\n',
-  )
+  if (!detach) {
+    // The shim owns its own wiring (loadConfig -> startShim, its banner and its
+    // signal handlers), so a launcher that hand-rolled a server would be a second
+    // copy of all four. Give the child the resolved environment and let it run.
+    const child = spawn(process.execPath, [SHIM], { env: resolveEnvironment(), stdio: 'inherit' })
+    const code = await new Promise((resolve) => child.on('exit', (value) => resolve(value ?? 1)))
+    process.exitCode = code
+  } else {
+    const spawnEnv = resolveEnvironment()
+    const child = spawn(process.execPath, [SHIM], {
+      env: spawnEnv,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+    child.unref()
+    process.stdout.write('embed-gateway: started pid ' + child.pid + '\n')
+    const port = spawnEnv.EMBED_PORT
+    process.stdout.write(
+      'embed-gateway: detached; probe http://' + spawnEnv.EMBED_HOST + ':' + port + '/health\n',
+    )
+  }
 }

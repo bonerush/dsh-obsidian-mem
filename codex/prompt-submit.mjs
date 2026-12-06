@@ -9,8 +9,10 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { promptRecall } from '../lib/prompt-recall.js'
+import { containsCredential, looksInjected } from '../lib/user-source.js'
 import { resolveBinding } from '../lib/vault.js'
-import { openMemory } from './server.mjs'
+import { readRootTurns } from './rollout.mjs'
+import { openMemory } from './runtime.mjs'
 
 const CONTINUE = Object.freeze({ continue: true })
 const MAX_SEEN = 64
@@ -83,22 +85,36 @@ export async function runHook(raw, io = {}) {
       input.cwd.trim() !== '' &&
       typeof input.session_id === 'string' &&
       input.session_id.trim() !== '' &&
-      typeof input.prompt === 'string'
+      typeof input.prompt === 'string' &&
+      !containsCredential(input.prompt) &&
+      !looksInjected(input.prompt)
     ) {
       memory = (io.open ?? openMemory)({ cwd: input.cwd })
-      const binding = await resolveBinding({
-        cwd: input.cwd,
-        vaultRoot: memory.config.vaultPath,
-        mode: 'show',
-        home: homedir(),
-      })
+      const binding =
+        memory.config.enabled === false
+          ? null
+          : await resolveBinding({
+              cwd: input.cwd,
+              vaultRoot: memory.config.vaultPath,
+              mode: 'show',
+              home: homedir(),
+            })
       if (binding?.kind === 'bound') {
         const path = statePath(memory.dataRoot, input.session_id)
         const seen = await readSeen(path)
+        const turns = await readRootTurns(input).catch(() => null)
+        const previous = turns?.previousUser
         const map = await promptRecall({
           prompt: input.prompt,
           search: memory.services.search,
           seenPaths: seen,
+          maxChars: memory.config.recallBudgetChars,
+          context:
+            typeof previous === 'string' &&
+            !containsCredential(previous) &&
+            !looksInjected(previous)
+              ? [...previous].slice(0, 800).join('')
+              : null,
         })
         if (map.text !== null) {
           answer = {
@@ -108,6 +124,7 @@ export async function runHook(raw, io = {}) {
             },
           }
           for (const shown of map.paths) seen.add(shown)
+          memory.activity?.record(map.paths, 'recall')
           try {
             await writeSeen(path, seen)
           } catch (error) {
