@@ -54,6 +54,7 @@ export const FITNESS_INPUTS = [
   'scripts/',
   'codex/',
   'client/',
+  'antigravity/',
   'tsconfig.json',
   'package.json',
   'AGENTS.md',

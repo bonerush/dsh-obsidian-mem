@@ -10,7 +10,8 @@ A project's long-term memory is plain Markdown in a directory the user opened as
 ## 1. What Codex changes
 
 - **The six `mem_*` tools are optional.** They exist only when the companion MCP server for this vault is installed and registered — installing the Codex plugin adds both that server and this skill — and then they are the same six names with the same meanings as under DSH (§8). If they are not in your tool list, §9 does the same work with `rg`, your file-read tool and edits.
-- **Recall is automatic with the installed plugin.** `SessionStart` injects the project brief and `UserPromptSubmit` may offer a short map of relevant note titles and paths. Open the cited note with `mem_read` before relying on its contents. The hooks are absent in an MCP-only setup; then call `mem_brief` yourself or read `_meta/hot.md`. No finished turn is distilled automatically under Codex: call `mem_log`/`mem_write`, or edit Markdown, when something is worth keeping. Automatic curation also belongs to the hook: a due, bounded pass runs at `SessionStart` **only when the installed hook is trusted** (Codex skips an untrusted hook in silence), so an MCP-only setup has the explicit scan and no automatic pass.
+- **Trust the installed hooks to enable automatic recall and capture.** `SessionStart` injects the project brief and runs due curation. `UserPromptSubmit` can offer relevant note paths and excerpts. Read the source with `mem_read`. With an HTTP distillation model configured, `Stop` queues the user text and final answer for the memory worker after a completed root turn. `mem_log` and `mem_write` are available in either setup.
+- **Open the memory panel** by running `node codex/panel.mjs` from the plugin source checkout and opening its printed local URL. An optional first argument selects a project's working directory.
 - **Nothing here touches DSH.** No DSH configuration is read or written, DSH need not be installed, and the vault depends on neither harness.
 
 ## 2. The binding: `.obsidian-mem`
@@ -96,8 +97,8 @@ Never put a long convention into `hot.md` just because it grew: a convention tha
 
 Follow declared habits as standing rules. DSH generates habit candidates inside its
 ordinary memory distillation and curation, combining user statements with bounded
-existing memory. Codex has no completed-turn boundary or background distiller; here,
-apply the same method through explicit memory writes. An explicit standing preference
+existing memory. Codex can use the same distiller through an approved `Stop` hook and a
+configured HTTP model. The same rules apply to explicit writes. An explicit standing preference
 uses `assertion: stated`. A possible personal preference uses `assertion: observed`,
 `status: provisional`, and an exact short quote of the user's words. Project requests,
 one-off tasks and the agent's tool activity are not habits. Existing inferred habits

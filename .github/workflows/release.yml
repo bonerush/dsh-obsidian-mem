@@ -57,6 +57,11 @@ jobs:
           node-version: '22.22.2'
           cache: npm
       - run: npm ci
+        env:
+          npm_config_fetch_timeout: '60000'
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '10000'
+          npm_config_fetch_retry_maxtimeout: '60000'
 
       # The token has to be part of the remote URL. With the default credential
       # helper a push made with a token is attributed to github-actions[bot],

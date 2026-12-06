@@ -11,13 +11,14 @@ installed there. Its layers travel unevenly:
 | **Protocol** — the vault layout, the `.obsidian-mem` pointer, the note frontmatter, routing, evidence/supersede rules | ships as an Agent Skills skill | `codex plugin add dsh-obsidian-mem@dsh-obsidian-mem-local` |
 | **Adapter** — the six `mem_*` tools over the same `lib/` | ships as an MCP server in the same plugin | the plugin's `.mcp.json` |
 | **Recall injection** — the brief, before the first model call | ships as a `SessionStart` hook in the same plugin | the plugin's `hooks/hooks.json`, approved once — see *Install* |
-| **Relevant-note map** — paths and titles for a new user prompt | ships as a `UserPromptSubmit` hook using the same search policy as DSH | the same approved `hooks/hooks.json` |
-| **Distillation** — turning finished turns into notes | **not portable** | MCP offers tools, not turn boundaries; a note is written when the agent decides to write one |
+| **Relevant notes** | `UserPromptSubmit` offers relevant titles, paths and short excerpts | the same approved `hooks/hooks.json` |
+| **Distillation** | `Stop` captures completed turns and wakes the shared queue worker | configure an HTTP model in Settings and approve the hook |
+| **Memory panel** | shared Overview, Graph, Search, Health and Settings components | `node codex/panel.mjs` |
 
 There is exactly **one copy of the memory layer**. The MCP server is
-`codex/server.mjs` and the hooks are `codex/session-start.mjs` and
-`codex/prompt-submit.mjs`; all import `lib/` from this checkout rather than
-vendoring a second copy. The first hook injects `brief.text` from `lib/brief.js`;
+`codex/server.mjs` and the hooks are `codex/session-start.mjs`,
+`codex/prompt-submit.mjs` and `codex/stop.mjs`. They import `lib/` from this
+checkout. The first hook injects `brief.text` from `lib/brief.js`;
 the second uses `lib/prompt-recall.js`, also used by DSH. A fix in `lib/` reaches
 both harnesses.
 
@@ -67,6 +68,30 @@ codex mcp add obsidian-mem --env DSH_HOME="$HOME/.dsh" -- node "$PWD/codex/serve
 
 This variant has **no hooks**: they belong to a plugin, so the agent must call
 `mem_brief` and `mem_search` itself.
+
+## Open the memory panel
+
+Run `node codex/panel.mjs` from this checkout and open the printed URL in the
+Codex browser or a system browser. To open another project's memory, pass its
+working directory as the first argument. The panel serves the existing DSH views
+and binds to local loopback for the lifetime of the command.
+
+Settings are stored in `$DSH_HOME/data/obsidian-mem/codex/settings.json`. The
+panel, MCP and hooks read that file, which uses the same fields as the DSH
+settings. Environment overrides for the vault and binding hint still take
+precedence. Configure retrieval under **Settings → Retrieval**. An authenticated
+MCP embedding route can use `OBSIDIAN_MEM_EMBED_API_KEY` as its `apiKeyEnv`.
+
+For automatic memory, set `distill.transport` to `http` and set the provider,
+model and base URL. Choose `egress: remote` for a remote endpoint. Set
+`apiKeyEnv` to the environment variable name if the service requires a key.
+With the approved `Stop` hook, finished root turns are projected to user text
+and the final answer and queued locally. The worker calls the configured model
+outside the hook and writes validated candidates through the same transaction
+path as DSH. **Health** shows the Codex queue and its failures.
+
+For an existing local installation, rerun `prepare.mjs` and `codex plugin add`
+to refresh the materialized files. Open a new Codex chat and review the changed hooks.
 
 ## The `SessionStart` hook
 
@@ -137,12 +162,10 @@ nothing else in the plugin depends on it.
 
 ## The `UserPromptSubmit` hook
 
-On a new prompt in a bound repository, `codex/prompt-submit.mjs` searches only
-that project's current notes. A sufficiently relevant result adds up to three
-paths and short titles, within 360 Unicode characters. It never injects a note
-body; use `mem_read` for the cited path. Weak matches, directory indexes and
-paths already offered in this session are skipped. The hook is quiet for an
-unbound repository, an empty prompt, or a search failure.
+On a new prompt in a bound repository, `codex/prompt-submit.mjs` searches
+that project's current notes. It uses the shared recall budget and offers up
+to three relevant paths with titles and bounded excerpts. Use `mem_read` for
+the full note. Paths already offered in this session are skipped.
 
 Codex runs the hook in a new process for each prompt. A private, bounded file
 under `$DSH_HOME/data/obsidian-mem/prompt-recall/` remembers only paths already
@@ -161,7 +184,7 @@ and schema, not delivery to a live model.
 ```sh
 node codex/prepare.mjs --check          # 6 tools, skill and both generated files
 node --test test/codex-mcp.test.js      # a real handshake, write and search over stdio
-node --test test/codex-hooks.test.js    # both hooks: injection, skipping, fail-open
+node --test test/codex-hooks.test.js test/codex-experience.test.js
 ```
 
 Both test files drive the real thing as a subprocess — the server over stdio, the
@@ -193,7 +216,8 @@ binary; what a model does with the context is not.
 | What | Default | Override |
 |---|---|---|
 | Vault | `~/Documents/dsh-memory` (the plugin's own default) | `OBSIDIAN_MEM_VAULT`, or `vaultPath` in the DSH row |
-| Index, locks, receipts, queue | `$DSH_HOME/data/obsidian-mem` — **shared with the DSH side** | `DSH_HOME` |
+| Index, locks, receipts | `$DSH_HOME/data/obsidian-mem` — shared with DSH | `DSH_HOME` |
+| Codex settings and pending jobs | `$DSH_HOME/data/obsidian-mem/codex/` | `DSH_HOME` |
 | Binding pointer | `<repository>/.obsidian-mem`, committed | — |
 | Working directory the tools bind | the client's MCP `roots/list` answer | `OBSIDIAN_MEM_CWD` |
 | Unbound-session notice (the `SessionStart` hook's "this project has no memory" message) | on | `OBSIDIAN_MEM_BIND_HINT=0`, or `bindHint` in the DSH row for DSH sessions |
@@ -203,10 +227,8 @@ vault whichever harness is writing.
 
 ## What behaves differently
 
-- **Recall is automatic; writing is the agent's choice.** A bound repository gets
-  the session brief at startup (and again after a compaction, which is measured to drop
-  it), and may get relevant paths on each new prompt. No finished turn is distilled
-  under Codex; a session where the agent writes nothing still remembers nothing new.
+- Automatic recall and capture depend on trusted hooks. Capture also requires a
+  configured HTTP model. Manual memory writes are available through MCP.
 - **The working directory comes from the client.** Codex launches a plugin's MCP
   server with the plugin directory as its cwd, so the server asks for
   `roots/list` and uses the first root. A client that does not answer within two
@@ -228,6 +250,6 @@ codex mcp remove obsidian-mem                            # if you used the light
 ```
 
 Removing the plugin deletes Codex's copy in `~/.codex/plugins/cache/` — which
-takes both hooks with it, so the next session injects nothing. The
+takes its hooks with it, so the next session injects nothing. The
 vault and `$DSH_HOME/data/obsidian-mem` are untouched — that is the point of
 keeping memory in plain Markdown.
