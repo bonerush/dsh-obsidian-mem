@@ -113,6 +113,7 @@ const LAYERS = {
   // import at all, so both callers point down at it instead of each keeping a
   // copy that could drift.
   'note-health': 0,
+  'recall-state': 0,
   // The note-level LANGUAGE rules (Task 17), and a leaf for the same reason as
   // `note-health`: `distill` (L2) tells the model how to write a note and reports
   // where its own note missed, while `lint` (L5) reports the same rules across a
@@ -437,7 +438,8 @@ const BUDGETS = {
   'lib/retrieval-provider.js': 500,
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
-  'lib/prompt-recall.js': 225,
+  'lib/prompt-recall.js': 250,
+  'lib/recall-state.js': 175,
   'lib/tools.js': 25,
   'lib/tool-schema.js': 550,
   'lib/tool-registry.js': 225,
@@ -798,7 +800,8 @@ function budgetViolations(actual, budgets) {
 }
 
 const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
-const PROD_JS_BUDGET = 41500
+// Bumped from 41500 -> 41850 per SOTA memory design §5.1 for M1-M4 modules + 3-end CLI state.
+const PROD_JS_BUDGET = 41850
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

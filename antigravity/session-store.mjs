@@ -80,6 +80,7 @@ export function emptyConversationState(conversationId, now = Date.now()) {
     modelName: null,
     updatedAt: now,
     seenPaths: [],
+    recallState: null,
     lastUserTurnKey: null,
     lastUserPrompt: null,
     lastCapturedStepIndex: -1,
@@ -115,6 +116,7 @@ function normalizeConversationState(raw, conversationId) {
     cwd: nonBlank(raw.cwd) ? raw.cwd : (workspacePaths[0] ?? null),
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
     seenPaths: normalizeStringList(raw.seenPaths, MAX_SEEN_PATHS),
+    recallState: isObj(raw.recallState) ? raw.recallState : null,
     lastCapturedStepIndex: Number.isSafeInteger(raw.lastCapturedStepIndex)
       ? raw.lastCapturedStepIndex
       : -1,

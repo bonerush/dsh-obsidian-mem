@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 
 import { readPrivateJson, writePrivateJsonAtomic } from '../lib/private-state.js'
 import { promptRecall } from '../lib/prompt-recall.js'
+import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
 import { readHookStdin } from '../lib/session-planner.js'
 import { containsCredential, looksInjected } from '../lib/user-source.js'
 import { resolveBinding } from '../lib/vault.js'
@@ -25,15 +26,16 @@ const statePath = (root, id) =>
 async function readSeen(path) {
   try {
     const val = await readPrivateJson(path, { maxBytes: MAX_STATE_BYTES })
-    return Array.isArray(val?.paths)
-      ? new Set(
-          val.paths
-            .filter((p) => typeof p === 'string' && p.length <= 512 && p.startsWith('Projects/'))
-            .slice(-MAX_SEEN),
-        )
-      : new Set()
+    const paths = Array.isArray(val?.paths)
+      ? val.paths
+          .filter((p) => typeof p === 'string' && p.length <= 512 && p.startsWith('Projects/'))
+          .slice(-MAX_SEEN)
+      : []
+    const seen = new Set(paths)
+    if (val?.recall) hydrateRecallTracker(seen, val.recall)
+    return { seen, existed: val !== null }
   } catch {
-    return new Set()
+    return { seen: new Set(), existed: false }
   }
 }
 
@@ -69,8 +71,8 @@ export async function runHook(raw, io = {}) {
               home: homedir(),
             })
       if (binding?.kind === 'bound') {
-        const path = statePath(memory.dataRoot, input.session_id),
-          seen = await readSeen(path)
+        const path = statePath(memory.dataRoot, input.session_id)
+        const { seen, existed } = await readSeen(path)
         const prev = (await readRootTurns(input).catch(() => null))?.previousUser
         const context =
           typeof prev === 'string' && !containsCredential(prev) && !looksInjected(prev)
@@ -89,16 +91,22 @@ export async function runHook(raw, io = {}) {
           }
           for (const s of map.paths) seen.add(s)
           memory.activity?.record(map.paths, 'recall')
-          await writePrivateJsonAtomic(
-            path,
-            { paths: [...seen].slice(-MAX_SEEN) },
-            {
-              root: join(memory.dataRoot, 'prompt-recall'),
-              pretty: false,
-              durable: false,
-              chmodDir: true,
-            },
-          ).catch((e) => {
+        }
+        if (
+          map.text !== null ||
+          (existed && map.outcome !== 'aborted' && map.outcome !== 'no-query')
+        ) {
+          const payload = {
+            version: 2,
+            paths: [...seen].slice(-MAX_SEEN),
+            recall: serializeRecallTracker(seen),
+          }
+          await writePrivateJsonAtomic(path, payload, {
+            root: join(memory.dataRoot, 'prompt-recall'),
+            pretty: false,
+            durable: false,
+            chmodDir: true,
+          }).catch((e) => {
             if (DEBUG)
               err.write(`obsidian-mem(prompt): state write failed: ${e?.code ?? 'unknown'}\n`)
           })

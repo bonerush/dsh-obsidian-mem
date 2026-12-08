@@ -12,6 +12,7 @@ import { readDeliveryState } from '../lib/delivery-state.js'
 import { noteTouchFromToolCall } from '../lib/graph-activity.js'
 import { weeklyLintHint } from '../lib/lint.js'
 import { queueRootFor } from '../lib/pending.js'
+import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
 import { sha256Hex } from '../lib/routing.js'
 import {
   executePromptRecall,
@@ -216,6 +217,7 @@ async function handlePreInvocation(ctx) {
       briefEpoch: working.briefEpoch + 1,
       briefInjected: false,
       seenPaths: [],
+      recallState: null,
       missNoticed: false,
       lastCompactionStepIndex: briefStatus.compactionStepIndex,
     })
@@ -243,14 +245,18 @@ async function handlePreInvocation(ctx) {
   let recallInjected = false
   if (bindingResolution?.kind === 'bound' && isNewTurn) {
     const exec = execCtx(conversationId, cwd)
+    const recallSeen = new Set(working.seenPaths)
+    hydrateRecallTracker(recallSeen, working.recallState)
     const res = await executePromptRecall({
       prompt: cleanPrompt,
       search: (a, s) => services.search(a, s, exec),
-      seenPaths: new Set(working.seenPaths),
+      seenPaths: recallSeen,
       maxChars: recallMax(config),
       context: prevPrompt,
       diagnostics,
     })
+    if (res.ok && res.decision.outcome !== 'aborted' && res.decision.outcome !== 'no-query')
+      stateUpdate.recallState = serializeRecallTracker(recallSeen)
     if (res.ok && res.decision.text !== null) {
       messages.push(res.decision.text)
       recallInjected = true
