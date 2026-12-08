@@ -1,43 +1,41 @@
-import { spawn } from 'node:child_process'
+// @ts-check
 import { join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { processQueue, recoverPending } from '../lib/capture.js'
-import { autoReviewPendingProposals } from '../lib/curation-auto.js'
-import { resolveProxyEnv } from '../lib/model-egress.js'
+import {
+  launchDetachedWorker,
+  recoverPending,
+  runWorkerDrainLoop,
+} from '../adapters/worker-runtime.mjs'
 import { withVaultLock } from '../lib/transaction.js'
 import { distillRoute, openMemory, readSettings } from './runtime.mjs'
 
+/**
+ * Wake a detached Codex queue worker process when HTTP distillation runs.
+ *
+ * @param {string} cwd - workspace working directory.
+ * @returns {boolean} true if spawned.
+ */
 export function wakeWorker(cwd) {
-  // Preserve the host's network routing and Windows trust store for the model
-  // process. Node otherwise ignores the HTTP(S)_PROXY environment by default.
-  const env = resolveProxyEnv(process.env)
-  const flags = []
-  if (process.allowedNodeEnvironmentFlags.has('--use-env-proxy') && env.NODE_USE_ENV_PROXY !== '0')
-    flags.push('--use-env-proxy')
-  if (
-    process.platform === 'win32' &&
-    process.allowedNodeEnvironmentFlags.has('--use-system-ca') &&
-    env.NODE_USE_SYSTEM_CA !== '0'
-  )
-    flags.push('--use-system-ca')
-  const child = spawn(process.execPath, [...flags, fileURLToPath(import.meta.url), cwd], {
-    detached: true,
-    windowsHide: true,
-    stdio: 'ignore',
-    env,
+  return launchDetachedWorker({
+    scriptPath: fileURLToPath(import.meta.url),
+    args: [cwd],
   })
-  child.on('error', () => {})
-  child.unref()
 }
 
+/**
+ * Drain queued Codex capture jobs for one bound workspace under vault and worker locks.
+ *
+ * @param {string} cwd - workspace working directory.
+ * @returns {Promise<void>} resolves when the queue settles.
+ */
 export async function drainQueue(cwd) {
   let memory = openMemory({ cwd })
   try {
     const binding = await memory.bindingFor()
     if (binding.kind !== 'bound' || !memory.config.enabled) return
     const queueHome = memory.queueHome
+    const startedAt = new Map()
     await withVaultLock(
       binding,
       async () => {
@@ -45,68 +43,48 @@ export async function drainQueue(cwd) {
           dataRoot: queueHome,
           home: memory.home,
         })
-        let empty = false
         let version = JSON.stringify(readSettings(memory.dataRoot))
-        while (true) {
-          const { config, queueRoot, services, dataRoot, home, diagnostics } = memory
-          if (
-            memory.queueHome !== queueHome ||
-            !config.enabled ||
-            config.distill.transport !== 'http'
-          )
-            return
-          const curation = new Map()
-          const llm = distillRoute(memory)
-          const pass = await processQueue({
-            queueRoot,
-            config,
-            dataRoot,
-            home,
-            diagnostics,
-            llm,
-            index: (project) => services.indexForBinding(project),
-            onCurationCompleted: (project, changedPaths) => {
-              if (config.autoCurate) {
-                const entry = curation.get(project.projectId) ?? { project, paths: new Set() }
-                for (const path of changedPaths) entry.paths.add(path)
-                curation.set(project.projectId, entry)
-              }
-            },
-          })
-          for (const { project, paths } of curation.values()) {
-            try {
-              const result = await services.curateForBinding(project, { changedPaths: [...paths] })
-              if (result?.status === 'scanned' && config.autoReview) {
-                await autoReviewPendingProposals({
-                  binding: project,
-                  dataRoot,
-                  home,
-                  config,
-                  llm,
-                  diagnostics,
-                })
-              }
-            } catch {
-              // The note is already committed and remains available to the next curation pass.
+        await runWorkerDrainLoop({
+          startedAt,
+          maxIdleEmptyPasses: 1,
+          emptyDelayMs: 1000,
+          minDelayMs: 100,
+          maxDelayMs: 5000,
+          getPass: async () => {
+            const { config, queueRoot, services, dataRoot, home, diagnostics } = memory
+            if (
+              memory.queueHome !== queueHome ||
+              !config.enabled ||
+              config.distill.transport !== 'http'
+            ) {
+              return null
             }
-          }
-          if (pass.nextDueAt === null && empty) return
-          empty = pass.nextDueAt === null
-          await delay(empty ? 1000 : Math.max(100, Math.min(5000, pass.nextDueAt - Date.now())))
-          const raw = readSettings(dataRoot)
-          const nextVersion = JSON.stringify(raw)
-          if (nextVersion !== version) {
-            const previous = memory
-            memory = openMemory({ cwd, raw })
-            version = nextVersion
-            await previous.services.close()
-          }
-        }
+            return {
+              config,
+              queueRoot,
+              dataRoot,
+              home,
+              diagnostics,
+              services,
+              llm: distillRoute(memory),
+            }
+          },
+          onAfterPass: async () => {
+            const raw = readSettings(memory.dataRoot)
+            const nextVersion = JSON.stringify(raw)
+            if (nextVersion !== version) {
+              const previous = memory
+              memory = openMemory({ cwd, raw })
+              version = nextVersion
+              await previous.services.close()
+            }
+          },
+        })
       },
       { dataRoot: join(queueHome, 'worker'), lockTimeoutMs: 0, home: memory.home },
     )
   } catch (error) {
-    if (error?.code !== 'lock-timeout') throw error
+    if (/** @type {any} */ (error)?.code !== 'lock-timeout') throw error
   } finally {
     await memory.services.close()
   }

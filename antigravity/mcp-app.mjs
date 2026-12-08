@@ -1,31 +1,25 @@
 // @ts-check
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import {
+  REACT_DOM_UMD_PATH,
+  REACT_UMD_PATH,
+  buildModuleLoaderScript,
+  readPanelCss,
+} from '../adapters/panel-shell.mjs'
 import { resolveDataRoot } from '../lib/paths.js'
+import { executeMemoryTool } from '../lib/tool-registry.js'
 
 import { resolveDshHome } from './config-store.mjs'
 import { createPanelRuntime } from './panel-host.mjs'
 import { listRecentSessions } from './session-store.mjs'
 
-const require = createRequire(import.meta.url)
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(HERE, '..')
 const LIB_DIR = join(REPO_ROOT, 'lib')
-const PANEL_CSS_PATH = join(REPO_ROOT, 'codex', 'panel.css')
-const REACT_UMD_PATH = join(
-  dirname(require.resolve('react/package.json')),
-  'umd',
-  'react.production.min.js',
-)
-const REACT_DOM_UMD_PATH = join(
-  dirname(require.resolve('react-dom/package.json')),
-  'umd',
-  'react-dom.production.min.js',
-)
 
 /** SEP-1865 MCP App resource URI for the Obsidian Memory global sidebar & inline UI. */
 export const PANEL_RESOURCE_URI = 'ui://obsidian-mem/panel.html'
@@ -385,44 +379,6 @@ function mcpAppBootstrapScript() {
   let panelView = null
   let settingsView = null
 
-  window.__ModuleLoader__ = {
-    load(mod) {
-      if (!mod || typeof mod.factory !== 'function') return
-      const plugin = mod.factory((name) => (name === 'react' ? window.React : null), {
-        onLocaleChange(next) {
-          mountedLocale = next === 'en' ? 'en' : 'zh'
-          notifyHost()
-        },
-      })
-      plugin?.apply?.({
-        effect(fn) {
-          fn()
-        },
-        betterSidebar: {
-          registerTab(tab) {
-            panelView = tab?.component ?? null
-            notifyHost()
-            return () => {}
-          },
-        },
-        inject(_deps, fn) {
-          fn({
-            slots: {
-              inject(_slotName, inner) {
-                inner()
-              },
-              register(_meta, factory) {
-                settingsView = () => factory({ view: 'detail' })
-                notifyHost()
-                return () => {}
-              },
-            },
-          })
-        },
-      })
-    },
-  }
-
   window.__agMcpBridge = {
     subscribe(fn) {
       hostListeners.add(fn)
@@ -434,6 +390,18 @@ function mcpAppBootstrapScript() {
       settings: settingsView,
       locale: mountedLocale,
     }),
+    onLocaleChange(next) {
+      mountedLocale = next === 'en' ? 'en' : 'zh'
+      notifyHost()
+    },
+    onPanel(view) {
+      panelView = view
+      notifyHost()
+    },
+    onSettings(view) {
+      settingsView = view
+      notifyHost()
+    },
     selectWorkspace(key) {
       const match = hostState.sessions.find(
         (item) => (item.sessionId || '') + '::' + (item.cwd || '') === key,
@@ -565,7 +533,7 @@ function mcpAppMountScript() {
 }
 
 function buildMcpAppHtml() {
-  const panelCss = readFileSync(PANEL_CSS_PATH, 'utf8')
+  const panelCss = readPanelCss()
   const reactJs = readFileSync(REACT_UMD_PATH, 'utf8')
   const reactDomJs = readFileSync(REACT_DOM_UMD_PATH, 'utf8')
   const graphPalette = wrapBrowserEsm(readFileSync(join(LIB_DIR, 'graph-palette.js'), 'utf8'))
@@ -614,7 +582,7 @@ ${panelCss}
   <div id="memory"></div>
   <script>${reactJs}</script>
   <script>${reactDomJs}</script>
-  <script>${mcpAppBootstrapScript()}</script>
+  <script>${mcpAppBootstrapScript()}\n${buildModuleLoaderScript({ hostExpr: 'window.__agMcpBridge' })}</script>
   <script>${inlineModules}</script>
   <script>;(() => {\n${clientJs}\n})()</script>
   <script>${mcpAppMountScript()}</script>
@@ -898,7 +866,7 @@ export function createMcpAppController(options) {
             cwd: target.cwd,
             conversationId: target.sessionId,
           })
-          const note = await opened.services.read({
+          const note = await executeMemoryTool(opened.services, 'mem_read', {
             path: notePath.trim(),
             ...(args?.payload?.section ? { section: args.payload.section } : {}),
           })

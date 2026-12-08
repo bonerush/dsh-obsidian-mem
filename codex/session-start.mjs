@@ -39,7 +39,7 @@ import { pathToFileURL } from 'node:url'
 
 import { DEFAULT_MAX_MS, DEFAULT_MAX_NOTES } from '../lib/curation-scan.js'
 import { deliveryStateEpoch, reconcileTranscript } from '../lib/delivery-state.js'
-import { bindHintWithin } from '../lib/init-hint.js'
+import { fitsBriefBudget, planBindHint } from '../lib/session-planner.js'
 import { resolveBinding } from '../lib/vault.js'
 import { openMemory } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
@@ -384,20 +384,15 @@ export async function briefFor(cwd, open, onCurated, options = {}) {
     )
     if (brief === null || typeof brief !== 'object') return null
     if (brief.status === 'unbound') {
-      // The notice, not a brief: no vault text, no index, and no automatic pass —
-      // there is no project to curate. `cwd` and `repoRoot` are passed so the message
-      // can quote the directory in question (the repository root where the pointer
-      // belongs, not the session's subdirectory); an unworded reason answers `null`
-      // and stays silent, and `bindHint: false` removes the notice here exactly as it
-      // does on the DSH side.
-      if (memory.config?.bindHint === false) return null
-      return bindHintWithin(
-        {
-          reason: brief.reason,
-          cwd,
-          ...(typeof brief.repoRoot === 'string' ? { repoRoot: brief.repoRoot } : {}),
-        },
-        memory.config?.briefBudgetChars,
+      return (
+        planBindHint({
+          config: memory.config,
+          resolution: {
+            reason: brief.reason,
+            cwd,
+            ...(typeof brief.repoRoot === 'string' ? { repoRoot: brief.repoRoot } : {}),
+          },
+        })?.text ?? null
       )
     }
     if (memory.config?.autoCurate !== false) {
@@ -424,7 +419,8 @@ export async function briefFor(cwd, open, onCurated, options = {}) {
       }
     }
     const text = typeof brief.text === 'string' ? brief.text.trim() : ''
-    return text === '' || memory.config?.injectBrief === false ? null : text
+    if (text === '' || memory.config?.injectBrief === false) return null
+    return fitsBriefBudget(text, memory.config) ? text : null
   } finally {
     // The hook process is about to exit, but the vault lock and the index handle
     // are not the operating system's to clean up: release them here so a killed

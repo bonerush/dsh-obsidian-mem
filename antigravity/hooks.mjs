@@ -5,24 +5,27 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { DEFAULT_BRIEF_BUDGET_CHARS, buildBrief } from '../lib/brief.js'
+import { buildBrief } from '../lib/brief.js'
 import { enqueueTurn } from '../lib/capture.js'
 import { validateConfig } from '../lib/config.js'
 import { readCurationView } from '../lib/curation-view.js'
 import { recordDiagnostic } from '../lib/debug.js'
-import {
-  DELIVERY_PRODUCER_KIND,
-  ackDelivery,
-  discardDeliveryReceipt,
-  readDeliveryState,
-} from '../lib/delivery-state.js'
+import { readDeliveryState } from '../lib/delivery-state.js'
 import { queryForFailure } from '../lib/failure-streak.js'
 import { noteTouchFromToolCall } from '../lib/graph-activity.js'
-import { bindHintWithin } from '../lib/init-hint.js'
 import { weeklyLintHint } from '../lib/lint.js'
 import { queueRootFor } from '../lib/pending.js'
 import { promptRecall } from '../lib/prompt-recall.js'
 import { sha256Hex } from '../lib/routing.js'
+import {
+  ackPreparedDelivery,
+  applyBriefSnapshot,
+  codePointLength,
+  missNotice,
+  normalizeBriefSnapshot,
+  planLintHint,
+  planSessionBrief,
+} from '../lib/session-planner.js'
 import { readSessionState, saveSessionState } from '../lib/session-state.js'
 import { resolveBinding } from '../lib/vault.js'
 
@@ -47,28 +50,8 @@ import {
 import { wakeQueueWorker } from './worker.mjs'
 
 const DEBUG = process.env.OBSIDIAN_MEM_HOOK_DEBUG === '1'
-const MAX_SENT_HASHES = 64
 const composeBrief =
   /** @type {(binding: object, options: Record<string, any>) => Promise<any>} */ (buildBrief)
-
-function missNotice(hits) {
-  const count = Number.isInteger(hits) && hits > 0 ? `（已检索候选 ${hits} 条）` : ''
-  return (
-    `未在项目记忆中检索到与本条消息直接相关的内容${count}；` +
-    '若问题依赖项目历史，请先用 mem_search 再回答，不要凭印象猜测。'
-  )
-}
-
-function codePointLength(text) {
-  return [...String(text ?? '')].length
-}
-
-function fitsBriefBudget(text, config) {
-  const budget = Number.isSafeInteger(config?.briefBudgetChars)
-    ? config.briefBudgetChars
-    : DEFAULT_BRIEF_BUDGET_CHARS
-  return typeof text === 'string' && text.length > 0 && codePointLength(text) <= budget
-}
 
 function injectPayload(messages) {
   if (!Array.isArray(messages) || messages.length === 0) return {}
@@ -167,60 +150,6 @@ async function resolveTargetCwd(input, dataRoot) {
   return process.cwd()
 }
 
-async function acknowledgeInjectedDelivery({
-  binding,
-  dataRoot,
-  conversationId,
-  epoch,
-  deliveryReport,
-  home,
-}) {
-  const hash = deliveryReport?.receipt?.messageHash
-  if (typeof hash !== 'string' || hash === '') return
-  await ackDelivery({
-    binding,
-    dataRoot,
-    sessionKey: conversationId,
-    epoch,
-    messageHash: hash,
-    proof: {
-      kind: 'session-event',
-      verified: true,
-      sourceKind: DELIVERY_PRODUCER_KIND,
-    },
-    producerKind: DELIVERY_PRODUCER_KIND,
-    home,
-  }).catch(() => {})
-}
-
-async function discardUnusedDelivery({
-  binding,
-  dataRoot,
-  conversationId,
-  epoch,
-  deliveryReport,
-  home,
-}) {
-  const hash = deliveryReport?.receipt?.messageHash
-  if (typeof hash !== 'string' || hash === '') return
-  await discardDeliveryReceipt({
-    binding,
-    dataRoot,
-    sessionKey: conversationId,
-    epoch,
-    messageHash: hash,
-    home,
-  }).catch(() => {})
-}
-
-function appendUniqueHash(list, hash) {
-  const next = Array.isArray(list) ? list.filter((item) => typeof item === 'string') : []
-  if (typeof hash === 'string' && hash !== '' && !next.includes(hash)) {
-    next.push(hash)
-  }
-  return next.slice(-MAX_SENT_HASHES)
-}
-
 async function maybePlanSessionBrief({
   memory,
   bindingResolution,
@@ -232,247 +161,148 @@ async function maybePlanSessionBrief({
   messages,
 }) {
   const { config, dataRoot, diagnostics, services } = memory
-  let changed = {}
+  /** @type {Record<string, any>} */
+  const changed = {}
   let attachedBrief = false
 
   if (bindingResolution === null || bindingResolution === undefined) {
     return { changed, attachedBrief }
   }
 
-  if (bindingResolution.kind !== 'bound') {
-    if (config.bindHint !== false && !state.bindHintShown) {
-      const budget = Number.isSafeInteger(config.briefBudgetChars)
-        ? config.briefBudgetChars
-        : DEFAULT_BRIEF_BUDGET_CHARS
-      const hint = bindHintWithin(bindingResolution, budget)
-      if (typeof hint === 'string' && hint !== '') {
-        messages.push(hint)
-        changed.bindHintShown = true
-        attachedBrief = true
-        recordDiagnostic(diagnostics, 'brief', {
-          outcome: 'hint-only',
-          code: 'bind-hint',
-        })
+  if (bindingResolution.kind === 'bound') {
+    if (!state.curationRan && config.autoCurate !== false) {
+      changed.curationRan = true
+      try {
+        await services.curateForBinding(bindingResolution, { dueOnly: true })
+      } catch {
+        // Curation failure never blocks brief injection.
       }
     }
-    return { changed, attachedBrief }
-  }
-
-  const binding = bindingResolution
-
-  // Once-per-session due curation scan (bounded).
-  if (!state.curationRan && config.autoCurate !== false) {
-    changed.curationRan = true
-    try {
-      await services.curateForBinding(binding, { dueOnly: true })
-    } catch {
-      // Curation failure never blocks brief injection.
+    if (config.injectBrief === false) {
+      return { changed, attachedBrief }
     }
-  }
-
-  if (config.injectBrief === false) {
-    return { changed, attachedBrief }
-  }
-
-  const index = await services.indexForBinding(binding)
-  const storedSession = await readSessionState({
-    dataRoot,
-    sessionKey: conversationId,
-    binding,
-    home,
-  }).catch(() => null)
-  const briefRecord = storedSession?.state?.brief ?? {
-    sentFull: false,
-    lastHotHash: null,
-    lastHotItems: [],
-    sentHotHashes: [],
-    heldTruncatedHashes: [],
-    lastFullHash: null,
-    lastBriefHash: null,
   }
 
   const epoch =
     Number.isSafeInteger(state.briefEpoch) && state.briefEpoch >= 1 ? state.briefEpoch : 1
-  const delivery = {
+  let snapshot = normalizeBriefSnapshot(null)
+
+  const planned = await planSessionBrief({
+    resolution: bindingResolution,
+    config,
+    hasSessionCwd: true,
+    bindHintSent: state.bindHintShown,
+    onHydrate: async (binding) => {
+      const storedSession = await readSessionState({
+        dataRoot,
+        sessionKey: conversationId,
+        binding,
+        home,
+      }).catch(() => null)
+      snapshot = normalizeBriefSnapshot(storedSession?.state?.brief)
+    },
+    getSnapshot: () => ({ ...snapshot, sentFull: Boolean(state.briefInjected) }),
+    resolveHandle: async (binding) => {
+      const index = await services.indexForBinding(binding)
+      const curationView = !state.briefInjected
+        ? await readCurationView({ dataRoot, projectId: binding.projectId }).catch(() => null)
+        : undefined
+      return { index, curationView }
+    },
+    composeBrief,
+    getContinuationPlan: async (binding) => {
+      const deliveryState = await readDeliveryState({
+        binding,
+        dataRoot,
+        sessionKey: conversationId,
+        epoch: state.briefEpoch,
+        home,
+      }).catch(() => null)
+      return deliveryState?.state?.continuation ?? null
+    },
     dataRoot,
     sessionKey: conversationId,
     epoch,
     turn,
     home,
-  }
+    diagnostics,
+  })
 
-  if (!state.briefInjected) {
-    const curationView = await readCurationView({
-      dataRoot,
-      projectId: binding.projectId,
-    }).catch(() => null)
-    const brief = await composeBrief(binding, {
-      index,
-      config,
-      mode: 'full',
-      curationView,
-      delivery,
-      home,
-      diagnostics,
-    })
-    if (fitsBriefBudget(brief?.text, config)) {
-      messages.push(brief.text)
-      attachedBrief = true
-      changed.briefInjected = true
-      const complete = brief.truncated === false
-      const hotHash = typeof brief.hotHash === 'string' ? brief.hotHash : null
-      const fullHash = sha256Hex(brief.text)
-      await acknowledgeInjectedDelivery({
-        binding,
-        dataRoot,
-        conversationId,
-        epoch: state.briefEpoch,
-        deliveryReport: brief.delivery,
-        home,
+  if (planned === null) {
+    if (bindingResolution.kind === 'bound' && !state.briefInjected && !state.lintHintSent) {
+      const lint = await planLintHint({
+        lintHint: () => weeklyLintHint({ vaultPath: config.vaultPath, home }),
+        config,
+        alreadySent: state.lintHintSent,
       })
-      await saveSessionState({
-        dataRoot,
-        sessionKey: conversationId,
-        binding,
-        brief: {
-          sentFull: true,
-          lastHotHash: complete ? hotHash : null,
-          lastHotItems: complete && Array.isArray(brief.hotItems) ? brief.hotItems : [],
-          sentHotHashes: complete ? appendUniqueHash(briefRecord.sentHotHashes, hotHash) : [],
-          heldTruncatedHashes:
-            !complete && hotHash !== null
-              ? appendUniqueHash(briefRecord.heldTruncatedHashes, hotHash)
-              : briefRecord.heldTruncatedHashes,
-          lastFullHash: fullHash,
-          lastBriefHash: fullHash,
-        },
-        home,
-      })
-      recordDiagnostic(diagnostics, 'brief', {
-        outcome: 'injected',
-        chars: codePointLength(brief.text),
-      })
-    } else {
-      await discardUnusedDelivery({
-        binding,
-        dataRoot,
-        conversationId,
-        epoch: state.briefEpoch,
-        deliveryReport: brief?.delivery,
-        home,
-      })
-    }
-
-    if (!state.lintHintSent) {
-      const lint = await weeklyLintHint({ vaultPath: config.vaultPath, home }).catch(() => null)
-      if (lint?.due === true && typeof lint.text === 'string' && lint.text.trim() !== '') {
+      if (lint !== null) {
         messages.push(lint.text)
         changed.lintHintSent = true
       }
     }
+    void cwd
     return { changed, attachedBrief }
   }
 
-  // Session already received full brief: check hot-layer delta first.
-  const delta = await composeBrief(binding, {
-    index,
-    config,
-    mode: 'delta',
-    previousHotItems: briefRecord.lastHotItems ?? [],
-    delivery,
-    home,
-    diagnostics,
-  }).catch(() => null)
-
-  const deltaHash = typeof delta?.hotHash === 'string' ? delta.hotHash : null
-  const deltaRepeated =
-    deltaHash === null ||
-    deltaHash === briefRecord.lastHotHash ||
-    briefRecord.sentHotHashes.includes(deltaHash) ||
-    briefRecord.heldTruncatedHashes.includes(deltaHash)
-
-  if (!deltaRepeated && fitsBriefBudget(delta?.text, config)) {
-    messages.push(delta.text)
+  if (planned.kind === 'bind-hint') {
+    messages.push(planned.text)
+    changed.bindHintShown = true
     attachedBrief = true
-    const complete = delta.truncated === false
-    await acknowledgeInjectedDelivery({
-      binding,
-      dataRoot,
-      conversationId,
-      epoch: state.briefEpoch,
-      deliveryReport: delta.delivery,
-      home,
+    recordDiagnostic(diagnostics, 'brief', planned.diagnostic)
+    void cwd
+    return { changed, attachedBrief }
+  }
+
+  const binding = bindingResolution
+  messages.push(planned.text)
+  attachedBrief = true
+  await ackPreparedDelivery({
+    binding,
+    dataRoot,
+    sessionKey: conversationId,
+    epoch: state.briefEpoch,
+    deliveryReport: planned.delivery,
+    home,
+    failOpen: true,
+  })
+
+  if (planned.kind === 'full' || planned.kind === 'delta') {
+    const nextSnapshot = applyBriefSnapshot(snapshot, {
+      kind: planned.kind,
+      text: planned.text,
+      hotHash: planned.hotHash,
+      hotItems: planned.hotItems,
+      complete: planned.complete,
+      ...(planned.kind === 'full'
+        ? { fullHash: planned.fullHash }
+        : { briefHash: planned.briefHash }),
     })
     await saveSessionState({
       dataRoot,
       sessionKey: conversationId,
       binding,
-      brief: {
-        ...briefRecord,
-        lastHotHash: complete ? deltaHash : briefRecord.lastHotHash,
-        lastHotItems:
-          complete && Array.isArray(delta.hotItems) ? delta.hotItems : briefRecord.lastHotItems,
-        sentHotHashes: complete
-          ? appendUniqueHash(briefRecord.sentHotHashes, deltaHash)
-          : briefRecord.sentHotHashes,
-        heldTruncatedHashes: !complete
-          ? appendUniqueHash(briefRecord.heldTruncatedHashes, deltaHash)
-          : briefRecord.heldTruncatedHashes,
-        lastBriefHash: sha256Hex(delta.text),
-      },
+      brief: nextSnapshot,
       home,
     })
-    return { changed, attachedBrief }
   }
 
-  await discardUnusedDelivery({
-    binding,
-    dataRoot,
-    conversationId,
-    epoch: state.briefEpoch,
-    deliveryReport: delta?.delivery,
-    home,
-  })
-
-  // Quiet step: check if an acknowledged continuation window is ready.
-  const deliveryState = await readDeliveryState({
-    binding,
-    dataRoot,
-    sessionKey: conversationId,
-    epoch: state.briefEpoch,
-    home,
-  }).catch(() => null)
-  const contPlan = deliveryState?.state?.continuation ?? null
-  if (contPlan !== null && contPlan.acknowledged === true && contPlan.lastTurn !== turn) {
-    const continuation = await composeBrief(binding, {
-      index,
-      config,
-      mode: 'continuation',
-      delivery,
-      home,
-      diagnostics,
-    }).catch(() => null)
-    const contText = typeof continuation?.text === 'string' ? continuation.text : ''
-    if (contText.trim() !== '' && fitsBriefBudget(contText, config)) {
-      messages.push(contText)
-      attachedBrief = true
-      await acknowledgeInjectedDelivery({
-        binding,
-        dataRoot,
-        conversationId,
-        epoch: state.briefEpoch,
-        deliveryReport: continuation?.delivery,
-        home,
+  if (planned.kind === 'full') {
+    changed.briefInjected = true
+    recordDiagnostic(diagnostics, 'brief', {
+      outcome: 'injected',
+      chars: codePointLength(planned.text),
+    })
+    if (!state.lintHintSent) {
+      const lint = await planLintHint({
+        lintHint: () => weeklyLintHint({ vaultPath: config.vaultPath, home }),
+        config,
+        spent: codePointLength(planned.text),
+        alreadySent: state.lintHintSent,
       })
-    } else {
-      await discardUnusedDelivery({
-        binding,
-        dataRoot,
-        conversationId,
-        epoch: state.briefEpoch,
-        deliveryReport: continuation?.delivery,
-        home,
-      })
+      if (lint !== null) {
+        messages.push(lint.text)
+        changed.lintHintSent = true
+      }
     }
   }
 

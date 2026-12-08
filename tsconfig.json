@@ -54,6 +54,15 @@
     "antigravity/hooks.mjs",
     "antigravity/panel-host.mjs",
     "antigravity/prepare.mjs",
-    "antigravity/worker.mjs"
+    "antigravity/worker.mjs",
+    "codex/activity.mjs",
+    "codex/panel.mjs",
+    "codex/worker.mjs",
+    "lib/curation-runner.js",
+    "lib/session-planner.js",
+    "adapters/activity-store.mjs",
+    "adapters/mcp-server.mjs",
+    "adapters/panel-shell.mjs",
+    "adapters/worker-runtime.mjs"
   ]
 }

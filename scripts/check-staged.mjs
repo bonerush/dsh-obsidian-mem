@@ -51,6 +51,7 @@ function toolOutput(result) {
  */
 export const FITNESS_INPUTS = [
   'lib/',
+  'adapters/',
   'scripts/',
   'codex/',
   'client/',

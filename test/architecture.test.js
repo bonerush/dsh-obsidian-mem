@@ -278,6 +278,8 @@ const LAYERS = {
   // The cross-process brief snapshot reuses the delivery-state private I/O (L3)
   // and the routing hash (L1) instead of a second writer; hooks (L8) adopts it.
   'session-state': 4,
+  'curation-runner': 5,
+  'session-planner': 5,
   // The remembered conversation route (2026-11-08): the fallback that lets a
   // background review pass run on the default empty `distill` pair. It reuses the
   // delivery-state private I/O (L3) and node:path only, so L4 — the trigger
@@ -622,6 +624,8 @@ const BUDGETS = {
   // reconciliation walks the whole store instead of the newest-200 listing, and
   // both the writer and the reconciler derive a finding's paths through one helper.
   'lib/curation-proposals.js': 1450,
+  'lib/curation-runner.js': 200,
+  'lib/session-planner.js': 1000,
   // The Task 7 executor, on the same measured-plus-30-rounded-to-50 rule (608
   // formatted lines measured). What the lines buy: the operation ledger that refuses
   // anything but `create-separate` and `supersede`, the explicit request-field list
@@ -1579,8 +1583,12 @@ function lineCount(path) {
 
 /** Directories that `lib/*.js` must never import from. */
 const FORBIDDEN_LIB_TARGETS = new Set(['adapters', 'codex', 'antigravity', 'client', 'tools'])
-/** Host-adapter directories that must stay decoupled from `tools/` and each other's JS/MJS. */
+/** Host-adapter directories that must stay decoupled from `tools/` and each other. */
 const ADAPTER_DIRS = new Set(['codex', 'antigravity'])
+/** Shared adapter directory whose modules may depend ONLY on `lib/*` (and sibling `adapters/*`). */
+const SHARED_ADAPTER_DIR = 'adapters'
+/** Service keys that MCP stdio `server.mjs` entrypoints must invoke only through `executeMemoryTool`. */
+const DIRECT_TOOL_SERVICE_METHODS = new Set(['search', 'read', 'write', 'log', 'brief', 'admin'])
 
 /**
  * Collect static, re-export, dynamic-import, and optional `require` specifiers from one source text.
@@ -1652,7 +1660,98 @@ function localEdges(source, path) {
 }
 
 /**
- * Check cross-directory import boundaries across `lib/*.js`, `codex/*.mjs`, and `antigravity/*.mjs`.
+ * Inspect string literals, template literals, and `path.join`/`path.resolve` calls
+ * for hidden cross-directory path references (for example `../codex/panel.css`).
+ */
+function collectStringBoundaryViolations(source, path, sourceDir, sourceBase) {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+  const problems = []
+  const peerDir =
+    sourceDir === 'codex' ? 'antigravity' : sourceDir === 'antigravity' ? 'codex' : null
+  const isMcpServer = path === 'codex/server.mjs' || path === 'antigravity/server.mjs'
+  const forbiddenDirs =
+    sourceDir === SHARED_ADAPTER_DIR
+      ? ['codex', 'antigravity', 'tools', 'client']
+      : peerDir !== null
+        ? [peerDir, 'tools']
+        : []
+
+  const checkPathLiteral = (text) => {
+    const normalizedText = text.replace(/\\/gu, '/')
+    for (const dir of forbiddenDirs) {
+      if (new RegExp(`(?:^|/)\\.\\./${dir}(?:/|$)`).test(normalizedText)) {
+        problems.push(`${path}: must not reference ${JSON.stringify(text)} (${dir}/ is forbidden)`)
+        return
+      }
+    }
+    if (normalizedText.startsWith('./') || normalizedText.startsWith('../')) {
+      const target = posix.normalize(posix.join(sourceBase, normalizedText))
+      const targetDir = target.split('/')[0]
+      if (forbiddenDirs.includes(targetDir)) {
+        problems.push(`${path}: must not reference ${JSON.stringify(text)} (resolves to ${target})`)
+      }
+    }
+  }
+
+  const isServicesExpr = (expr) =>
+    (ts.isIdentifier(expr) && expr.text === 'services') ||
+    (ts.isPropertyAccessExpression(expr) && expr.name.text === 'services') ||
+    (ts.isPropertyAccessChain?.(expr) && expr.name.text === 'services')
+
+  const visit = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      const parent = node.parent
+      const isImportNode =
+        (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) &&
+        parent.moduleSpecifier === node
+      if (!isImportNode) checkPathLiteral(node.text)
+    }
+
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isIdentifier(node.expression) &&
+        (node.expression.text === 'join' || node.expression.text === 'resolve')) ||
+        (ts.isPropertyAccessExpression(node.expression) &&
+          (node.expression.name.text === 'join' || node.expression.name.text === 'resolve')))
+    ) {
+      const literals = node.arguments
+        .filter((arg) => ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))
+        .map((arg) => arg.text)
+      if (literals.some((part) => part === '..' || part.includes('..'))) {
+        for (const dir of forbiddenDirs) {
+          if (literals.includes(dir)) {
+            problems.push(`${path}: must not join path segments targeting ${dir}/`)
+          }
+        }
+      }
+    }
+
+    if (isMcpServer) {
+      if (ts.isElementAccessExpression(node) && isServicesExpr(node.expression)) {
+        problems.push(
+          `${path}: must route tool calls through executeMemoryTool / adapters/mcp-server.mjs instead of services[...]`,
+        )
+      } else if (
+        ts.isPropertyAccessExpression(node) &&
+        isServicesExpr(node.expression) &&
+        DIRECT_TOOL_SERVICE_METHODS.has(node.name.text)
+      ) {
+        problems.push(
+          `${path}: must route tool calls through executeMemoryTool / adapters/mcp-server.mjs instead of services.${node.name.text}`,
+        )
+      }
+    }
+
+    ts.forEachChild(node, visit)
+  }
+
+  visit(file)
+  return problems
+}
+
+/**
+ * Check cross-directory import, path-reference, and direct-service boundaries across
+ * `lib/*.js`, `adapters/*.mjs`, `codex/*.mjs`, and `antigravity/*.mjs`.
  *
  * @param {Array<{path: string, source: string}>} entries - repo-relative POSIX paths and file texts.
  * @returns {string[]} one message per boundary violation.
@@ -1671,12 +1770,20 @@ function crossDirectoryViolations(entries) {
         const bareDir = specifier.split('/')[0]
         if (sourceDir === 'lib' && FORBIDDEN_LIB_TARGETS.has(bareDir)) {
           problems.push(`${path}: must not import ${specifier} (${bareDir}/ is forbidden)`)
+        } else if (sourceDir === SHARED_ADAPTER_DIR) {
+          if (
+            bareDir === 'codex' ||
+            bareDir === 'antigravity' ||
+            bareDir === 'tools' ||
+            bareDir === 'client' ||
+            bareDir === SHARED_ADAPTER_DIR
+          ) {
+            problems.push(`${path}: must not import ${specifier} (${bareDir}/ is forbidden)`)
+          }
         } else if (ADAPTER_DIRS.has(sourceDir)) {
           const peerDir = sourceDir === 'codex' ? 'antigravity' : 'codex'
-          if (bareDir === 'tools') {
-            problems.push(`${path}: must not import ${specifier} (tools/ is forbidden)`)
-          } else if (bareDir === peerDir && /\.(?:js|mjs)$/.test(specifier)) {
-            problems.push(`${path}: must not import ${specifier} (${peerDir}/ JS/MJS is forbidden)`)
+          if (bareDir === 'tools' || bareDir === peerDir) {
+            problems.push(`${path}: must not import ${specifier} (${bareDir}/ is forbidden)`)
           }
         }
         continue
@@ -1689,29 +1796,30 @@ function crossDirectoryViolations(entries) {
         }
         continue
       }
+      if (sourceDir === SHARED_ADAPTER_DIR) {
+        if ((targetDir !== 'lib' && targetDir !== SHARED_ADAPTER_DIR) || target.startsWith('..')) {
+          problems.push(`${path}: must not import ${specifier} (resolves to ${target})`)
+        }
+        continue
+      }
       if (ADAPTER_DIRS.has(sourceDir)) {
         const peerDir = sourceDir === 'codex' ? 'antigravity' : 'codex'
-        if (targetDir === 'tools') {
+        if (targetDir === 'tools' || targetDir === peerDir) {
           problems.push(`${path}: must not import ${specifier} (resolves to ${target})`)
-          continue
-        }
-        if (targetDir === peerDir) {
-          const ext = posix.extname(target)
-          if (ext === '.js' || ext === '.mjs' || ext === '') {
-            problems.push(`${path}: must not import ${specifier} (resolves to ${target})`)
-          }
         }
       }
     }
+    problems.push(...collectStringBoundaryViolations(source, path, sourceDir, sourceBase))
   }
   return problems
 }
 
-/** Collect every top-level `lib/*.js`, `codex/*.mjs`, and `antigravity/*.mjs` file in the repo. */
+/** Collect every top-level `lib/*.js`, `adapters/*.mjs`, `codex/*.mjs`, and `antigravity/*.mjs` file in the repo. */
 function boundaryEntries() {
   const entries = []
   for (const [directory, extensions] of [
     ['lib', ['.js']],
+    ['adapters', ['.js', '.mjs']],
     ['codex', ['.js', '.mjs']],
     ['antigravity', ['.js', '.mjs']],
   ]) {
@@ -1867,14 +1975,23 @@ test('crossDirectoryViolations rejects forbidden cross-directory imports and all
       source: "import { x } from './b.js'\nimport { readFileSync } from 'node:fs'\n",
     },
     {
+      path: 'adapters/mcp-server.mjs',
+      source:
+        "import { executeMemoryTool } from '../lib/tool-registry.js'\nimport { createInterface } from 'node:readline'\n",
+    },
+    {
       path: 'codex/runtime.mjs',
       source:
-        "import { readDshCredential } from '../lib/model-egress.js'\nimport { a } from './activity.mjs'\n",
+        "import { readDshCredential } from '../lib/model-egress.js'\nimport { callMemoryTool } from '../adapters/mcp-server.mjs'\nimport { a } from './activity.mjs'\n",
     },
     {
       path: 'antigravity/panel-host.mjs',
       source:
-        "import { readDshCredential } from '../lib/model-egress.js'\nimport '../codex/panel.css'\nimport { cfg } from './config-store.mjs'\n",
+        "import { readDshCredential } from '../lib/model-egress.js'\nimport { readPanelCss } from '../adapters/panel-shell.mjs'\nimport { cfg } from './config-store.mjs'\n",
+    },
+    {
+      path: 'codex/server.mjs',
+      source: 'await memory?.services?.close?.()\n',
     },
   ])
   assert.deepEqual(allowed, [])
@@ -1885,12 +2002,22 @@ test('crossDirectoryViolations rejects forbidden cross-directory imports and all
     { path: 'lib/c.js', source: "export { x } from '../antigravity/credentials.mjs'\n" },
     { path: 'lib/d.js', source: "import '../client/graph-worker.js'\n" },
     { path: 'lib/e.js', source: "await import('../tools/embed-server/serve.py')\n" },
+    { path: 'adapters/a.mjs', source: "import '../codex/runtime.mjs'\n" },
+    { path: 'adapters/b.mjs', source: "import '../antigravity/credentials.mjs'\n" },
+    { path: 'adapters/c.mjs', source: "import '../tools/embed-server/serve.py'\n" },
     { path: 'codex/x.mjs', source: "import '../tools/embed-gateway/launch.mjs'\n" },
     { path: 'codex/y.mjs', source: "import '../antigravity/credentials.mjs'\n" },
     { path: 'antigravity/x.mjs', source: "import '../tools/embed-gateway/launch.mjs'\n" },
     { path: 'antigravity/y.mjs', source: "import '../codex/runtime.mjs'\n" },
+    { path: 'antigravity/panel-host.mjs', source: "import '../codex/panel.css'\n" },
+    {
+      path: 'antigravity/mcp-app.mjs',
+      source: "const p = join(HERE, '..', 'codex', 'panel.css')\n",
+    },
+    { path: 'codex/server.mjs', source: 'await memory.services[service](args)\n' },
+    { path: 'antigravity/server.mjs', source: 'await opened.services.search(args)\n' },
   ])
-  assert.equal(forbidden.length, 9, forbidden.join('\n'))
+  assert.equal(forbidden.length, 16, forbidden.join('\n'))
 })
 
 // ---------------------------------------------------------------------------

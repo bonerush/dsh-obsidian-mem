@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 // @ts-check
 import { spawn } from 'node:child_process'
-import { promises as fs, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { processQueue, recoverPending } from '../lib/capture.js'
+import {
+  launchDetachedWorker,
+  recoverPending,
+  runWorkerDrainLoop,
+  tryAcquirePidLock,
+} from '../adapters/worker-runtime.mjs'
 import { createDiagnostics } from '../lib/debug.js'
 import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { resolveDataRoot } from '../lib/paths.js'
 import { queueRootFor } from '../lib/pending.js'
-import { resolveReviewRoute } from '../lib/route-state.js'
 import { createMemoryServices } from '../lib/services.js'
 
 import { loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
@@ -23,62 +27,11 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const WORKER_SCRIPT = join(HERE, 'worker.mjs')
-const LOCK_STALE_MS = 10 * 60 * 1000
 const DEFAULT_MAX_PASSES = 12
 const DEFAULT_MAX_WAIT_MS = 90_000
 
 const warn = (message) =>
   process.stderr.write(`${new Date().toISOString()} obsidian-mem(worker): ${message}\n`)
-
-function sleep(ms) {
-  return new Promise((resolveSleep) => {
-    const timer = setTimeout(resolveSleep, ms)
-    timer.unref?.()
-  })
-}
-
-function isProcessAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return error?.code === 'EPERM'
-  }
-}
-
-async function tryAcquireWorkerLock(lockPath) {
-  await fs.mkdir(dirname(lockPath), { recursive: true })
-  const body = JSON.stringify({ pid: process.pid, startedAt: Date.now() })
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const handle = await fs.open(lockPath, 'wx', 0o600)
-      await handle.writeFile(body, 'utf8')
-      await handle.close()
-      return async () => {
-        await fs.rm(lockPath, { force: true }).catch(() => {})
-      }
-    } catch (error) {
-      if (error?.code !== 'EEXIST') throw error
-      try {
-        const raw = await fs.readFile(lockPath, 'utf8')
-        const parsed = JSON.parse(raw)
-        const pid = Number(parsed?.pid)
-        const startedAt = Number(parsed?.startedAt)
-        const expired = Number.isFinite(startedAt) && Date.now() - startedAt > LOCK_STALE_MS
-        if (!expired && isProcessAlive(pid)) {
-          return null
-        }
-      } catch {
-        // Unreadable lock is treated as stale below.
-      }
-      if (attempt === 0) {
-        await fs.rm(lockPath, { force: true }).catch(() => {})
-      }
-    }
-  }
-  return null
-}
 
 /**
  * Drain due Antigravity capture/distillation jobs once (waiting through
@@ -103,11 +56,12 @@ export async function drainAntigravityQueue(options = {}) {
   const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
   const lockPath = join(dataRoot, 'antigravity', 'worker.lock')
 
-  const releaseLock = await tryAcquireWorkerLock(lockPath)
+  const releaseLock = await tryAcquirePidLock(lockPath, { now: options.now })
   if (releaseLock === null) {
     return { ran: false, reason: 'busy', completed: 0, failed: 0, passes: 0 }
   }
 
+  /** @type {any} */
   let services = null
   try {
     const loaded = await loadEffectiveConfig({
@@ -156,69 +110,35 @@ export async function drainAntigravityQueue(options = {}) {
     const clock = typeof options.now === 'function' ? options.now : Date.now
     const queueRoot = queueRootFor(dataRoot)
     const maxPasses =
-      Number.isInteger(options.maxPasses) && options.maxPasses > 0
-        ? options.maxPasses
+      Number.isInteger(options.maxPasses) && /** @type {number} */ (options.maxPasses) > 0
+        ? /** @type {number} */ (options.maxPasses)
         : DEFAULT_MAX_PASSES
     const maxWaitMs =
-      Number.isInteger(options.maxWaitMs) && options.maxWaitMs >= 0
-        ? options.maxWaitMs
+      Number.isInteger(options.maxWaitMs) && /** @type {number} */ (options.maxWaitMs) >= 0
+        ? /** @type {number} */ (options.maxWaitMs)
         : DEFAULT_MAX_WAIT_MS
-    const startedAt = clock()
-
-    const onCurationCompleted =
-      config.autoCurate !== false
-        ? async (binding, changedPaths, context) => {
-            await services.curateForBinding(binding, {
-              changedPaths,
-              route: context?.route,
-            })
-            if (config.autoReview === false) return
-            const reviewRoute = await resolveReviewRoute({
-              config,
-              dataRoot,
-              projectId: binding.projectId,
-            })
-            if (reviewRoute !== null) {
-              await services.autoReviewQueue(binding, { llm }).catch(() => {})
-            }
-          }
-        : undefined
 
     await recoverPending({ queueRoot, warn }).catch(() => {})
 
-    let completed = 0
-    let failed = 0
-    let passes = 0
-
-    const processPending = /** @type {(opts: Record<string, any>) => Promise<any>} */ (processQueue)
-
-    for (let passIndex = 0; passIndex < maxPasses; passIndex += 1) {
-      passes += 1
-      const pass = await processPending({
+    return await runWorkerDrainLoop({
+      maxPasses,
+      maxWaitMs,
+      maxIdleEmptyPasses: 0,
+      minDelayMs: 25,
+      maxDelayMs: maxWaitMs,
+      debounceMs: options.debounceMs,
+      now: clock,
+      warn,
+      getPass: async () => ({
+        config,
         queueRoot,
         dataRoot,
-        config,
-        llm,
-        index: (binding) => services.indexForBinding(binding),
         home,
-        now: clock,
-        warn,
         diagnostics,
-        ...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
-        ...(onCurationCompleted ? { onCurationCompleted } : {}),
-      })
-      completed += pass.completed ?? 0
-      failed += pass.failed ?? 0
-
-      if (pass.nextDueAt === null) break
-      const elapsed = clock() - startedAt
-      const remaining = maxWaitMs - elapsed
-      if (remaining <= 0) break
-      const waitMs = Math.max(25, Math.min(pass.nextDueAt - clock() + 25, remaining))
-      await sleep(waitMs)
-    }
-
-    return { ran: true, completed, failed, passes }
+        services,
+        llm,
+      }),
+    })
   } finally {
     await services?.close?.().catch(() => {})
     await releaseLock()
@@ -241,7 +161,7 @@ export async function drainAntigravityQueue(options = {}) {
  * @returns {boolean} true if a detached worker process was spawned.
  */
 export function wakeQueueWorker(options = {}) {
-  const config = options.config
+  const config = /** @type {any} */ (options.config)
   if (config?.enabled === false || config?.autoCapture === false) return false
   if (config?.distill?.transport !== 'http') return false
 
@@ -254,26 +174,21 @@ export function wakeQueueWorker(options = {}) {
     env: options.env,
     readCredential: options.readCredential,
   })
-  const args = [WORKER_SCRIPT, '--dsh-home', dshHome, '--data-root', dataRoot, '--home', home]
+  const args = ['--dsh-home', dshHome, '--data-root', dataRoot, '--home', home]
   if (typeof options.profile === 'string' && options.profile.trim() !== '') {
     args.push('--profile', options.profile.trim())
   }
 
-  try {
-    const child = (options.spawnImpl ?? spawn)(process.execPath, args, {
-      detached: true,
-      stdio: 'ignore',
-      env,
-      windowsHide: true,
-    })
-    child?.unref?.()
-    return true
-  } catch {
-    return false
-  }
+  return launchDetachedWorker({
+    scriptPath: WORKER_SCRIPT,
+    args,
+    env,
+    spawnImpl: options.spawnImpl ?? spawn,
+  })
 }
 
 function parseCliArgs(argv) {
+  /** @type {Record<string, string>} */
   const opts = {}
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i]

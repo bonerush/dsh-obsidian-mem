@@ -1,10 +1,15 @@
 // @ts-check
 import { promises as fs } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 
+import {
+  JSONL_ACTIVITY_LIMIT,
+  JSONL_ACTIVITY_MAX_BYTES,
+  appendJsonlActivity,
+  readJsonlActivitySince,
+} from '../adapters/activity-store.mjs'
 import { readPrivateJson, withPrivateLock, writePrivateJson } from '../lib/delivery-state.js'
 import { FailureStreak } from '../lib/failure-streak.js'
-import { fsyncDirectory, lstatOrNull, renameWithRetry } from '../lib/fs-atomic.js'
 import { resolveDataRoot } from '../lib/paths.js'
 import { sha256Hex } from '../lib/routing.js'
 
@@ -12,8 +17,6 @@ const SESSION_SCHEMA = 1
 const ACTIVE_SCHEMA = 1
 const MAX_STATE_BYTES = 128 * 1024
 const MAX_ACTIVE_BYTES = 128 * 1024
-const MAX_ACTIVITY_BYTES = 128 * 1024
-const MAX_ACTIVITY_ENTRIES = 120
 const MAX_SEEN_PATHS = 512
 const MAX_ACTIVE_WORKSPACES = 64
 
@@ -437,75 +440,6 @@ export async function listRecentSessions({ dataRoot = resolveDataRoot(), limit =
   return out.slice(0, Math.max(0, limit))
 }
 
-async function readActivityLines({ path, root }) {
-  const lstat = await lstatOrNull(path)
-  if (lstat === null) return { events: [], missing: true, symlink: false }
-  if (lstat.isSymbolicLink() || !lstat.isFile() || lstat.size > MAX_ACTIVITY_BYTES) {
-    return { events: [], missing: false, symlink: lstat.isSymbolicLink() }
-  }
-  // Verify no ancestor directory inside `root` is a symlink.
-  const rel = relative(resolve(root), resolve(path))
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
-    return { events: [], missing: false, symlink: true }
-  }
-  const text = await fs.readFile(path, 'utf8')
-  const events = []
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue
-    try {
-      const parsed = JSON.parse(line)
-      if (
-        parsed !== null &&
-        typeof parsed === 'object' &&
-        Number.isSafeInteger(parsed.cursor) &&
-        typeof parsed.path === 'string' &&
-        typeof parsed.kind === 'string'
-      ) {
-        events.push({
-          cursor: parsed.cursor,
-          path: parsed.path,
-          kind: parsed.kind,
-          at: Number.isFinite(parsed.at) ? parsed.at : 0,
-        })
-      }
-    } catch {
-      // Skip partial/corrupt trailing line safely.
-    }
-  }
-  return { events, missing: false, symlink: false }
-}
-
-async function writeLinesAtomic(path, lines) {
-  const dir = dirname(path)
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
-  const tmp = join(dir, `.${Date.now()}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`)
-  let handle
-  try {
-    handle = await fs.open(tmp, 'wx', 0o600)
-    await handle.writeFile(lines.map((item) => JSON.stringify(item)).join('\n') + '\n', 'utf8')
-    await handle.sync()
-    await handle.close()
-    handle = null
-    await renameWithRetry(tmp, path)
-  } catch (error) {
-    await handle?.close().catch(() => {})
-    await fs.rm(tmp, { force: true }).catch(() => {})
-    throw error
-  }
-  await fsyncDirectory(dir)
-}
-
-/**
- * Append cross-process graph activity events for one conversation (`search`, `read`, `write`).
- *
- * @param {object} input - event batch details.
- * @param {string} [input.dataRoot] - plugin private data root.
- * @param {string} input.conversationId - Antigravity conversation UUID.
- * @param {string[]} input.paths - vault-relative note paths.
- * @param {string} input.kind - event kind (`search` | `read` | `write` | ...).
- * @param {number} [input.at] - epoch milliseconds seam.
- * @returns {Promise<number>} highest cursor after appending.
- */
 export async function appendGraphActivity({
   dataRoot = resolveDataRoot(),
   conversationId,
@@ -517,19 +451,14 @@ export async function appendGraphActivity({
   if (!Array.isArray(paths) || paths.length === 0) return 0
   const root = antigravityRoot(dataRoot)
   const path = activityFilePath(dataRoot, conversationId)
-  return withPrivateLock({ path, root }, async () => {
-    const existing = await readActivityLines({ path, root })
-    if (existing.symlink) return 0
-    const events = [...existing.events]
-    let cursor = events.length > 0 ? events[events.length - 1].cursor : 0
-    for (const notePath of paths) {
-      if (typeof notePath !== 'string' || notePath === '') continue
-      cursor += 1
-      events.push({ cursor, path: notePath, kind, at })
-    }
-    const trimmed = events.slice(-MAX_ACTIVITY_ENTRIES)
-    await writeLinesAtomic(path, trimmed)
-    return cursor
+  return appendJsonlActivity({
+    root,
+    path,
+    paths,
+    kind,
+    at,
+    maxBytes: JSONL_ACTIVITY_MAX_BYTES,
+    maxEntries: JSONL_ACTIVITY_LIMIT,
   })
 }
 
@@ -552,11 +481,10 @@ export async function readGraphActivitySince({
   }
   const root = antigravityRoot(dataRoot)
   const path = activityFilePath(dataRoot, conversationId)
-  const { events } = await readActivityLines({ path, root })
-  const latestCursor = events.length > 0 ? events[events.length - 1].cursor : 0
-  const floor = Number.isSafeInteger(after) ? after : 0
-  return {
-    cursor: latestCursor,
-    events: events.filter((event) => event.cursor > floor),
-  }
+  return readJsonlActivitySince({
+    root,
+    path,
+    after,
+    maxBytes: JSONL_ACTIVITY_MAX_BYTES,
+  })
 }

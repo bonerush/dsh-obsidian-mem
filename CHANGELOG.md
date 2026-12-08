@@ -11,17 +11,26 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Added
+
+- Unify cross-end adapters under `adapters/` (`adapters/mcp-server.mjs`, `adapters/worker-runtime.mjs`, `adapters/panel-shell.mjs`, `adapters/panel.css`, `adapters/activity-store.mjs`, never packed into npm tarballs) shared by `codex/` and `antigravity/`.
+- Add `lib/session-planner.js` (`L5`, `// @ts-check`) with shared brief/delta/continuation/bind-hint/lint-hint/miss-notice/budget-fit planning and delivery acknowledgement helpers reused by `lib/hooks.js`, `antigravity/hooks.mjs`, and `codex/session-start.mjs`.
+- Add `lib/curation-runner.js` (`L5`, `// @ts-check`) exporting `createAutoCurationRunner` for unified single-flight curation and 5-minute cooldown-gated automatic review across `lib/index.js`, `antigravity/panel-host.mjs`, and `adapters/worker-runtime.mjs`.
+- Export `executeMemoryTool(services, name, args, exec)` from `lib/tool-registry.js` enforcing `assertKnownArguments`, `assertNotAborted`, `forwardAdminArguments`, `forwardedOptions`, and `searchEnvelope` uniformly across DSH, Codex, and Antigravity.
+
 ### Changed
 
-- Lift `readDshCredential` and `resolveProxyEnv` (`NODE_USE_ENV_PROXY`, Windows `NODE_USE_SYSTEM_CA`, and deduplicated loopback `NO_PROXY`/`no_proxy`) into `lib/model-egress.js` (`L0`), update `codex/` and `antigravity/` to consume them directly, and enforce cross-directory import boundaries across `lib/`, `codex/`, and `antigravity/` in `test/architecture.test.js`.
+- Lift `readDshCredential` and `resolveProxyEnv` (`NODE_USE_ENV_PROXY`, Windows `NODE_USE_SYSTEM_CA`, and deduplicated loopback `NO_PROXY`/`no_proxy`) into `lib/model-egress.js` (`L0`), update `codex/` and `antigravity/` to consume them directly, and enforce cross-directory import boundaries across `lib/`, `adapters/`, `codex/`, and `antigravity/` in `test/architecture.test.js`.
 - Extract shared private-state JSON I/O (`canonicalJson`, `readPrivateJson`, `writePrivateJsonAtomic`, `ensurePrivateDir`, `ensurePrivateDirChain`) into `lib/private-state.js` (`L1`), reusing it across `receipts`, `delivery-state`, `curation-state`, `curation-proposals`, `curation-scan`, `embedding-store`, `pending`, `panel-actions`, and `settings-route`.
 - Extract shared tool-free LLM stream runner (`runToolFreeStream`, `LlmStreamError`, `resolveStream`, `isToolChunk`, `abortCode`) into `lib/llm-stream.js` (`L0`) for `distill` and `curation-auto`.
 - Extract shared bounded vault Markdown walker (`walkVaultTree`, `listDirectoryMarkdown`) into `lib/vault-walk.js` (`L0`) for `index-db`, `lint`, `curation-scan`, `brief`, `frontmatter`, and `memory`.
 - Require built-in `node:sqlite` + FTS5 in `lib/index-db.js` (keeping `backend: 'scan'` config compatibility while throwing `IndexError('sqlite-unavailable', ...)` when SQLite is unavailable), prune unused internal exports and stale references, and update index/search test suites accordingly.
+- Enforce strict unknown-argument and `mem_admin` action-parameter parity in `test/three-end-parity.test.js`, sync `codex/marketplace/plugins/dsh-obsidian-mem/skills/obsidian-mem/SKILL.md` with canonical `skills/obsidian-mem/SKILL.md`, and forbid direct `services` tool dispatch or cross-end `codex/` ↔ `antigravity/` references in `test/architecture.test.js`.
 
 ### Removed
 
 - Retire `tools/embed-gateway/` (`apiStyle: 'openai'` and `lib/model-egress.js` supersede the standalone embedding shim; `tools/embed-server/` remains untouched).
+- Remove `codex/panel.css` (replaced by `adapters/panel.css`), `decorateServicesWithBrief` in `antigravity/panel-host.mjs`, and duplicated session-planner, MCP stdio, worker, and `__ModuleLoader__` boilerplate across `codex/` and `antigravity/`.
 - Remove the in-memory `scan` fallback implementation from `lib/index-db.js` (`statsScan`, `activityRowsScan`, `tagCountsScan`, `openScanSource`, and related scan-only branches) and dead unreferenced exports (`isLoopbackEndpoint` in `lib/model-egress.js`, `PANEL_DIALOG_COPY` in `lib/panel-copy.js`).
 
 ## 3.0.0 — 2026-12-06

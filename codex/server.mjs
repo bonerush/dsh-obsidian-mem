@@ -5,136 +5,48 @@
 // Why this file exists: DSH and Codex have incompatible extension models. The
 // plugin itself is a Cordis host plugin — `ctx.tools.register`, `agent/session-start`,
 // `ctx.llm` — and none of that exists in Codex. What *is* portable is everything
-// under `lib/`: `createMemoryServices()` and the modules behind it are plain
-// functions that take a validated config, a data root and a working directory.
-// So the adapter is deliberately thin — it speaks MCP on stdio and dispatches to
-// the same six operations the DSH tools call. There is exactly one copy of the
-// memory layer, and this file is not a second implementation of it.
-//
-// What does NOT carry over, and is not pretended here:
-//   * automatic distillation — DSH hooks `agent/turn-stopping` and calls the
-//     model; MCP offers tools, not turn boundaries. In Codex a note is written
-//     when the agent decides to write one.
-//   * recall injection is supplied by the plugin's SessionStart and
-//     UserPromptSubmit hooks, not by this MCP server. An MCP-only installation
-//     still asks the agent to call `mem_brief` and `mem_search` itself.
-//   * the six tool *descriptions* below are Codex-side prose. The parameter
-//     schemas are derived from `TOOL_PARAMETERS`, so they cannot drift, and a
-//     test asserts the six names match `TOOL_NAMES` exactly.
-//
-// The data root is `resolveDataRoot()` — the same `$DSH_HOME/data/obsidian-mem`
-// the plugin uses, so locks, receipts and the search index stay one set. Two
-// harnesses writing the same vault serialize through the same vault lock; the
-// README lists cross-process contention as the least-tested part of that story.
+// under `lib/` and the shared MCP transport under `adapters/mcp-server.mjs`.
 //
 // stdout is the protocol channel. Nothing here may print to it: diagnostics go to
 // stderr, and `console.log` is never used.
-import { createInterface } from 'node:readline'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 
+import {
+  PROTOCOL_VERSION,
+  SERVER_INFO,
+  callMemoryTool as sharedCallMemoryTool,
+  jsonSchemaFor,
+  listTools,
+  serveStdioMcp,
+} from '../adapters/mcp-server.mjs'
 import { resolveDataRoot } from '../lib/paths.js'
-import { searchEnvelope } from '../lib/tool-schema.js'
-import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tools.js'
 import { openMemory, readSettings } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
 
-export { openMemory } from './runtime.mjs'
-
-/** The MCP revision this server implements; `initialize` echoes the client's when it sends one. */
-export const PROTOCOL_VERSION = '2025-06-18'
-/** Identifies the server to the client. */
-export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '3.0.0' })
+export { PROTOCOL_VERSION, SERVER_INFO, jsonSchemaFor, listTools, openMemory }
 
 /**
- * Codex-side descriptions. Short on purpose: the long-form rules live in the
- * skill, which is loaded as instructions rather than skimmed as a tool list.
- */
-const DESCRIPTION = Object.freeze({
-  mem_search:
-    'Search project memory and return ranked notes with their vault-relative paths. Defaults to the project bound to the current working directory; scope "global" covers Methods/ and _meta/user.md, "all" crosses projects.',
-  mem_read: 'Read one note by its vault-relative path, optionally a single ATX section of it.',
-  mem_write:
-    'Create or update one memory note and index it. Omitting "id" always creates a new note; pass an existing "id" to update it. Nothing is ever deleted — to correct a fact, write the new note with "supersedes".',
-  mem_log:
-    'Append one entry to the project day log under Daily/. With section "hot" it edits the controlled hot zone instead.',
-  mem_brief:
-    'The recall brief for the project bound to the current working directory: binding, hot memory, conventions and recent decisions. Call this once when you start work in a repository.',
-  mem_admin:
-    'Vault maintenance: lint, index status/rebuild, bind (show/local/fork/retain), the project list, promote a note into Methods/, the pending job queue, curation (operation "status" reads the private cursor and review queue, "scan" runs one bounded pass), and diagnostics (a bounded, content-free ring of this process\'s decisions; it empties on restart).',
-})
-
-/**
- * Turn the plugin's shorthand parameter table into JSON Schema.
+ * Call one of the six plugin tools on an opened memory layer and shape its
+ * result the way the DSH tool wrappers do, waking the detached worker when
+ * retrying queued capture jobs under HTTP distillation.
  *
- * The table is the single source of truth for what a tool accepts, so the MCP
- * surface cannot describe a parameter the implementation does not read.
- *
- * @param {object} params - one entry of `TOOL_PARAMETERS`.
- * @returns {object} a JSON Schema object for that tool's arguments.
+ * @param {object} memory - the handle `openMemory` returned.
+ * @param {string} name - a name in `TOOL_NAMES`.
+ * @param {object} [args] - parsed arguments object.
+ * @param {{abortSignal?: AbortSignal}} [execOptions] - optional execution context.
+ * @returns {Promise<unknown>} the JSON-serialisable tool answer.
+ * @throws {RangeError} when the tool name or argument key/combination is invalid.
  */
-export function jsonSchemaFor(params) {
-  const properties = {}
-  const required = []
-  for (const [key, spec] of Object.entries(params ?? {})) {
-    const property = { type: spec.type }
-    if (spec.items !== undefined) property.items = spec.items
-    if (spec.enum !== undefined) property.enum = spec.enum
-    if (spec.default !== undefined) property.default = spec.default
-    if (spec.description !== undefined) property.description = spec.description
-    properties[key] = property
-    if (spec.required === true) required.push(key)
-  }
-  return { type: 'object', properties, required, additionalProperties: false }
-}
-
-/**
- * The MCP tool list, in the plugin's own order.
- *
- * @returns {{name: string, description: string, inputSchema: object}[]} six tools.
- */
-export function listTools() {
-  return TOOL_NAMES.map((name) => ({
-    name,
-    description: DESCRIPTION[name],
-    inputSchema: jsonSchemaFor(TOOL_PARAMETERS[name]),
-  }))
-}
-
-/**
- * Run one tool against an open memory layer.
- *
- * @param {{ services: object, cwd?: string, config?: object }} memory - the result of {@link openMemory}.
- * @param {string} name - one of `TOOL_NAMES`.
- * @param {object} args - tool arguments.
- * @returns {Promise<unknown>} the operation's result, as JSON-serialisable data.
- * @throws {RangeError} when the tool name is unknown.
- */
-export async function callMemoryTool(memory, name, args = {}) {
-  const service = {
-    mem_search: 'search',
-    mem_read: 'read',
-    mem_write: 'write',
-    mem_log: 'log',
-    mem_brief: 'brief',
-    mem_admin: 'admin',
-  }[name]
-  if (service === undefined)
-    throw new RangeError(
-      `unknown tool ${JSON.stringify(name)}; this server exposes ${TOOL_NAMES.join(', ')}`,
-    )
-  const exec = { agent: { session: { header: { id: 'codex:mcp', cwd: memory.cwd } } } }
-  const result = await memory.services[service](args, undefined, exec)
-  if (
-    service === 'admin' &&
-    args.action === 'jobs' &&
-    args.retry === true &&
-    memory.config?.distill?.transport === 'http'
-  )
-    wakeWorker(memory.cwd)
-  // mem_search's facts are non-enumerable on the service's hits array; MCP sends
-  // JSON, which would drop them silently. Build the same envelope the DSH tool
-  // returns so a Codex caller can tell a window-cut answer from a complete one.
-  return service === 'search' ? searchEnvelope(result) : result
+export async function callMemoryTool(memory, name, args = {}, execOptions = {}) {
+  return sharedCallMemoryTool(memory, name, args, {
+    defaultSessionId: 'codex:mcp',
+    onAdminJobsRetry: (opened) => {
+      if (/** @type {any} */ (opened)?.config?.distill?.transport === 'http') {
+        wakeWorker(/** @type {any} */ (opened).cwd)
+      }
+    },
+    ...execOptions,
+  })
 }
 
 /** ISO-8601 with milliseconds, for stderr diagnostics only. */
@@ -144,57 +56,22 @@ const warn = (message) => process.stderr.write(`${stamp()} obsidian-mem(mcp): ${
 /**
  * Serve the MCP stdio protocol on one connection.
  *
- * Messages are newline-delimited JSON-RPC 2.0. The dispatcher answers
- * `initialize`, `tools/list`, `tools/call` and `ping`, ignores every
- * notification, and replies `-32601` to anything else rather than dying — a
- * client that asks an unknown question should get an error, not a dead server.
- *
- * The working directory comes from the client's `roots` when it advertises them
- * (MCP's own way to say "the project is here"), because the server is launched
- * with the *plugin's* directory as its cwd. Without roots it falls back to the
- * process cwd, and `OBSIDIAN_MEM_CWD` overrides both — when that variable is set
- * the exchange is skipped entirely, so a configured checkout never waits.
- *
- * Handlers are serialised so two tool calls cannot interleave inside one vault
- * lock. That serialisation is exactly why `initialize` must NOT await the roots
- * answer: the answer is itself a message, it would be queued behind the handler
- * waiting for it, and the server would deadlock until its own timeout fired. The
- * request goes out, the handler returns, and the first tool call awaits the
- * promise instead.
- *
  * @param {{ input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, open?: Function }} [io] - injected for tests.
  * @returns {Promise<{ close: Function }>} resolves once the input ends.
  */
 export async function serve(io = {}) {
-  const input = io.input ?? process.stdin
-  const output = io.output ?? process.stdout
   const open = io.open ?? openMemory
-  const send = (message) => output.write(`${JSON.stringify(message)}\n`)
 
-  /**
-   * The opened layer, or `null` until the first tool call opens it. The declared
-   * type is load-bearing, not decoration: the only assignment lives inside
-   * `openOnce`, so without it TypeScript's control-flow analysis types this
-   * binding as `null` at the `close` call below and rejects the optional chain
-   * (`TS18047`). Measured both ways on the pinned compiler.
-   *
-   * @type {{ services: object, config: object, dataRoot: string, cwd: string }|null}
-   */
+  /** @type {{ services: { close: Function }, config: object, dataRoot: string, cwd: string }|null} */
   let memory = null
+  /** @type {string|null} */
   let settingsVersion = null
   let workspace = process.env.OBSIDIAN_MEM_CWD ?? null
-  let roots = null
-  let nextId = 1
-  const pendingRoots = new Map()
 
-  const openOnce = async () => {
-    if (roots !== null) {
-      const request = roots
-      const root = await request
-      if (roots === request) {
-        roots = null
-        workspace = root ?? process.env.OBSIDIAN_MEM_CWD ?? null
-      }
+  const openOnce = async (awaitRoots) => {
+    const refreshed = await awaitRoots()
+    if (refreshed !== null) {
+      workspace = refreshed[0] ?? process.env.OBSIDIAN_MEM_CWD ?? null
     }
     const cwd = workspace ?? process.cwd()
     const raw = readSettings(resolveDataRoot())
@@ -210,130 +87,22 @@ export async function serve(io = {}) {
     return memory
   }
 
-  const askRoots = () =>
-    new Promise((resolve) => {
-      const id = nextId
-      nextId += 1
-      pendingRoots.set(id, resolve)
-      send({ jsonrpc: '2.0', id, method: 'roots/list' })
-      // A client that goes quiet must not hang the first tool call.
-      setTimeout(() => {
-        if (pendingRoots.delete(id)) resolve(null)
-      }, 2000).unref()
-    })
-
-  const handleToolCall = async (id, params) => {
-    const name = params?.name
-    try {
-      const opened = await openOnce()
-      const result = await callMemoryTool(opened, name, params?.arguments ?? {})
-      send({
-        jsonrpc: '2.0',
-        id,
-        result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] },
-      })
-    } catch (error) {
-      warn(`${name} failed: ${error?.code ?? ''} ${error?.message ?? error}`)
-      send({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          content: [
-            {
-              type: 'text',
-              text: `${error?.code === undefined ? '' : `${error.code}: `}${error?.message ?? String(error)}`,
-            },
-          ],
-          isError: true,
-        },
-      })
-    }
-  }
-
-  function receiveRoots(message) {
-    const settle = pendingRoots.get(message.id)
-    if (settle === undefined) return
-    pendingRoots.delete(message.id)
-    const first = Array.isArray(message.result?.roots) ? message.result.roots[0]?.uri : undefined
-    try {
-      settle(typeof first === 'string' && first.startsWith('file://') ? fileURLToPath(first) : null)
-    } catch {
-      settle(null)
-    }
-  }
-
-  const handle = async (message) => {
-    const { id, method, params } = message
-    if (method === 'notifications/roots/list_changed' && !process.env.OBSIDIAN_MEM_CWD) {
-      roots = askRoots()
-      return
-    }
-    if (id === undefined) return // a notification: nothing to answer, ever
-    switch (method) {
-      case 'initialize': {
-        const asked = params?.protocolVersion
-        const supportsRoots = params?.capabilities?.roots !== undefined
-        send({
-          jsonrpc: '2.0',
-          id,
-          result: {
-            protocolVersion: typeof asked === 'string' ? asked : PROTOCOL_VERSION,
-            capabilities: { tools: {} },
-            serverInfo: SERVER_INFO,
-          },
-        })
-        // Started, never awaited: the answer is a message that this serialised
-        // queue can only deliver once this handler has returned.
-        if (supportsRoots && workspace === null) roots = askRoots()
-        return
+  return serveStdioMcp({
+    input: io.input,
+    output: io.output,
+    capabilities: { tools: {} },
+    fixedWorkspace: () => process.env.OBSIDIAN_MEM_CWD ?? null,
+    warn,
+    async onCallTool({ name, args, abortSignal, awaitRoots }) {
+      const opened = await openOnce(awaitRoots)
+      return {
+        value: await callMemoryTool(opened, name, args, { abortSignal }),
       }
-      case 'ping':
-        send({ jsonrpc: '2.0', id, result: {} })
-        return
-      case 'tools/list':
-        send({ jsonrpc: '2.0', id, result: { tools: listTools() } })
-        return
-      case 'tools/call':
-        await handleToolCall(id, params)
-        return
-      default:
-        send({
-          jsonrpc: '2.0',
-          id,
-          error: { code: -32601, message: `method not found: ${method}` },
-        })
-    }
-  }
-
-  const lines = createInterface({ input, crlfDelay: Infinity })
-  const queue = []
-  let working = Promise.resolve()
-  lines.on('line', (line) => {
-    const text = line.trim()
-    if (text === '') return
-    let message
-    try {
-      message = JSON.parse(text)
-    } catch {
-      warn(`ignoring a line that is not JSON: ${text.slice(0, 120)}`)
-      return
-    }
-    if (message?.method === undefined) {
-      if (message !== null) receiveRoots(message)
-      return
-    }
-    queue.push(message)
-    // Serialise handling: two tool calls must not interleave inside one vault lock.
-    working = working.then(async () => {
-      const next = queue.shift()
-      if (next !== undefined) await handle(next)
-    })
+    },
+    async onClose() {
+      await memory?.services?.close?.()
+    },
   })
-
-  await new Promise((resolve) => lines.on('close', resolve))
-  await working
-  await memory?.services?.close?.()
-  return { close: () => lines.close() }
 }
 
 const isEntry =

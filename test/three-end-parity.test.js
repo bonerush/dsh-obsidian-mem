@@ -438,8 +438,6 @@ test('three-end tool surface and vault invariants match across DSH, Codex, and A
     assert.deepEqual(agSchemas[i].inputSchema.required, expectedReq)
   }
 
-  // TODO(stage-4): enforce assertKnownArguments and forwardAdminArguments in
-  // codex/server.mjs and antigravity/server.mjs (currently only DSH enforces them).
   const dshUnknown = await dshCtx.tools.execute({
     callId: 'parity-unknown-arg',
     name: 'mem_search',
@@ -546,6 +544,29 @@ test('three-end tool surface and vault invariants match across DSH, Codex, and A
     assert.equal(curationRes.value.result.status, 'listed')
     assert.equal(curationRes.value.result.operation, 'status')
     assert.equal(curationRes.value.result.examined, 0)
+
+    // Strict unknown-argument and per-action mem_admin validation/defaults parity across all 3 ends.
+    const unknownSearchArg = await call(
+      'mem_search',
+      { query: 'parity', bogusExtraKey: 1 },
+      world.repo,
+    )
+    assert.equal(unknownSearchArg.ok, false, `${endName} must reject unknown mem_search keys`)
+    assert.match(unknownSearchArg.error, /does not accept "bogusExtraKey"/)
+
+    const badAdminParam = await call('mem_admin', { action: 'projects', retry: true }, world.repo)
+    assert.equal(badAdminParam.ok, false, `${endName} must reject irrelevant mem_admin keys`)
+    assert.match(badAdminParam.error, /does not accept "retry"/)
+
+    const defaultBindShow = await call('mem_admin', { action: 'bind' }, world.unboundRepo)
+    assert.equal(
+      defaultBindShow.ok,
+      true,
+      `${endName} mem_admin(action="bind") must default mode="show": ${defaultBindShow.error}`,
+    )
+    assert.equal(defaultBindShow.value.action, 'bind')
+    assert.equal(defaultBindShow.value.result.status, 'shown')
+    assert.equal(existsSync(join(world.unboundRepo, '.obsidian-mem')), false)
 
     // Refusal on trust: owner notes (both update by id and supersede).
     const pointer = JSON.parse(readFileSync(join(world.repo, '.obsidian-mem'), 'utf8'))

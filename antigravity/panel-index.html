@@ -86,6 +86,10 @@
       let panelView = null
       let settingsView = null
 
+      const notify = () => {
+        for (const fn of listeners) fn()
+      }
+
       window.__agMemoryBridge = {
         getLocale: () => mountedLocale,
         subscribe(fn) {
@@ -93,51 +97,21 @@
           return () => listeners.delete(fn)
         },
         getViews: () => ({ panel: panelView, settings: settingsView, locale: mountedLocale }),
-      }
-
-      const notify = () => {
-        for (const fn of listeners) fn()
-      }
-
-      window.__ModuleLoader__ = {
-        load(mod) {
-          if (!mod || typeof mod.factory !== 'function') return
-          const plugin = mod.factory((name) => (name === 'react' ? window.React : null), {
-            onLocaleChange(next) {
-              mountedLocale = next === 'en' ? 'en' : 'zh'
-              notify()
-            },
-          })
-          const ctx = {
-            effect(fn) {
-              fn()
-            },
-            betterSidebar: {
-              registerTab(tab) {
-                panelView = tab?.component ?? null
-                notify()
-                return () => {}
-              },
-            },
-            inject(_deps, fn) {
-              const scoped = {
-                slots: {
-                  inject(_slotName, inner) {
-                    inner()
-                  },
-                  register(_meta, factory) {
-                    settingsView = () => factory({ view: 'detail' })
-                    notify()
-                    return () => {}
-                  },
-                },
-              }
-              fn(scoped)
-            },
-          }
-          plugin?.apply?.(ctx)
+        onLocaleChange(next) {
+          mountedLocale = next === 'en' ? 'en' : 'zh'
+          notify()
+        },
+        onPanel(view) {
+          panelView = view
+          notify()
+        },
+        onSettings(view) {
+          settingsView = view
+          notify()
         },
       }
+
+      /* __OBSIDIAN_MEM_MODULE_LOADER__ */
     })()
   </script>
   <script src="/obsidian-mem/client.js"></script>

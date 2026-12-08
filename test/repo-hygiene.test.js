@@ -39,7 +39,7 @@ const DOCUMENTS = ['AGENTS.md', 'README.md', 'README.zh.md']
  * into. `client/graph-worker.js` itself stays unmarked because it runs against
  * worker globals and the program's `types` is `["node"]` alone.
  */
-const SCANNED_DIRECTORIES = ['lib', 'scripts', 'codex', 'client', 'antigravity']
+const SCANNED_DIRECTORIES = ['lib', 'adapters', 'scripts', 'codex', 'client', 'antigravity']
 
 /** The `files` list from `tsconfig.json`, as repository-relative POSIX paths. */
 function configuredFiles() {

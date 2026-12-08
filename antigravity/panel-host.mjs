@@ -1,24 +1,27 @@
 // @ts-check
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { buildBrief } from '../lib/brief.js'
+import {
+  CLIENT_JS_PATH,
+  PANEL_CSS_PATH,
+  REACT_DOM_UMD_PATH,
+  REACT_UMD_PATH,
+  buildModuleLoaderScript,
+  mountPanelRoutes,
+  staticAssetResponse,
+} from '../adapters/panel-shell.mjs'
 import { createQueueWorker } from '../lib/capture.js'
-import { readCurationView } from '../lib/curation-view.js'
-import { createDiagnostics, recordDiagnostic } from '../lib/debug.js'
+import { createAutoCurationRunner } from '../lib/curation-runner.js'
+import { createDiagnostics } from '../lib/debug.js'
 import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { createGraphActivity } from '../lib/graph-activity.js'
-import { registerGraphRoute } from '../lib/graph-route.js'
-import { registerPanelRoute } from '../lib/panel-route.js'
 import { expandHomePath, resolveDataRoot } from '../lib/paths.js'
 import { queueRootFor } from '../lib/pending.js'
-import { resolveReviewRoute } from '../lib/route-state.js'
 import { resolveScope } from '../lib/search.js'
-import { registerSettingsRoute } from '../lib/settings-route.js'
 import { createMemoryServices } from '../lib/tools.js'
 import { resolveBinding } from '../lib/vault.js'
 
@@ -33,24 +36,9 @@ import {
   updateConversationState,
 } from './session-store.mjs'
 
-const require = createRequire(import.meta.url)
-const HERE = dirname(fileURLToPath(import.meta.url))
-const LIB_DIR = resolve(HERE, '..', 'lib')
+const HERE = fileURLToPath(new URL('.', import.meta.url))
 const PANEL_HTML_PATH = join(HERE, 'panel-index.html')
-const PANEL_CSS_PATH = resolve(HERE, '..', 'codex', 'panel.css')
-const REACT_UMD_PATH = join(
-  dirname(require.resolve('react/package.json')),
-  'umd',
-  'react.production.min.js',
-)
-const REACT_DOM_UMD_PATH = join(
-  dirname(require.resolve('react-dom/package.json')),
-  'umd',
-  'react-dom.production.min.js',
-)
-const CLIENT_JS_PATH = join(LIB_DIR, 'client.js')
 const PACKAGE_NAME = 'dsh-obsidian-mem'
-const AUTO_REVIEW_COOLDOWN_MS = 5 * 60 * 1000
 const WORKER_KICK_INTERVAL_MS = 10_000
 const startQueueWorkerInstance = /** @type {(options: Record<string, any>) => any} */ (
   createQueueWorker
@@ -69,30 +57,6 @@ function workspaceUriToPath(uri) {
     }
   }
   return resolve(uri)
-}
-
-function decorateServicesWithBrief(services, { dataRoot, config, home, diagnostics }) {
-  return {
-    ...services,
-    async brief(args, signal, exec) {
-      const result = await services.brief(args, signal, exec)
-      if (result?.status === 'unbound') return result
-      return result
-    },
-    async composeBriefForPanel(binding, index, options = {}) {
-      const view = await readCurationView({ dataRoot, projectId: binding.projectId }).catch(
-        () => null,
-      )
-      return buildBrief(binding, {
-        index,
-        config,
-        curationView: view?.complete === true ? view : null,
-        home,
-        diagnostics,
-        ...options,
-      })
-    },
-  }
 }
 
 /**
@@ -123,14 +87,12 @@ export async function createPanelRuntime(options = {}) {
   let config = null
   let diagnostics = null
   let services = null
+  let curationRunner = null
   let queueWorker = null
   let modelRoute = null
   let workerTimer = null
-  let disposed = false
   let disposeRoutes = () => {}
 
-  const curationInFlight = new Set()
-  const autoReviewInFlight = new Set()
   const autoReviewStartedAt = new Map()
 
   async function syncActivityFromDisk(sessionId) {
@@ -226,6 +188,8 @@ export async function createPanelRuntime(options = {}) {
       clearInterval(workerTimer)
       workerTimer = null
     }
+    await curationRunner?.dispose?.()
+    curationRunner = null
     await queueWorker?.stop?.().catch(() => {})
     queueWorker = null
     await services?.close?.().catch(() => {})
@@ -241,58 +205,23 @@ export async function createPanelRuntime(options = {}) {
     diagnostics = createDiagnostics({ logger: { info: warn }, sink })
     modelRoute = buildDistillRoute(config, { dshHome, home })
 
-    const maybeAutoReview = async (binding) => {
-      if (disposed || config.autoReview === false) return
-      if (autoReviewInFlight.has(binding.projectId)) return
-      const nowMs = clock()
-      const startedAt = autoReviewStartedAt.get(binding.projectId)
-      if (typeof startedAt === 'number' && nowMs - startedAt < AUTO_REVIEW_COOLDOWN_MS) return
-      const route = await resolveReviewRoute({
-        config,
-        dataRoot,
-        projectId: binding.projectId,
-      })
-      if (route === null || disposed || autoReviewInFlight.has(binding.projectId)) return
-      autoReviewInFlight.add(binding.projectId)
-      autoReviewStartedAt.set(binding.projectId, nowMs)
-      void services
-        .autoReviewQueue(binding, { llm: modelRoute })
-        .catch((error) =>
-          recordDiagnostic(diagnostics, 'curation', {
-            outcome: 'failed',
-            code: typeof error?.code === 'string' ? error.code : undefined,
-            projectId: binding.projectId,
-          }),
-        )
-        .finally(() => autoReviewInFlight.delete(binding.projectId))
-    }
+    curationRunner = createAutoCurationRunner({
+      config,
+      dataRoot,
+      getServices: () => services,
+      diagnostics,
+      getLlm: () => modelRoute,
+      now: clock,
+      startedAt: autoReviewStartedAt,
+    })
 
-    const curateNow = (binding, passOptions) => {
-      if (disposed || curationInFlight.has(binding.projectId)) return
-      curationInFlight.add(binding.projectId)
-      void services
-        .curateForBinding(binding, passOptions)
-        .then(() => maybeAutoReview(binding))
-        .catch((error) =>
-          recordDiagnostic(diagnostics, 'curation', {
-            outcome: 'failed',
-            code: typeof error?.code === 'string' ? error.code : undefined,
-            projectId: binding.projectId,
-          }),
-        )
-        .finally(() => curationInFlight.delete(binding.projectId))
-    }
-
-    const curateChanged = (binding, paths, context) =>
-      curateNow(binding, { changedPaths: paths, route: context?.route })
-
-    const baseServices = createMemoryServices({
+    services = createMemoryServices({
       config,
       dataRoot,
       home,
       diagnostics,
       kickQueueWorker: () => queueWorker?.kick(),
-      onCurationHint: curateChanged,
+      onCurationHint: curationRunner.curateChanged,
       onAccess: (sessionId, paths, kind) => {
         graphActivity.record(sessionId, paths, kind)
         void appendGraphActivity({ dataRoot, conversationId: sessionId, paths, kind }).catch(
@@ -300,14 +229,15 @@ export async function createPanelRuntime(options = {}) {
         )
       },
     })
-    services = decorateServicesWithBrief(baseServices, { dataRoot, config, home, diagnostics })
 
     if (shouldRunWorker && config.enabled !== false && config.autoCapture !== false) {
       queueWorker = startQueueWorkerInstance({
         queueRoot: queueRootFor(dataRoot),
         dataRoot,
         config,
-        ...(config.autoCurate !== false ? { onCurationCompleted: curateChanged } : {}),
+        ...(config.autoCurate !== false
+          ? { onCurationCompleted: curationRunner.curateChanged }
+          : {}),
         index: (binding) => services.indexForBinding(binding),
         home,
         now: clock,
@@ -345,80 +275,46 @@ export async function createPanelRuntime(options = {}) {
       },
     })
 
-    const disposeGraph = registerGraphRoute(webCtx, {
+    disposeRoutes = mountPanelRoutes(webCtx, {
       activity: graphActivity,
-      services,
-      resolveBinding: resolveWebBinding,
-    })
-    const disposePanel = registerPanelRoute(webCtx, {
       services,
       resolveBinding: resolveWebBinding,
       scopeOf: resolveScope,
       now: clock,
+      settings: {
+        editor: () => editor,
+        dataRoot,
+        packageName: PACKAGE_NAME,
+        now: clock,
+      },
     })
-    const disposeSettings = registerSettingsRoute(webCtx, {
-      editor: () => editor,
-      dataRoot,
-      packageName: PACKAGE_NAME,
-      now: clock,
-    })
-
-    disposeRoutes = () => {
-      disposeSettings()
-      disposePanel()
-      disposeGraph()
-    }
   }
 
   await mountLayer()
-
-  function readAsset(filePath) {
-    return readFileSync(filePath, 'utf8')
-  }
 
   async function dispatch(method, rawUrl, headers = {}, bodyText = '') {
     const parsedUrl = new URL(rawUrl, 'http://127.0.0.1')
     const pathname = parsedUrl.pathname
 
     if (pathname === '/' || pathname === '/index.html') {
+      const template = readFileSync(PANEL_HTML_PATH, 'utf8')
       return {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' },
-        body: readAsset(PANEL_HTML_PATH),
+        body: template.replace(
+          '/* __OBSIDIAN_MEM_MODULE_LOADER__ */',
+          buildModuleLoaderScript({ hostExpr: 'window.__agMemoryBridge' }),
+        ),
       }
     }
     if (pathname === '/react.js') {
-      return {
-        status: 200,
-        headers: {
-          'content-type': 'text/javascript; charset=utf-8',
-          'cache-control': 'no-cache',
-          'x-content-type-options': 'nosniff',
-        },
-        body: readAsset(REACT_UMD_PATH),
-      }
+      return staticAssetResponse(REACT_UMD_PATH, 'text/javascript', 'no-cache')
     }
     if (pathname === '/react-dom.js') {
-      return {
-        status: 200,
-        headers: {
-          'content-type': 'text/javascript; charset=utf-8',
-          'cache-control': 'no-cache',
-          'x-content-type-options': 'nosniff',
-        },
-        body: readAsset(REACT_DOM_UMD_PATH),
-      }
+      return staticAssetResponse(REACT_DOM_UMD_PATH, 'text/javascript', 'no-cache')
     }
     if (pathname === '/panel.css') {
-      return {
-        status: 200,
-        headers: {
-          'content-type': 'text/css; charset=utf-8',
-          'cache-control': 'no-cache',
-          'x-content-type-options': 'nosniff',
-        },
-        body: readAsset(PANEL_CSS_PATH),
-      }
+      return staticAssetResponse(PANEL_CSS_PATH, 'text/css', 'no-cache')
     }
     if (pathname === '/preload.js') {
       return {
@@ -428,15 +324,7 @@ export async function createPanelRuntime(options = {}) {
       }
     }
     if (pathname === '/obsidian-mem/client.js') {
-      return {
-        status: 200,
-        headers: {
-          'content-type': 'text/javascript; charset=utf-8',
-          'cache-control': 'no-cache',
-          'x-content-type-options': 'nosniff',
-        },
-        body: readAsset(CLIENT_JS_PATH),
-      }
+      return staticAssetResponse(CLIENT_JS_PATH, 'text/javascript', 'no-cache')
     }
     if (pathname === '/obsidian-mem/antigravity/session') {
       const conversationId =
@@ -554,7 +442,7 @@ export async function createPanelRuntime(options = {}) {
       return [...routes.keys()]
     },
     async close() {
-      disposed = true
+      await curationRunner?.dispose?.()
       disposeRoutes()
       if (workerTimer !== null) {
         clearInterval(workerTimer)
