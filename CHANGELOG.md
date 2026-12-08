@@ -13,12 +13,15 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Added
 
+- Add `lib/markdown-sections.js` (`L0`, `// @ts-check`) with ATX heading-aware markdown section splitting (`extractMarkdownSections`) and contextual section chunking (`chunkNoteSections`) for section-level dense recall.
 - Unify cross-end adapters under `adapters/` (`adapters/mcp-server.mjs`, `adapters/worker-runtime.mjs`, `adapters/panel-shell.mjs`, `adapters/panel.css`, `adapters/activity-store.mjs`, never packed into npm tarballs) shared by `codex/` and `antigravity/`.
 - Add `lib/session-planner.js` (`L5`, `// @ts-check`) with shared brief/delta/continuation/bind-hint/lint-hint/miss-notice/budget-fit planning and delivery acknowledgement helpers reused by `lib/hooks.js`, `antigravity/hooks.mjs`, and `codex/session-start.mjs`.
 - Add `lib/curation-runner.js` (`L5`, `// @ts-check`) exporting `createAutoCurationRunner` for unified single-flight curation and 5-minute cooldown-gated automatic review across `lib/index.js`, `antigravity/panel-host.mjs`, and `adapters/worker-runtime.mjs`.
 - Export `executeMemoryTool(services, name, args, exec)` from `lib/tool-registry.js` enforcing `assertKnownArguments`, `assertNotAborted`, `forwardAdminArguments`, `forwardedOptions`, and `searchEnvelope` uniformly across DSH, Codex, and Antigravity.
 
 ### Changed
+
+- Upgrade hybrid recall (`M1`) across `lib/search.js`, `lib/hybrid-search.js`, `lib/hybrid-recall.js`, `lib/embedding-store.js`, `lib/index-db.js`, `lib/note-health.js`, and `lib/services.js`: allow pure-semantic rescue on zero lexical hits, filter below-threshold dense/rerank noise before RRF fusion with section-max chunk matching and optional `/rerank` refinement, tighten `shouldKeepLexical` guard and retired status exclusions (`RETIRED_SEARCH_STATUSES` + `deprecated`/`contested` automatic exclusion).
 
 - Lift `readDshCredential` and `resolveProxyEnv` (`NODE_USE_ENV_PROXY`, Windows `NODE_USE_SYSTEM_CA`, and deduplicated loopback `NO_PROXY`/`no_proxy`) into `lib/model-egress.js` (`L0`), update `codex/` and `antigravity/` to consume them directly, and enforce cross-directory import boundaries across `lib/`, `adapters/`, `codex/`, and `antigravity/` in `test/architecture.test.js`.
 - Extract shared private-state JSON I/O (`canonicalJson`, `readPrivateJson`, `writePrivateJsonAtomic`, `ensurePrivateDir`, `ensurePrivateDirChain`) into `lib/private-state.js` (`L1`), reusing it across `receipts`, `delivery-state`, `curation-state`, `curation-proposals`, `curation-scan`, `embedding-store`, `pending`, `panel-actions`, and `settings-route`.

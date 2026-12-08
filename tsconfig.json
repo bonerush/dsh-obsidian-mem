@@ -70,6 +70,7 @@
     "lib/debug.js",
     "lib/init-hint.js",
     "lib/locale.js",
+    "lib/markdown-sections.js",
     "lib/route-guard.js",
     "lib/panel-copy.js",
     "lib/graph-palette.js",

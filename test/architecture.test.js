@@ -98,6 +98,7 @@ const LAYERS = {
   // route resolve zh/en here. The two browser assets cannot import it — each is
   // served standalone — so they inline the same primary-subtag rule instead.
   locale: 0,
+  'markdown-sections': 0,
   'graph-activity': 0,
   'graph-route': 1,
   'graph-links': 0,
@@ -355,9 +356,10 @@ const BUDGETS = {
   'lib/debug.js': 175,
   'lib/diagnostic-codec.js': 250,
   'lib/diagnostic-journal.js': 275,
-  'lib/embedding-store.js': 300,
-  'lib/hybrid-search.js': 125,
-  'lib/hybrid-recall.js': 250,
+  'lib/embedding-store.js': 375,
+  'lib/hybrid-search.js': 150,
+  'lib/hybrid-recall.js': 275,
+  'lib/markdown-sections.js': 150,
   'lib/diagnostic-report.js': 300,
   'lib/diagnose-cli.js': 75,
   'lib/assets.js': 300,
