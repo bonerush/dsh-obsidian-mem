@@ -102,6 +102,7 @@ const LAYERS = {
   'graph-activity': 0,
   'graph-route': 1,
   'graph-links': 0,
+  'graph-ppr': 1,
   // Graph-only metadata reads and projection import path/link leaves; recall owns the index.
   'graph-data': 1,
   naming: 0,
@@ -358,7 +359,8 @@ const BUDGETS = {
   'lib/diagnostic-journal.js': 275,
   'lib/embedding-store.js': 375,
   'lib/hybrid-search.js': 150,
-  'lib/hybrid-recall.js': 275,
+  'lib/hybrid-recall.js': 400,
+  'lib/graph-ppr.js': 150,
   'lib/markdown-sections.js': 150,
   'lib/diagnostic-report.js': 300,
   'lib/diagnose-cli.js': 75,

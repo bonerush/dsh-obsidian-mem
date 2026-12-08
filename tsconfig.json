@@ -14,6 +14,7 @@
   },
   "files": [
     "lib/embedding-store.js",
+    "lib/graph-ppr.js",
     "lib/hybrid-search.js",
     "lib/hybrid-recall.js",
     "lib/curation-cli.js",
