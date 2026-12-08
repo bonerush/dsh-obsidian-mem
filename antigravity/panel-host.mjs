@@ -44,19 +44,24 @@ const startQueueWorkerInstance = /** @type {(options: Record<string, any>) => an
   createQueueWorker
 )
 
+const STATIC_ASSETS = {
+  '/react.js': [REACT_UMD_PATH, 'text/javascript'],
+  '/react-dom.js': [REACT_DOM_UMD_PATH, 'text/javascript'],
+  '/panel.css': [PANEL_CSS_PATH, 'text/css'],
+  '/obsidian-mem/client.js': [CLIENT_JS_PATH, 'text/javascript'],
+}
+
 const warn = (message) =>
   process.stderr.write(`${new Date().toISOString()} obsidian-mem(panel): ${message}\n`)
 
 function workspaceUriToPath(uri) {
   if (typeof uri !== 'string' || uri.trim() === '') return null
-  if (uri.startsWith('file://')) {
-    try {
-      return resolve(fileURLToPath(uri))
-    } catch {
-      return null
-    }
+  if (!uri.startsWith('file://')) return resolve(uri)
+  try {
+    return resolve(fileURLToPath(uri))
+  } catch {
+    return null
   }
-  return resolve(uri)
 }
 
 /**
@@ -64,12 +69,6 @@ function workspaceUriToPath(uri) {
  * `lib/memory-panel.js`, Antigravity session discovery, and the background distillation worker.
  *
  * @param {object} [options] - runtime configuration and test seams.
- * @param {string} [options.dshHome] - DSH home directory.
- * @param {string} [options.dataRoot] - private data root.
- * @param {string} [options.profile] - DSH profile name override.
- * @param {string} [options.home] - user home directory test seam.
- * @param {boolean} [options.startQueueWorker] - whether to start background queue processing.
- * @param {() => number} [options.now] - clock seam for routes/workers.
  * @returns {Promise<object>} live panel runtime handle.
  */
 export async function createPanelRuntime(options = {}) {
@@ -83,6 +82,7 @@ export async function createPanelRuntime(options = {}) {
   const routes = new Map()
   const graphActivity = createGraphActivity()
   const syncedCursors = new Map()
+  const autoReviewStartedAt = new Map()
 
   let config = null
   let diagnostics = null
@@ -93,8 +93,6 @@ export async function createPanelRuntime(options = {}) {
   let workerTimer = null
   let disposeRoutes = () => {}
 
-  const autoReviewStartedAt = new Map()
-
   async function syncActivityFromDisk(sessionId) {
     if (typeof sessionId !== 'string' || sessionId === '') return
     const after = syncedCursors.get(sessionId) ?? 0
@@ -103,30 +101,23 @@ export async function createPanelRuntime(options = {}) {
     )
     if (disk === null || disk.events.length === 0) return
     syncedCursors.set(sessionId, disk.cursor)
-    for (const evt of disk.events) {
-      graphActivity.record(sessionId, [evt.path], evt.kind)
-    }
+    for (const evt of disk.events) graphActivity.record(sessionId, [evt.path], evt.kind)
   }
 
   async function ensureSession(sessionId, fallbackCwd = null) {
-    if (typeof sessionId === 'string' && sessionId !== '') {
-      const state = await readConversationState({ dataRoot, conversationId: sessionId }).catch(
-        () => null,
-      )
-      const cwd = state?.cwd ?? state?.workspacePaths?.[0] ?? fallbackCwd
-      if (typeof cwd === 'string' && cwd.trim() !== '') {
-        const entry = { header: { id: sessionId, cwd: cwd.trim() } }
-        sessionMap.set(sessionId, entry)
-        return entry
-      }
-      const active = await readActiveSession({ dataRoot }).catch(() => null)
-      if (active?.cwd) {
-        const entry = { header: { id: sessionId, cwd: active.cwd } }
-        sessionMap.set(sessionId, entry)
-        return entry
-      }
-    }
-    return null
+    if (typeof sessionId !== 'string' || sessionId === '') return null
+    const state = await readConversationState({ dataRoot, conversationId: sessionId }).catch(
+      () => null,
+    )
+    const cwd = state?.cwd ?? state?.workspacePaths?.[0] ?? fallbackCwd
+    const resolvedCwd =
+      typeof cwd === 'string' && cwd.trim() !== ''
+        ? cwd.trim()
+        : (await readActiveSession({ dataRoot }).catch(() => null))?.cwd
+    if (!resolvedCwd) return null
+    const entry = { header: { id: sessionId, cwd: resolvedCwd } }
+    sessionMap.set(sessionId, entry)
+    return entry
   }
 
   async function resolvePanelSession({ conversationId = null, workspaceUri = null } = {}) {
@@ -151,7 +142,6 @@ export async function createPanelRuntime(options = {}) {
         workspacePaths: state?.workspacePaths ?? (workspacePath ? [workspacePath] : []),
       }
     }
-
     const active = await readActiveSession({ dataRoot, workspacePath }).catch(() => null)
     if (active?.conversationId) {
       await ensureSession(active.conversationId, active.cwd ?? workspacePath)
@@ -166,23 +156,12 @@ export async function createPanelRuntime(options = {}) {
         .replace(/[^a-zA-Z0-9_-]/gu, '_')
         .slice(-40)}`
       await ensureSession(syntheticId, workspacePath)
-      return {
-        sessionId: syntheticId,
-        cwd: workspacePath,
-        workspacePaths: [workspacePath],
-      }
+      return { sessionId: syntheticId, cwd: workspacePath, workspacePaths: [workspacePath] }
     }
     return { sessionId: null, cwd: null, workspacePaths: [] }
   }
 
-  async function mountLayer() {
-    const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
-    if (!loaded.valid || loaded.config === null) {
-      throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
-    }
-    const nextConfig = loaded.config
-
-    // Tear down prior services and routes atomically before re-binding.
+  async function teardownLayer() {
     disposeRoutes()
     if (workerTimer !== null) {
       clearInterval(workerTimer)
@@ -193,8 +172,15 @@ export async function createPanelRuntime(options = {}) {
     await queueWorker?.stop?.().catch(() => {})
     queueWorker = null
     await services?.close?.().catch(() => {})
+  }
 
-    config = nextConfig
+  async function mountLayer() {
+    const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
+    if (!loaded.valid || loaded.config === null)
+      throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
+    await teardownLayer()
+
+    config = loaded.config
     applyRetrievalCredentialEnv(config, { dshHome, home })
     let sink = null
     try {
@@ -204,7 +190,6 @@ export async function createPanelRuntime(options = {}) {
     }
     diagnostics = createDiagnostics({ logger: { info: warn }, sink })
     modelRoute = buildDistillRoute(config, { dshHome, home })
-
     curationRunner = createAutoCurationRunner({
       config,
       dataRoot,
@@ -214,7 +199,6 @@ export async function createPanelRuntime(options = {}) {
       now: clock,
       startedAt: autoReviewStartedAt,
     })
-
     services = createMemoryServices({
       config,
       dataRoot,
@@ -229,7 +213,6 @@ export async function createPanelRuntime(options = {}) {
         )
       },
     })
-
     if (shouldRunWorker && config.enabled !== false && config.autoCapture !== false) {
       queueWorker = startQueueWorkerInstance({
         queueRoot: queueRootFor(dataRoot),
@@ -249,11 +232,8 @@ export async function createPanelRuntime(options = {}) {
       workerTimer = setInterval(() => queueWorker?.kick?.(), WORKER_KICK_INTERVAL_MS)
       workerTimer.unref?.()
     }
-
     const webCtx = {
-      sessions: {
-        get: (sessionId) => sessionMap.get(sessionId) ?? null,
-      },
+      sessions: { get: (sessionId) => sessionMap.get(sessionId) ?? null },
       webServer: {
         register({ path, handler }) {
           routes.set(path, handler)
@@ -261,32 +241,21 @@ export async function createPanelRuntime(options = {}) {
         },
       },
     }
-
-    const resolveWebBinding = (cwd) =>
-      resolveBinding({ cwd, vaultRoot: config.vaultPath, mode: 'show', home })
-
     const editor = createSettingsEditor({
       dshHome,
       dataRoot,
       profile: options.profile,
       packageName: PACKAGE_NAME,
-      onSaved: async () => {
-        await mountLayer()
-      },
+      onSaved: () => mountLayer(),
     })
-
     disposeRoutes = mountPanelRoutes(webCtx, {
       activity: graphActivity,
       services,
-      resolveBinding: resolveWebBinding,
+      resolveBinding: (cwd) =>
+        resolveBinding({ cwd, vaultRoot: config.vaultPath, mode: 'show', home }),
       scopeOf: resolveScope,
       now: clock,
-      settings: {
-        editor: () => editor,
-        dataRoot,
-        packageName: PACKAGE_NAME,
-        now: clock,
-      },
+      settings: { editor: () => editor, dataRoot, packageName: PACKAGE_NAME, now: clock },
     })
   }
 
@@ -297,25 +266,17 @@ export async function createPanelRuntime(options = {}) {
     const pathname = parsedUrl.pathname
 
     if (pathname === '/' || pathname === '/index.html') {
-      const template = readFileSync(PANEL_HTML_PATH, 'utf8')
       return {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' },
-        body: template.replace(
+        body: readFileSync(PANEL_HTML_PATH, 'utf8').replace(
           '/* __OBSIDIAN_MEM_MODULE_LOADER__ */',
           buildModuleLoaderScript({ hostExpr: 'window.__agMemoryBridge' }),
         ),
       }
     }
-    if (pathname === '/react.js') {
-      return staticAssetResponse(REACT_UMD_PATH, 'text/javascript', 'no-cache')
-    }
-    if (pathname === '/react-dom.js') {
-      return staticAssetResponse(REACT_DOM_UMD_PATH, 'text/javascript', 'no-cache')
-    }
-    if (pathname === '/panel.css') {
-      return staticAssetResponse(PANEL_CSS_PATH, 'text/css', 'no-cache')
-    }
+    const asset = STATIC_ASSETS[pathname]
+    if (asset) return staticAssetResponse(asset[0], asset[1], 'no-cache')
     if (pathname === '/preload.js') {
       return {
         status: 200,
@@ -323,26 +284,18 @@ export async function createPanelRuntime(options = {}) {
         body: '/* standalone preload noop */\n',
       }
     }
-    if (pathname === '/obsidian-mem/client.js') {
-      return staticAssetResponse(CLIENT_JS_PATH, 'text/javascript', 'no-cache')
-    }
     if (pathname === '/obsidian-mem/antigravity/session') {
       const conversationId =
         parsedUrl.searchParams.get('conversationId') ??
         parsedUrl.searchParams.get('sessionId') ??
         null
       const workspaceUri = parsedUrl.searchParams.get('workspaceUri') ?? null
-      const info = await resolvePanelSession({ conversationId, workspaceUri })
       return {
         status: 200,
-        headers: {
-          'content-type': 'application/json; charset=utf-8',
-          'cache-control': 'no-store',
-        },
-        body: JSON.stringify(info),
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        body: JSON.stringify(await resolvePanelSession({ conversationId, workspaceUri })),
       }
     }
-
     const handler = routes.get(pathname)
     if (handler === undefined) {
       return {
@@ -351,38 +304,29 @@ export async function createPanelRuntime(options = {}) {
         body: JSON.stringify({ ok: false, error: { code: 'not-found', message: 'not found' } }),
       }
     }
-
-    // Ensure session + disk activity are warmed before synchronous route readers run.
     if (method.toUpperCase() === 'POST' && bodyText !== '') {
       try {
         const preview = JSON.parse(bodyText)
         if (typeof preview?.sessionId === 'string' && preview.sessionId !== '') {
           await ensureSession(preview.sessionId)
-          if (pathname === '/obsidian-mem/graph') {
-            await syncActivityFromDisk(preview.sessionId)
-          }
+          if (pathname === '/obsidian-mem/graph') await syncActivityFromDisk(preview.sessionId)
         }
       } catch {
         // Malformed bodies pass straight to lib/* route guards for exact 400 errors.
       }
     }
-
-    const requestHeaders = {
-      host: '127.0.0.1',
-      ...Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
-    }
     const request = {
       method: method.toUpperCase(),
       url: rawUrl,
-      headers: requestHeaders,
+      headers: {
+        host: '127.0.0.1',
+        ...Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])),
+      },
       socket: { remoteAddress: '127.0.0.1' },
       async *[Symbol.asyncIterator]() {
-        if (typeof bodyText === 'string' && bodyText.length > 0) {
-          yield Buffer.from(bodyText, 'utf8')
-        }
+        if (typeof bodyText === 'string' && bodyText.length > 0) yield Buffer.from(bodyText, 'utf8')
       },
     }
-
     return new Promise((resolveReply) => {
       let status = 200
       let replyHeaders = {}
@@ -420,11 +364,14 @@ export async function createPanelRuntime(options = {}) {
     dispatch,
     async handleHttp(req, res) {
       const chunks = []
-      for await (const chunk of req) {
+      for await (const chunk of req)
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
-      }
-      const bodyText = Buffer.concat(chunks).toString('utf8')
-      const reply = await dispatch(req.method ?? 'GET', req.url ?? '/', req.headers ?? {}, bodyText)
+      const reply = await dispatch(
+        req.method ?? 'GET',
+        req.url ?? '/',
+        req.headers ?? {},
+        Buffer.concat(chunks).toString('utf8'),
+      )
       res.writeHead(reply.status, reply.headers)
       res.end(reply.body)
     },
@@ -438,19 +385,8 @@ export async function createPanelRuntime(options = {}) {
         diagnostics,
       })
     },
-    getRoutePaths() {
-      return [...routes.keys()]
-    },
-    async close() {
-      await curationRunner?.dispose?.()
-      disposeRoutes()
-      if (workerTimer !== null) {
-        clearInterval(workerTimer)
-        workerTimer = null
-      }
-      await queueWorker?.stop?.().catch(() => {})
-      await services?.close?.().catch(() => {})
-    },
+    getRoutePaths: () => [...routes.keys()],
+    close: teardownLayer,
   }
 }
 
@@ -464,122 +400,69 @@ export async function createPanelRuntime(options = {}) {
  * @returns {void}
  */
 export function attachToSidecarApp(app, runtime, { ResponseClass = null } = {}) {
-  const wrapResponse = (reply) => {
+  const wrap = (reply) => {
     const headers = { ...(reply.headers ?? {}) }
     const contentType = headers['content-type'] ?? 'application/json; charset=utf-8'
     delete headers['content-type']
-    if (ResponseClass !== null) {
-      return new ResponseClass(reply.body, {
-        status: reply.status,
-        contentType,
-        headers,
-      })
-    }
-    return {
-      status: reply.status,
-      contentType,
-      headers,
-      body: reply.body,
-    }
+    return ResponseClass !== null
+      ? new ResponseClass(reply.body, { status: reply.status, contentType, headers })
+      : { status: reply.status, contentType, headers, body: reply.body }
   }
-
-  app.page('/', async () => {
-    const reply = await runtime.dispatch('GET', '/')
-    return reply.body
-  })
-
-  for (const staticPath of [
-    '/react.js',
-    '/react-dom.js',
-    '/panel.css',
-    '/obsidian-mem/client.js',
-  ]) {
+  const addGet = (path) =>
+    app.api(path, async () => wrap(await runtime.dispatch('GET', path)), 'GET')
+  const addPost = (path) =>
     app.api(
-      staticPath,
-      async () => {
-        const reply = await runtime.dispatch('GET', staticPath)
-        return wrapResponse(reply)
-      },
-      'GET',
+      path,
+      async (data) =>
+        wrap(
+          await runtime.dispatch(
+            'POST',
+            path,
+            { 'content-type': 'application/json', 'x-obsidian-mem-panel': '1' },
+            JSON.stringify(data ?? {}),
+          ),
+        ),
+      'POST',
     )
-  }
 
+  app.page('/', async () => (await runtime.dispatch('GET', '/')).body)
+  for (const p of Object.keys(STATIC_ASSETS)) addGet(p)
   app.api(
     '/obsidian-mem/antigravity/session',
     async (data) => {
       const qs = new URLSearchParams()
       const conv = data?.conversationId ?? app.config?.conversationId
       if (typeof conv === 'string' && conv !== '') qs.set('conversationId', conv)
-      if (typeof data?.workspaceUri === 'string' && data.workspaceUri !== '') {
+      if (typeof data?.workspaceUri === 'string' && data.workspaceUri !== '')
         qs.set('workspaceUri', data.workspaceUri)
-      }
-      const reply = await runtime.dispatch(
-        'GET',
-        `/obsidian-mem/antigravity/session?${qs.toString()}`,
+      return wrap(
+        await runtime.dispatch('GET', `/obsidian-mem/antigravity/session?${qs.toString()}`),
       )
-      return wrapResponse(reply)
     },
     'GET',
   )
-
+  const postPaths = new Set([
+    '/obsidian-mem/panel',
+    '/obsidian-mem/graph',
+    '/obsidian-mem/settings',
+  ])
   for (const path of runtime.getRoutePaths()) {
-    if (
-      path === '/obsidian-mem/panel' ||
-      path === '/obsidian-mem/graph' ||
-      path === '/obsidian-mem/settings'
-    ) {
-      app.api(
-        path,
-        async (data) => {
-          const reply = await runtime.dispatch(
-            'POST',
-            path,
-            {
-              'content-type': 'application/json',
-              'x-obsidian-mem-panel': '1',
-            },
-            JSON.stringify(data ?? {}),
-          )
-          return wrapResponse(reply)
-        },
-        'POST',
-      )
-      if (path === '/obsidian-mem/settings') {
-        app.api(
-          path,
-          async () => {
-            const reply = await runtime.dispatch('GET', path)
-            return wrapResponse(reply)
-          },
-          'GET',
-        )
-      }
-      continue
-    }
-
-    app.api(
-      path,
-      async () => {
-        const reply = await runtime.dispatch('GET', path)
-        return wrapResponse(reply)
-      },
-      'GET',
-    )
+    if (postPaths.has(path)) {
+      addPost(path)
+      if (path === '/obsidian-mem/settings') addGet(path)
+    } else addGet(path)
   }
 }
 
 /**
- * Start a standalone HTTP server hosting the Antigravity memory panel (used for
- * tests and browser verification outside SidecarApp).
+ * Start a standalone HTTP server hosting the Antigravity memory panel.
  *
  * @param {object} runtime - runtime returned by {@link createPanelRuntime}.
  * @param {{host?: string, port?: number}} [options] - bind address and port (`0` for ephemeral).
  * @returns {Promise<{baseUrl: string, port: number, close: () => Promise<void>}>} running server handle.
  */
 export async function startStandaloneServer(runtime, { host = '127.0.0.1', port = 0 } = {}) {
-  const server = createServer((req, res) => {
-    void runtime.handleHttp(req, res)
-  })
+  const server = createServer((req, res) => void runtime.handleHttp(req, res))
   await new Promise((resolveListen, rejectListen) => {
     server.once('error', rejectListen)
     server.listen(port, host, () => resolveListen(undefined))
@@ -589,9 +472,6 @@ export async function startStandaloneServer(runtime, { host = '127.0.0.1', port 
   return {
     port: actualPort,
     baseUrl: `http://${host}:${actualPort}`,
-    close: () =>
-      new Promise((resolveClose) => {
-        server.close(() => resolveClose(undefined))
-      }),
+    close: () => new Promise((resolveClose) => server.close(() => resolveClose(undefined))),
   }
 }

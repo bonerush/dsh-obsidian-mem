@@ -837,7 +837,9 @@ const BUDGETS = {
   // capabilities and bounded failedJobs grew it to 623 measured (653 by the rule,
   // rounded to 700); the mutation state machine is its own 850-line module (880 by
   // the rule, rounded to 900) so the route keeps its read-only dispatch small.
-  'lib/route-guard.js': 150,
+  // Shared L0 HTTP route guard + static-asset server extracted from panel/settings/graph routes
+  // (194 formatted lines measured; measured-plus-30 is 224, rounded up to 250).
+  'lib/route-guard.js': 250,
   // Raised from 700 by the v0.4 chart data plane (Task 2): 概览 now carries the
   // 84-day `activity` series and the twelve-row `tags` ranking, and `shrink()`
   // follows a seven-stage order instead of halving the three lists it had. The
@@ -874,7 +876,8 @@ const BUDGETS = {
   // the two auto flags), its two `shrink()` stages (recent first, then half the
   // items) and the last-resort required shape, plus the same empty card on the
   // unbound answer — one card shape for every host, so a client never has to guess.
-  'lib/panel-route.js': 1200,
+  // Compressed in Stage 4 Wave 4A via shared lib/route-guard.js helpers (657 measured; 700).
+  'lib/panel-route.js': 700,
   // Raised from 900 by the review decisions (1501 formatted lines measured;
   // measured-plus-30 is 1531, rounded up to 1550). What the 601 lines buy: two
   // mutations on the same preview->confirm state machine — `{proposalId}` only,
@@ -897,7 +900,10 @@ const BUDGETS = {
   // keeps the effect/footer framing out of a candidate's unclosed code block, the
   // exported executable-kind list the two-source pin holds equal to the store's,
   // and the create-separate preview path.
-  'lib/panel-actions.js': 1650,
+  // Compressed in Stage 4 Wave 4A (947 measured; +30 = 977 -> 1000).
+  'lib/panel-actions.js': 1000,
+  // Explicit budget added in Wave 4A (266 measured; +30 = 296 -> 300).
+  'lib/panel-copy.js': 300,
   'lib/appraisal.js': 300,
   // Measured 280 formatted lines; measured-plus-30 is 310, rounded to 350.
   // The collector owns the window, the 200-source/500 ms bound, the honest
@@ -1093,7 +1099,8 @@ const BUDGETS = {
   // waiting"), the trimmed-list line, the codepoint-safe Markdown cap, the
   // five-mutation header, and the operation-not-executable failure copy plus its
   // sheet-invalidation entry.
-  'lib/memory-panel.js': 4950,
+  // Compressed in Stage 4 Wave 4A via element/chart helpers (3204 measured; +30 = 3234 -> 3250).
+  'lib/memory-panel.js': 3250,
   // The graph projection uses the existing SQLite links table and scan records;
   // keeping the two backend branches here avoids a second index implementation.
   // Raised from 2300 by the panel data plane: stats({scope}) and recent({limit})
@@ -1254,47 +1261,19 @@ const BUDGETS = {
   // (host/http/loopback/remote/openai-chat/embed/openai), a one-line description for all
   // 41 projected fields, and two group paragraphs that explain how transport/egress
   // combine. No new control kinds, no stylesheet class, no second field list.
-  'lib/client.js': 3000,
-  // The plugin-settings route, registered on the same web server as the panel
-  // (750 formatted lines measured after the review fix waves; measured-plus-30 is 780,
-  // rounded up to 800). What
-  // the size buys: the same-origin + JSON fence, the read projection (entry
-  // resolution from the config editor, effective raw config, defaults-filled values,
-  // field list, last-write record), the save path that validates before any write and
-  // schedules the edit AFTER replying because the edit remounts this plugin, the
-  // attempt status record written atomically under the data root, the status action
-  // the page polls, and the 64 KiB body / non-2xx refusals.
-  'lib/settings-route.js': 800,
-  // Raised from 700 by the whole-graph round (716 formatted lines measured;
-  // measured-plus-30 is 746, rounded up to 750). What the 16 lines buy: the
-  // `spiralSeed` helper and the cold-frame branch that uses it, plus the comment
-  // recording why the neighbour-mean rule is right for an increment and wrong for
-  // the frame that carries the whole projection at once. The raise buys a first
-  // frame that is already a graph instead of a random cloud, not new surface — the
-  // culling that keeps a large graph cheap was already in the renderer.
-  // The label-density round measured 778 lines: the per-frame draw budget, the
-  // screen-space collision thinning for dense graphs, the focused-first pass and the
-  // FIFO cap on cached label bitmaps. Measured-plus-30 rounds up to 810.
-  'lib/graph-renderer.js': 810,
-  // The eleven-slot table, its two CSS forms and the probe read, split out of the
-  // renderer when the label-size work pushed that file past its budget.
+  // Compressed in Stage 4 Wave 4A via grouped CSS rules, shared RPC/poll helpers, and flat JSX (1828 measured; 1900).
+  'lib/client.js': 1900,
+  // Compressed in Stage 4 Wave 4A via lib/route-guard.js and table-driven handlers (331 measured; 400).
+  'lib/settings-route.js': 400,
+  // Compressed in Stage 4 Wave 4A (674 measured; +30 = 704 -> 750).
+  'lib/graph-renderer.js': 750,
   'lib/graph-palette.js': 160,
-  // Raised from 200 when the cue kinds and the parked cues landed: a write takes
-  // the tag colour instead of the accent, a search hit keeps 60% of the weight, and
-  // a cue whose note the projection has not carried yet is parked (bounded, with a
-  // TTL) instead of being dropped — without that last part a note the turn *creates*
-  // is written and never lights up.
   'lib/graph-recall.js': 250,
-  // The graph panel's remembered controls: the record shape, the per-field fallback
-  // and the bounds that keep an edited `localStorage` entry from blanking the graph.
   'lib/graph-settings.js': 200,
-  // Upstream minified D3 plus the reviewed source in client/graph-worker.js, which is
-  // a 1:1 port of Obsidian sim.js's d3 fallback. The parity port removed the locally
-  // tuned size policy and grid force, so the adapter measures 113 lines and the
-  // generated asset 126 — inside the original 150-line budget, which stands.
   'lib/graph-worker.js': 150,
   'lib/graph-activity.js': 100,
-  'lib/graph-route.js': 200,
+  // Compressed in Stage 4 Wave 4A via lib/route-guard.js (79 measured; +30 = 109 -> 150).
+  'lib/graph-route.js': 150,
   // Both enabled entry points construct the private journal beside their ring;
   // this small assembly step belongs here, after the disabled early return.
   // Raised from 200 by the Task 6 fix round (221 formatted lines measured;
@@ -1437,7 +1416,8 @@ const BUDGETS = {
   // Raised from 1350 by the hybrid recall diagnostic fields (`engine`,
   // `denseCandidates`, `embedMs`, `fallback`). Measured 1356 formatted lines;
   // measured-plus-30 is 1386, rounded to 1400.
-  'lib/tool-schema.js': 1400,
+  // Compressed in Stage 4 Wave 4A using concise schema DSL builders preserving identical schemas (577 measured; 650).
+  'lib/tool-schema.js': 650,
   'lib/tool-registry.js': 250,
   // Raised from 1100 when the explicit-retry wake-up landed here: `kickQueueWorker`
   // is threaded through the option record and the one action that owns retrying, so
