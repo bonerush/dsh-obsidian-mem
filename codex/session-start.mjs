@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// Codex SessionStart hook adapter: delivers `brief.text` or one-shot bind hint via `additionalContext`, fail-open.
+
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -12,17 +12,14 @@ import { resolveBinding } from '../lib/vault.js'
 import { openMemory } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
 
-/** Sources opening a conversation with no project context in it. */
 export const INJECT_SOURCES = Object.freeze(['startup', 'clear', 'compact'])
 const RESET_SOURCES = new Set(INJECT_SOURCES)
-/** Maximum rollout prefix bytes read before concluding `unknown`. */
 export const MAX_ROLLOUT_BYTES = 8 * 1024 * 1024
 const INJECTION_NEEDLES = Object.freeze([
   '"text":"<!-- obsidian-mem:brief mode=',
   '"text": "<!-- obsidian-mem:brief mode=',
 ])
 const COMPACTION_NEEDLES = Object.freeze(['"type":"compacted"', '"type": "compacted"'])
-/** Fallback protocol reply when injecting nothing. */
 export const CONTINUE = Object.freeze({ continue: true })
 const DEBUG = process.env.OBSIDIAN_MEM_HOOK_DEBUG === '1'
 const lastIndexOfAny = (t, needles) =>

@@ -13,23 +13,19 @@ import { writeJsonAtomic } from '../lib/receipts.js'
 
 export const ANTIGRAVITY_CONFIG_FILE = 'antigravity-config.json'
 export const DEFAULT_PACKAGE_NAME = 'dsh-obsidian-mem'
-
 const MAX_CONFIG_BYTES = 256 * 1024
 const PROFILE_PRIORITY = ['desktop', 'web', 'cli', 'default']
 const PATCH_CONTAINER_KEYS = ['insert', 'update', 'merge', 'patch', 'set', 'plugins', 'override']
-
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const nonBlank = (v) => typeof v === 'string' && v.trim() !== ''
 const cloneJson = (v) => JSON.parse(JSON.stringify(v))
 
-/** Resolve `$DSH_HOME` without touching user files. */
 export function resolveDshHome(dshHome, home = homedir()) {
   if (nonBlank(dshHome)) return dshHome
   if (nonBlank(process.env.DSH_HOME)) return process.env.DSH_HOME
   return join(home, '.dsh')
 }
 
-/** Location of `<dataRoot>/antigravity-config.json`. */
 export function antigravityConfigPath(dataRoot = resolveDataRoot()) {
   return join(dataRoot, ANTIGRAVITY_CONFIG_FILE)
 }
@@ -126,7 +122,6 @@ function readDshPatchConfigSync({
     disabled = row.disabled
     if (row.hasConfig) config = row.config
   }
-
   for (const candidate of candidateProfilesSync(dshHome, profile)) {
     const profilePatchPath = join(dshHome, 'profiles', candidate, 'cordis.patch.yml')
     try {
@@ -149,7 +144,6 @@ function readDshPatchConfigSync({
       }
     }
   }
-
   const homePatchPath = join(dshHome, 'cordis.patch.yml')
   try {
     const row = parsePatchFileSync(homePatchPath, packageName)
@@ -163,14 +157,11 @@ function readDshPatchConfigSync({
       message: /** @type {any} */ (error)?.message ?? String(error),
     })
   }
-
   return { found, disabled, config, profile: activeProfile, sources, errors }
 }
 
 /**
- * Read DSH profile and home `cordis.patch.yml` layers read-only.
- *
- * @param {object} [options] - DSH home and optional profile / package name.
+ * @param {object} [options]
  * @returns {Promise<{found: boolean, disabled: boolean, config: any, profile: string|null, sources: string[], errors: Array<{path: string, message: string}>}>}
  */
 export async function readDshPatchConfig(options = {}) {
@@ -236,7 +227,6 @@ function loadEffectiveConfigSync({
   const overridePath = antigravityConfigPath(resolvedData)
   const override = readAntigravityOverrideSync(overridePath)
   const sources = override.exists ? [...dsh.sources, overridePath] : [...dsh.sources]
-
   const result = (config, raw, valid, error, fpRaw) => ({
     config,
     raw,
@@ -248,7 +238,6 @@ function loadEffectiveConfigSync({
     sources,
     fingerprint: fingerprintFor(sources, overridePath, fpRaw, valid, error),
   })
-
   if (dsh.errors.length > 0) {
     return result(
       null,
@@ -262,7 +251,6 @@ function loadEffectiveConfigSync({
     return result(null, dsh.config, false, 'DSH obsidian-mem config must be a mapping object', null)
   }
   if (!override.valid) return result(null, {}, false, override.error, null)
-
   const baseRaw = isPlainObject(dsh.config) ? dsh.config : {}
   const mergedRaw = override.exists ? deepMergeConfig(baseRaw, override.raw) : cloneJson(baseRaw)
   try {
@@ -279,17 +267,40 @@ function loadEffectiveConfigSync({
   }
 }
 
-/** Load effective obsidian-mem config for Antigravity (read-only DSH layers + private override). */
 export async function loadEffectiveConfig(options = {}) {
   return loadEffectiveConfigSync(options)
 }
 
-/**
- * Persist validated config into `<dataRoot>/antigravity-config.json` atomically (`0600`).
- *
- * @param {{ dataRoot?: string, config: unknown }} input
- * @returns {Promise<{path: string, config: object}>}
- */
+export function resolveRuntimeEnv(options = {}) {
+  const home = options.home ?? homedir()
+  const dshHome = resolveDshHome(options.dshHome, home)
+  const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
+  const vaultPath = options.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
+  const rawBindHint = options.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
+  const bindHint =
+    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
+  return { home, dshHome, dataRoot, vaultPath, bindHint }
+}
+
+export async function loadAntigravityConfig(options = {}) {
+  const { dshHome, dataRoot, vaultPath, bindHint } = resolveRuntimeEnv(options)
+  const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
+  const baseRaw = isPlainObject(loaded?.raw) ? loaded.raw : {}
+  const merged = {
+    ...baseRaw,
+    ...(vaultPath === undefined ? {} : { vaultPath }),
+    ...(bindHint === undefined ? {} : { bindHint }),
+  }
+  if (!loaded.valid && vaultPath === undefined && bindHint === undefined) {
+    throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
+  }
+  return {
+    config: validateConfig(merged),
+    fingerprint: `${loaded.fingerprint}|${vaultPath ?? ''}|${bindHint ?? ''}`,
+  }
+}
+
+/** @param {{ dataRoot?: string, config: unknown }} input @returns {Promise<{path: string, config: object}>} */
 export async function saveAntigravityConfig({ dataRoot = resolveDataRoot(), config }) {
   const validated = validateConfig(config)
   const targetPath = antigravityConfigPath(dataRoot)
@@ -309,8 +320,6 @@ export async function saveAntigravityConfig({ dataRoot = resolveDataRoot(), conf
 }
 
 /**
- * Build a settings editor adapter compatible with `lib/settings-route.js`.
- *
  * @param {{ dshHome?: string, dataRoot?: string, profile?: string, packageName?: string, onSaved?: Function }} [options]
  * @returns {object}
  */
@@ -327,7 +336,6 @@ export function createSettingsEditor({
   let cachedEntry = null
   /** @type {any} */
   let cachedConfig = null
-
   function snapshot() {
     const loaded = loadEffectiveConfigSync({
       dshHome: resolvedHome,
@@ -347,7 +355,6 @@ export function createSettingsEditor({
     }
     return cachedEntry
   }
-
   return {
     entries: () => [snapshot()],
     configuration() {

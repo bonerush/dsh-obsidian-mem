@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path'
 const MAX_TRANSCRIPT_BYTES = 8 * 1024 * 1024
 const BRIEF_MARKER = '<!-- obsidian-mem:brief '
 
-/** Extract clean user request text from a `USER_INPUT` step body, stripping host tags. */
 export function extractUserRequest(raw) {
   if (typeof raw !== 'string' || raw.trim() === '') return ''
   const wrapped = raw.match(/<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/u)
@@ -61,8 +60,6 @@ function indexFullLinesByStep(fullText) {
 }
 
 /**
- * Parse an Antigravity `transcript.jsonl`, restoring `truncated_fields` from `transcript_full.jsonl`.
- *
  * @param {string} transcriptPath
  * @param {{ fullTranscriptPath?: string, maxBytes?: number }} [options]
  * @returns {Promise<object[]>}
@@ -75,7 +72,6 @@ export async function readAntigravityTranscript(transcriptPath, options = {}) {
       : MAX_TRANSCRIPT_BYTES
   const compactText = await readBoundedFile(transcriptPath, maxBytes)
   if (compactText === null) return []
-
   const steps = []
   let needsFull = false
   for (const [idx, line] of splitNonEmptyLines(compactText).entries()) {
@@ -89,7 +85,6 @@ export async function readAntigravityTranscript(transcriptPath, options = {}) {
       // Tolerate trailing incomplete lines.
     }
   }
-
   let fullByStep = null
   if (needsFull && !transcriptPath.endsWith('transcript_full.jsonl')) {
     const companionPath =
@@ -99,7 +94,6 @@ export async function readAntigravityTranscript(transcriptPath, options = {}) {
     const fullText = await readBoundedFile(companionPath, maxBytes * 2)
     if (fullText !== null) fullByStep = indexFullLinesByStep(fullText)
   }
-
   return steps.map(({ lineIndex, step }) => {
     if (
       fullByStep !== null &&
@@ -119,7 +113,6 @@ export async function readAntigravityTranscript(transcriptPath, options = {}) {
   })
 }
 
-/** Stable key identifying the newest user turn in a transcript. */
 export function latestUserTurnKey(steps) {
   if (!Array.isArray(steps) || steps.length === 0) return null
   for (let idx = steps.length - 1; idx >= 0; idx -= 1) {
@@ -136,8 +129,6 @@ export function latestUserTurnKey(steps) {
 }
 
 /**
- * Inspect whether an Antigravity transcript carries an uncompacted injected brief.
- *
  * @param {object[]} steps
  * @returns {{hasBrief: boolean, compactedAfterBrief: boolean, briefStepIndex: number, compactionStepIndex: number}}
  */
@@ -171,8 +162,6 @@ function extractToolCalls(step) {
 }
 
 /**
- * Project Antigravity transcript steps into a DSH root session shape plus `turn/end` events.
- *
  * @param {{ conversationId: string, cwd: string, steps: object[], afterStepIndex?: number, forceCompleteLastTurn?: boolean, routeModel?: string|null }} input
  * @returns {{session: object, turnEnds: object[], highestStepIndex: number}}
  */
@@ -187,7 +176,6 @@ export function toDshSession({
   const ordered = Array.isArray(steps) ? steps : []
   const rawTurns = []
   let current = null
-
   for (const [idx, step] of ordered.entries()) {
     const stepIdx = stepIndexOf(step, idx)
     if (step?.type === 'USER_INPUT' && step?.source !== 'SYSTEM') {
@@ -209,16 +197,13 @@ export function toDshSession({
       current.steps.push({ step, stepIdx })
     }
   }
-
   /** @type {any[]} */
   const events = []
   const turnEnds = []
   let highestStepIndex = -1
-
   for (const [turnOffset, turnGroup] of rawTurns.entries()) {
     highestStepIndex = Math.max(highestStepIndex, turnGroup.endStepIndex)
     if (turnGroup.endStepIndex <= afterStepIndex) continue
-
     const isLastTurn = turnOffset === rawTurns.length - 1
     const lastModelStep =
       [...turnGroup.steps].reverse().find(({ step }) => step?.type === 'PLANNER_RESPONSE') ?? null
@@ -228,7 +213,6 @@ export function toDshSession({
         extractToolCalls(lastModelStep.step).length === 0) ||
       (isLastTurn && forceCompleteLastTurn && turnGroup.steps.length > 0)
     if (!completed) continue
-
     const startSeq = (turnGroup.startStepIndex + 1) * 100
     events.push(
       { seq: startSeq, type: 'turn/start', data: { turn: turnGroup.turn } },
@@ -242,14 +226,12 @@ export function toDshSession({
         },
       },
     )
-
     let maxAssignedSeq = startSeq + 1
     for (const { step, stepIdx } of turnGroup.steps) {
       if (step?.type !== 'PLANNER_RESPONSE') continue
       const baseSeq = (stepIdx + 1) * 100
       const toolCalls = extractToolCalls(step)
       const text = typeof step.content === 'string' ? step.content.trim() : ''
-
       if (toolCalls.length > 0) {
         const msgContent = /** @type {any[]} */ (text !== '' ? [{ type: 'text', text }] : [])
         for (const call of toolCalls)
@@ -299,7 +281,6 @@ export function toDshSession({
         })
       }
     }
-
     const endSeq = Math.max(maxAssignedSeq + 1, (turnGroup.endStepIndex + 1) * 100 + 99)
     const turnEndEvent = {
       seq: endSeq,
@@ -309,7 +290,6 @@ export function toDshSession({
     events.push(turnEndEvent)
     turnEnds.push(turnEndEvent)
   }
-
   const session = {
     header: { id: conversationId, cwd },
     events,

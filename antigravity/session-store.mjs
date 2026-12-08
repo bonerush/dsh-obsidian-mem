@@ -19,7 +19,6 @@ const MAX_STATE_BYTES = 128 * 1024
 const MAX_ACTIVE_BYTES = 128 * 1024
 const MAX_SEEN_PATHS = 512
 const MAX_ACTIVE_WORKSPACES = 64
-
 const STRING_FIELDS = [
   'transcriptPath',
   'artifactDirectoryPath',
@@ -29,12 +28,10 @@ const STRING_FIELDS = [
 ]
 const BOOL_FIELDS = ['briefInjected', 'bindHintShown', 'lintHintSent', 'curationRan', 'missNoticed']
 const PATCH_TEXT_FIELDS = ['cwd', 'transcriptPath', 'artifactDirectoryPath', 'modelName']
-
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const nonBlank = (v) => typeof v === 'string' && v.trim() !== ''
 const validRead = (r) => !r.missing && !r.symlink && !r.corrupt && r.value !== null
 
-/** Resolve Antigravity private storage root under `<dataRoot>/antigravity`. */
 export function antigravityRoot(dataRoot = resolveDataRoot()) {
   return join(dataRoot, 'antigravity')
 }
@@ -72,7 +69,7 @@ function normalizeStringList(values, limit = Infinity) {
   return out
 }
 
-function emptyConversationState(conversationId, now = Date.now()) {
+export function emptyConversationState(conversationId, now = Date.now()) {
   return {
     schema: SESSION_SCHEMA,
     conversationId,
@@ -134,7 +131,6 @@ function normalizeConversationState(raw, conversationId) {
   return out
 }
 
-/** Serialize a `FailureStreak` instance into plain JSON for cross-process storage. */
 export function serializeFailureStreak(streak) {
   if (!(streak instanceof FailureStreak)) return emptyConversationState('tmp').failureStreak
   return {
@@ -149,7 +145,6 @@ export function serializeFailureStreak(streak) {
   }
 }
 
-/** Reconstruct a `FailureStreak` instance from a saved JSON snapshot. */
 export function hydrateFailureStreak(snapshot) {
   const streak = new FailureStreak()
   if (!isObj(snapshot)) return streak
@@ -173,12 +168,7 @@ export function hydrateFailureStreak(snapshot) {
   return streak
 }
 
-/**
- * Read private per-conversation state, returning a clean default when missing or untrusted.
- *
- * @param {{ dataRoot?: string, conversationId: string }} input
- * @returns {Promise<object>}
- */
+/** @param {{ dataRoot?: string, conversationId: string }} input @returns {Promise<object>} */
 export async function readConversationState({ dataRoot = resolveDataRoot(), conversationId }) {
   const root = antigravityRoot(dataRoot)
   const read = await readPrivateJson({
@@ -231,8 +221,6 @@ async function touchActiveIndex({ dataRoot, state }) {
 }
 
 /**
- * Atomically update per-conversation state under a private lock and refresh `active.json`.
- *
  * @param {{ dataRoot?: string, conversationId: string, workspacePaths?: string[], cwd?: string|null, transcriptPath?: string|null, artifactDirectoryPath?: string|null, modelName?: string|null, now?: number, update?: (state: object) => object|Promise<object> }} input
  * @returns {Promise<object>}
  */
@@ -276,13 +264,11 @@ export async function updateConversationState({
     await writePrivateJson({ path, root, value: next })
     return next
   })
-
   if (committed.cwd || (committed.workspacePaths?.length ?? 0) > 0)
     await touchActiveIndex({ dataRoot, state: committed })
   return committed
 }
 
-/** Look up recorded workspace cwd for one Antigravity conversation. */
 export async function findSessionCwd(dataRoot, conversationId) {
   if (!nonBlank(conversationId)) return null
   const state = await readConversationState({ dataRoot, conversationId })
@@ -290,8 +276,6 @@ export async function findSessionCwd(dataRoot, conversationId) {
 }
 
 /**
- * Return the active conversation metadata globally or for a specific workspace.
- *
  * @param {{ dataRoot?: string, workspacePath?: string|null }} [options]
  * @returns {Promise<{conversationId: string, cwd: string|null, workspacePaths: string[], transcriptPath: string|null, updatedAt: number}|null>}
  */
@@ -322,8 +306,6 @@ export async function readActiveSession({
 }
 
 /**
- * List most recently active Antigravity sessions stored under `dataRoot`.
- *
  * @param {{ dataRoot?: string, limit?: number }} [options]
  * @returns {Promise<Array<{conversationId: string, cwd: string|null, workspacePaths: string[], updatedAt: number}>>}
  */
@@ -360,7 +342,6 @@ export async function listRecentSessions({ dataRoot = resolveDataRoot(), limit =
   return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, Math.max(0, limit))
 }
 
-/** Append graph activity events for one Antigravity conversation. */
 export async function appendGraphActivity({
   dataRoot = resolveDataRoot(),
   conversationId,
@@ -381,8 +362,6 @@ export async function appendGraphActivity({
 }
 
 /**
- * Read graph activity events with `cursor > after` for one conversation.
- *
  * @param {{ dataRoot?: string, conversationId: string, after?: number }} input
  * @returns {Promise<{cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}>}>}
  */

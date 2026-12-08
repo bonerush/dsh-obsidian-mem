@@ -7,7 +7,9 @@
     "target": "ESNext",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "skipLibCheck": true
   },
   "files": [
@@ -63,6 +65,33 @@
     "adapters/activity-store.mjs",
     "adapters/mcp-server.mjs",
     "adapters/panel-shell.mjs",
-    "adapters/worker-runtime.mjs"
+    "adapters/worker-runtime.mjs",
+    "lib/curation-codes.js",
+    "lib/debug.js",
+    "lib/init-hint.js",
+    "lib/locale.js",
+    "lib/route-guard.js",
+    "lib/panel-copy.js",
+    "lib/graph-palette.js",
+    "lib/graph-settings.js",
+    "lib/graph-links.js",
+    "lib/graph-data.js",
+    "lib/graph-recall.js",
+    "lib/hot-archive.js",
+    "lib/index-text.js",
+    "lib/retrieval-rank.js",
+    "lib/model-transport.js",
+    "lib/diagnose-cli.js",
+    "lib/diagnostic-codec.js",
+    "lib/diagnostic-journal.js",
+    "lib/diagnostic-report.js",
+    "lib/digest.js",
+    "lib/tools.js",
+    "lib/curation-state.js",
+    "lib/curation-view.js",
+    "lib/delivery-state.js",
+    "codex/prepare.mjs",
+    "codex/rollout.mjs",
+    "codex/stop.mjs"
   ]
 }

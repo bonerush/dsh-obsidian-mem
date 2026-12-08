@@ -1,7 +1,6 @@
 // @ts-check
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,15 +16,15 @@ import {
 import { createQueueWorker } from '../lib/capture.js'
 import { createAutoCurationRunner } from '../lib/curation-runner.js'
 import { createDiagnostics } from '../lib/debug.js'
-import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
+import { openSafeDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { createGraphActivity } from '../lib/graph-activity.js'
-import { expandHomePath, resolveDataRoot } from '../lib/paths.js'
+import { expandHomePath } from '../lib/paths.js'
 import { queueRootFor } from '../lib/pending.js'
 import { resolveScope } from '../lib/search.js'
 import { createMemoryServices } from '../lib/tools.js'
 import { resolveBinding } from '../lib/vault.js'
 
-import { createSettingsEditor, loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
+import { createSettingsEditor, loadEffectiveConfig, resolveRuntimeEnv } from './config-store.mjs'
 import { applyRetrievalCredentialEnv, buildDistillRoute } from './credentials.mjs'
 import {
   appendGraphActivity,
@@ -64,26 +63,16 @@ function workspaceUriToPath(uri) {
   }
 }
 
-/**
- * Create a self-contained runtime bridging unmodified `lib/*-route.js`, `lib/client.js`,
- * `lib/memory-panel.js`, Antigravity session discovery, and the background distillation worker.
- *
- * @param {object} [options] - runtime configuration and test seams.
- * @returns {Promise<object>} live panel runtime handle.
- */
+/** @param {object} [options] @returns {Promise<object>} */
 export async function createPanelRuntime(options = {}) {
-  const home = options.home ?? homedir()
-  const dshHome = resolveDshHome(options.dshHome, home)
-  const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
+  const { home, dshHome, dataRoot } = resolveRuntimeEnv(options)
   const clock = typeof options.now === 'function' ? options.now : Date.now
   const shouldRunWorker = options.startQueueWorker !== false
-
   const sessionMap = new Map()
   const routes = new Map()
   const graphActivity = createGraphActivity()
   const syncedCursors = new Map()
   const autoReviewStartedAt = new Map()
-
   let config = null
   let diagnostics = null
   let services = null
@@ -92,7 +81,6 @@ export async function createPanelRuntime(options = {}) {
   let modelRoute = null
   let workerTimer = null
   let disposeRoutes = () => {}
-
   async function syncActivityFromDisk(sessionId) {
     if (typeof sessionId !== 'string' || sessionId === '') return
     const after = syncedCursors.get(sessionId) ?? 0
@@ -103,7 +91,6 @@ export async function createPanelRuntime(options = {}) {
     syncedCursors.set(sessionId, disk.cursor)
     for (const evt of disk.events) graphActivity.record(sessionId, [evt.path], evt.kind)
   }
-
   async function ensureSession(sessionId, fallbackCwd = null) {
     if (typeof sessionId !== 'string' || sessionId === '') return null
     const state = await readConversationState({ dataRoot, conversationId: sessionId }).catch(
@@ -119,7 +106,6 @@ export async function createPanelRuntime(options = {}) {
     sessionMap.set(sessionId, entry)
     return entry
   }
-
   async function resolvePanelSession({ conversationId = null, workspaceUri = null } = {}) {
     const workspacePath = workspaceUriToPath(workspaceUri)
     if (typeof conversationId === 'string' && conversationId.trim() !== '') {
@@ -160,7 +146,6 @@ export async function createPanelRuntime(options = {}) {
     }
     return { sessionId: null, cwd: null, workspacePaths: [] }
   }
-
   async function teardownLayer() {
     disposeRoutes()
     if (workerTimer !== null) {
@@ -173,21 +158,14 @@ export async function createPanelRuntime(options = {}) {
     queueWorker = null
     await services?.close?.().catch(() => {})
   }
-
   async function mountLayer() {
     const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
     if (!loaded.valid || loaded.config === null)
       throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
     await teardownLayer()
-
     config = loaded.config
     applyRetrievalCredentialEnv(config, { dshHome, home })
-    let sink = null
-    try {
-      sink = openDiagnosticJournal({ dataRoot, config })
-    } catch {
-      // Optional journal.
-    }
+    const sink = openSafeDiagnosticJournal({ dataRoot, config })
     diagnostics = createDiagnostics({ logger: { info: warn }, sink })
     modelRoute = buildDistillRoute(config, { dshHome, home })
     curationRunner = createAutoCurationRunner({
@@ -258,13 +236,10 @@ export async function createPanelRuntime(options = {}) {
       settings: { editor: () => editor, dataRoot, packageName: PACKAGE_NAME, now: clock },
     })
   }
-
   await mountLayer()
-
   async function dispatch(method, rawUrl, headers = {}, bodyText = '') {
     const parsedUrl = new URL(rawUrl, 'http://127.0.0.1')
     const pathname = parsedUrl.pathname
-
     if (pathname === '/' || pathname === '/index.html') {
       return {
         status: 200,
@@ -357,7 +332,6 @@ export async function createPanelRuntime(options = {}) {
       })
     })
   }
-
   return {
     dataRoot,
     dshHome,
@@ -390,15 +364,7 @@ export async function createPanelRuntime(options = {}) {
   }
 }
 
-/**
- * Mount a panel runtime onto Antigravity's `SidecarApp`, adapting `sidecar_sdk`'s
- * `(data)` API contract cleanly to `lib/*-route.js`.
- *
- * @param {object} app - `SidecarApp` instance from `sidecar_sdk`.
- * @param {object} runtime - runtime returned by {@link createPanelRuntime}.
- * @param {{ResponseClass?: any}} [options] - `Response` constructor from `sidecar_sdk`.
- * @returns {void}
- */
+/** @param {object} app @param {object} runtime @param {{ResponseClass?: any}} [options] @returns {void} */
 export function attachToSidecarApp(app, runtime, { ResponseClass = null } = {}) {
   const wrap = (reply) => {
     const headers = { ...(reply.headers ?? {}) }
@@ -424,7 +390,6 @@ export function attachToSidecarApp(app, runtime, { ResponseClass = null } = {}) 
         ),
       'POST',
     )
-
   app.page('/', async () => (await runtime.dispatch('GET', '/')).body)
   for (const p of Object.keys(STATIC_ASSETS)) addGet(p)
   app.api(
@@ -455,11 +420,9 @@ export function attachToSidecarApp(app, runtime, { ResponseClass = null } = {}) 
 }
 
 /**
- * Start a standalone HTTP server hosting the Antigravity memory panel.
- *
- * @param {object} runtime - runtime returned by {@link createPanelRuntime}.
- * @param {{host?: string, port?: number}} [options] - bind address and port (`0` for ephemeral).
- * @returns {Promise<{baseUrl: string, port: number, close: () => Promise<void>}>} running server handle.
+ * @param {object} runtime
+ * @param {{host?: string, port?: number}} [options]
+ * @returns {Promise<{baseUrl: string, port: number, close: () => Promise<void>}>}
  */
 export async function startStandaloneServer(runtime, { host = '127.0.0.1', port = 0 } = {}) {
   const server = createServer((req, res) => void runtime.handleHttp(req, res))

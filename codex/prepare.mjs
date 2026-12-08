@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Prepare the local Codex marketplace: skill, MCP server, SessionStart/UserPromptSubmit/Stop hooks.
+// @ts-check
+
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -12,7 +13,6 @@ const PLUGIN = join(HERE, 'marketplace', 'plugins', 'dsh-obsidian-mem')
 const MCP_FILE = join(PLUGIN, '.mcp.json')
 const HOOKS_FILE = join(PLUGIN, 'hooks', 'hooks.json')
 const SKILL_FILE = join(PLUGIN, 'skills', 'obsidian-mem', 'SKILL.md')
-
 const ENV_VARS = [
   'HOME',
   'USERPROFILE',
@@ -25,7 +25,6 @@ const ENV_VARS = [
   'OBSIDIAN_MEM_DISTILL_API_KEY',
 ]
 
-/** Build `.mcp.json` configuration for the Codex plugin. */
 export function mcpConfig() {
   return {
     mcpServers: {
@@ -41,7 +40,6 @@ export function mcpConfig() {
   }
 }
 
-/** Build `hooks/hooks.json` configuration for the Codex plugin. */
 export function hooksConfig() {
   const command = (file) => {
     const path = join(HERE, file)
@@ -72,7 +70,6 @@ export function hooksConfig() {
   }
 }
 
-/** Check required files and MCP tool surface completeness. */
 export function problems() {
   const found = []
   if (!existsSync(SKILL_FILE)) found.push(`missing skill: ${SKILL_FILE}`)
@@ -87,7 +84,6 @@ export function problems() {
   return found
 }
 
-/** Write or verify generated `.mcp.json` and `hooks/hooks.json`. */
 export function main({
   check = false,
   log = (line) => process.stdout.write(`${line}\n`),

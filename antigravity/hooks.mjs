@@ -3,11 +3,10 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { isMainEntry } from '../adapters/panel-shell.mjs'
 import { buildBrief } from '../lib/brief.js'
 import { enqueueTurn } from '../lib/capture.js'
-import { validateConfig } from '../lib/config.js'
 import { readCurationView } from '../lib/curation-view.js'
 import { readDeliveryState } from '../lib/delivery-state.js'
 import { noteTouchFromToolCall } from '../lib/graph-activity.js'
@@ -25,11 +24,12 @@ import {
 } from '../lib/session-planner.js'
 import { readSessionState } from '../lib/session-state.js'
 import { resolveBinding } from '../lib/vault.js'
-import { loadEffectiveConfig } from './config-store.mjs'
+import { loadAntigravityConfig } from './config-store.mjs'
 import { applyRetrievalCredentialEnv } from './credentials.mjs'
 import { openMemory } from './server.mjs'
 import {
   appendGraphActivity,
+  emptyConversationState,
   findSessionCwd,
   hydrateFailureStreak,
   readConversationState,
@@ -68,22 +68,6 @@ const HOST_TOOL_MAP = {
   list_dir: ['ls', 'path', ['DirectoryPath', 'directory_path', 'path']],
   find_by_name: ['glob', 'path', ['SearchDirectory', 'search_directory', 'path']],
 }
-const EPHEMERAL_STATE = Object.freeze({
-  seenPaths: [],
-  lastUserTurnKey: null,
-  lastUserPrompt: null,
-  lastCapturedStepIndex: -1,
-  lastCompactionStepIndex: -1,
-  briefInjected: false,
-  briefEpoch: 1,
-  bindHintShown: false,
-  lintHintSent: false,
-  curationRan: false,
-  missNoticed: false,
-  turnCount: 0,
-  pendingFailureHint: null,
-  failureStreak: {},
-})
 
 function resolveMaybeSymlink(targetPath) {
   if (!nonEmpty(targetPath) || !isAbsolute(targetPath)) return targetPath
@@ -253,11 +237,9 @@ async function handlePreInvocation(ctx) {
       lastUserPrompt: cleanPrompt,
       turnCount: nextTurn,
     })
-
   const messages = []
   const briefPlan = await maybePlanSessionBrief(memory, ctx, working, nextTurn, messages)
   Object.assign(stateUpdate, briefPlan.changed)
-
   let recallInjected = false
   if (bindingResolution?.kind === 'bound' && isNewTurn) {
     const exec = execCtx(conversationId, cwd)
@@ -314,24 +296,6 @@ async function handlePreInvocation(ctx) {
   }
   await patchState(dataRoot, conversationId, stateUpdate)
   return injectPayload(messages)
-}
-
-async function loadHookConfig({ dshHome, dataRoot, profile }) {
-  const vaultPath = process.env.OBSIDIAN_MEM_VAULT,
-    rawBindHint = process.env.OBSIDIAN_MEM_BIND_HINT
-  const bindHint =
-    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
-  const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile })
-  const baseRaw =
-    loaded?.raw && typeof loaded.raw === 'object' && !Array.isArray(loaded.raw) ? loaded.raw : {}
-  const merged = {
-    ...baseRaw,
-    ...(vaultPath === undefined ? {} : { vaultPath }),
-    ...(bindHint === undefined ? {} : { bindHint }),
-  }
-  if (!loaded.valid && vaultPath === undefined && bindHint === undefined)
-    throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
-  return validateConfig(merged)
 }
 
 async function handlePostToolUse(ctx) {
@@ -468,7 +432,6 @@ const HOOK_HANDLERS = {
   Stop: handleStop,
 }
 
-/** Execute one Antigravity lifecycle hook (`SessionStart`, `PreInvocation`, `PostToolUse`, `Stop`), fail-open. @param {string|object} rawInput @param {object} [io] @returns {Promise<object>} */
 export async function runHook(rawInput, io = {}) {
   const out = io.out ?? process.stdout,
     err = io.err ?? process.stderr,
@@ -487,7 +450,7 @@ export async function runHook(rawInput, io = {}) {
     const dataRoot = io.dataRoot ?? join(dshHome, 'data', 'obsidian-mem')
     const conversationId = nonEmpty(input.conversationId),
       cwd = await resolveTargetCwd(input, dataRoot)
-    const config = await loadHookConfig({ dshHome, dataRoot, profile: io.profile })
+    const { config } = await loadAntigravityConfig({ dshHome, dataRoot, profile: io.profile })
     if (config.enabled === false) {
       out.write('{}\n')
       return {}
@@ -504,9 +467,9 @@ export async function runHook(rawInput, io = {}) {
             artifactDirectoryPath: strOpt(input.artifactDirectoryPath),
             modelName: strOpt(input.modelName),
           })
-        : await readConversationState({ dataRoot, conversationId: 'ephemeral' }).catch(() => ({
-            ...EPHEMERAL_STATE,
-          }))
+        : await readConversationState({ dataRoot, conversationId: 'ephemeral' }).catch(() =>
+            emptyConversationState('ephemeral'),
+          )
     const bindingResolution = await resolveBinding({
       cwd,
       vaultRoot: config.vaultPath,
@@ -547,15 +510,7 @@ export async function runHook(rawInput, io = {}) {
   return response
 }
 
-function isMainEntry() {
-  if (process.argv[1] === undefined) return false
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])
-  } catch {
-    return import.meta.url === pathToFileURL(process.argv[1]).href
-  }
-}
-if (isMainEntry()) {
+if (isMainEntry(import.meta.url)) {
   try {
     await runHook(await readHookStdin())
   } catch {

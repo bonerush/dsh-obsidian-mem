@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { validateConfig } from '../lib/config.js'
 import { createDiagnostics } from '../lib/debug.js'
-import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
+import { openSafeDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { renameSyncWithRetry } from '../lib/fs-atomic.js'
 import { readDshCredential } from '../lib/model-egress.js'
 import { createHttpLlmRoute } from '../lib/model-transport.js'
@@ -112,12 +112,7 @@ export function openMemory(options = {}) {
   )
   const queueRoot = join(queueHome, 'pending')
   const activity = workspaceActivity({ queueHome, cwd })
-  let sink = null
-  try {
-    sink = openDiagnosticJournal({ dataRoot, config })
-  } catch {
-    // Optional journal.
-  }
+  const sink = openSafeDiagnosticJournal({ dataRoot, config })
   const diagnostics = createDiagnostics({
     logger: { info: (line) => process.stderr.write(line + '\n') },
     sink,

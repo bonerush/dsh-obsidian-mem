@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 import {
   CLIENT_JS_PATH,
@@ -11,6 +11,7 @@ import {
   REACT_DOM_UMD_PATH,
   REACT_UMD_PATH,
   buildModuleLoaderScript,
+  isMainEntry,
   mountPanelRoutes,
 } from '../adapters/panel-shell.mjs'
 import { reply, trusted } from '../lib/route-guard.js'
@@ -38,12 +39,7 @@ const NO_STORE_HEADERS = (contentType) => ({
   'x-content-type-options': 'nosniff',
 })
 
-/**
- * Start the authenticated localhost Codex memory panel HTTP server.
- *
- * @param {{ cwd?: string, port?: number }} [options]
- * @returns {Promise<{ url: string, close: () => Promise<void> }>}
- */
+/** @param {{ cwd?: string, port?: number }} [options] @returns {Promise<{ url: string, close: () => Promise<void> }>} */
 export async function startPanel({
   cwd = process.env.OBSIDIAN_MEM_CWD ?? process.cwd(),
   port = 0,
@@ -67,7 +63,6 @@ export async function startPanel({
           memory.services[method](...args),
     },
   )
-
   mountPanelRoutes(
     {
       sessions: { get: (id) => (id === sessionId ? { header: { id, cwd } } : undefined) },
@@ -99,15 +94,19 @@ export async function startPanel({
                 throw new Error('Settings changed in another panel. Refresh and save again.')
               }
               const next = change(current)
-              if (process.env.OBSIDIAN_MEM_VAULT !== undefined) {
-                if (next.vaultPath !== memory.config.vaultPath)
-                  throw new Error('Vault path is set by OBSIDIAN_MEM_VAULT.')
-                next.vaultPath = current.vaultPath ?? '~/Documents/dsh-memory'
-              }
-              if (process.env.OBSIDIAN_MEM_BIND_HINT !== undefined) {
-                if (next.bindHint !== memory.config.bindHint)
-                  throw new Error('Binding hint is set by OBSIDIAN_MEM_BIND_HINT.')
-                next.bindHint = current.bindHint ?? true
+              for (const [
+                envKey,
+                prop,
+                fallback,
+                label,
+              ] of /** @type {Array<[string, string, unknown, string]>} */ ([
+                ['OBSIDIAN_MEM_VAULT', 'vaultPath', '~/Documents/dsh-memory', 'Vault path'],
+                ['OBSIDIAN_MEM_BIND_HINT', 'bindHint', true, 'Binding hint'],
+              ])) {
+                if (process.env[envKey] === undefined) continue
+                if (next[prop] !== memory.config[prop])
+                  throw new Error(`${label} is set by ${envKey}.`)
+                next[prop] = current[prop] ?? fallback
               }
               saveSettings(dataRoot, next)
               if (next.distill.transport === 'http') wakeWorker(cwd)
@@ -117,7 +116,6 @@ export async function startPanel({
       },
     },
   )
-
   const server = createServer(
     { headersTimeout: 5000, requestTimeout: 10_000 },
     (request, response) => {
@@ -131,7 +129,6 @@ export async function startPanel({
       })
     },
   )
-
   async function dispatch(request, response) {
     const address = /** @type {import('node:net').AddressInfo} */ (server.address())
     if (request.headers.host !== `127.0.0.1:${address.port}` || !trusted(request))
@@ -169,7 +166,6 @@ export async function startPanel({
     }
     const handler = registrations.get(request.url)
     if (handler === undefined) return reply(response, 404, { ok: false })
-
     const raw = readSettings(dataRoot)
     const nextVersion = JSON.stringify(raw)
     if (nextVersion !== version && !active.has(memory)) {
@@ -188,7 +184,6 @@ export async function startPanel({
       else active.set(live, remaining)
     }
   }
-
   try {
     await new Promise((ok, fail) => {
       server.once('error', fail)
@@ -210,7 +205,7 @@ export async function startPanel({
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainEntry(import.meta.url)) {
   const cwd = resolve(process.argv[2] ?? process.env.OBSIDIAN_MEM_CWD ?? process.cwd())
   const { url } = await startPanel({ cwd })
   process.stdout.write(url + '\n')

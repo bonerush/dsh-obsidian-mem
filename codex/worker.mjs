@@ -1,7 +1,8 @@
 // @ts-check
 import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
+import { isMainEntry } from '../adapters/panel-shell.mjs'
 import {
   launchDetachedWorker,
   recoverPending,
@@ -10,12 +11,10 @@ import {
 import { withVaultLock } from '../lib/transaction.js'
 import { distillRoute, openMemory, readSettings } from './runtime.mjs'
 
-/** Wake a detached Codex queue worker process when HTTP distillation runs. */
 export function wakeWorker(cwd) {
   return launchDetachedWorker({ scriptPath: fileURLToPath(import.meta.url), args: [cwd] })
 }
 
-/** Drain queued Codex capture jobs for one bound workspace under vault and worker locks. */
 export async function drainQueue(cwd) {
   let memory = openMemory({ cwd })
   try {
@@ -77,6 +76,6 @@ export async function drainQueue(cwd) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainEntry(import.meta.url)) {
   await drainQueue(process.argv[2])
 }

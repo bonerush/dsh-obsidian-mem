@@ -1,5 +1,5 @@
 // @ts-check
-// Shared stdio JSON-RPC MCP transport, schema builder, and strict tool dispatch.
+
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
@@ -8,7 +8,6 @@ import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tool-schema.js'
 
 export const PROTOCOL_VERSION = '2025-06-18'
 export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '3.0.0' })
-
 export const TOOL_DESCRIPTIONS = Object.freeze({
   mem_search:
     'Search project memory and return ranked notes with their vault-relative paths. Defaults to the project bound to the current working directory; scope "global" covers Methods/ and _meta/user.md, "all" crosses projects.',
@@ -25,12 +24,7 @@ export const TOOL_DESCRIPTIONS = Object.freeze({
 
 const SCHEMA_KEYS = ['items', 'enum', 'default', 'description']
 
-/**
- * Convert one `TOOL_PARAMETERS` entry into strict JSON Schema (`additionalProperties: false`).
- *
- * @param {Record<string, any>} params - tool parameter definitions.
- * @returns {object} JSON Schema for MCP `inputSchema`.
- */
+/** @param {Record<string, any>} params @returns {object} */
 export function jsonSchemaFor(params) {
   /** @type {Record<string, any>} */
   const properties = {}
@@ -46,7 +40,6 @@ export function jsonSchemaFor(params) {
   return { type: 'object', properties, required, additionalProperties: false }
 }
 
-/** Return the six canonical MCP tool descriptors derived from `TOOL_PARAMETERS`. */
 export function listTools() {
   return TOOL_NAMES.map((name) => ({
     name,
@@ -56,9 +49,6 @@ export function listTools() {
 }
 
 /**
- * Execute a canonical memory tool via {@link executeMemoryTool} with abort signal,
- * optional session header, retry hooks, and graph activity flushing.
- *
  * @param {{ services: Record<string, any>, cwd?: string, conversationId?: string|null, flushActivity?: () => Promise<void> }} memory
  * @param {string} name
  * @param {Record<string, any>} [args]
@@ -115,8 +105,6 @@ function formatToolErrorResult(error) {
 }
 
 /**
- * Serve one newline-delimited JSON-RPC 2.0 MCP connection on stdio.
- *
  * @param {{
  *   input?: NodeJS.ReadableStream,
  *   output?: NodeJS.WritableStream,
@@ -139,7 +127,6 @@ export async function serveStdioMcp(options) {
     ((msg) => process.stderr.write(`${new Date().toISOString()} obsidian-mem(mcp): ${msg}\n`))
   const send = (msg) => output.write(`${JSON.stringify(msg)}\n`)
   const reply = (id, body) => send({ jsonrpc: '2.0', id, ...body })
-
   let nextId = 1
   /** @type {Map<any, (roots: string[]) => void>} */
   const pendingResponses = new Map()
@@ -147,7 +134,6 @@ export async function serveStdioMcp(options) {
   let pendingRoots = null
   /** @type {Map<string|number, AbortController>} */
   const inFlightCalls = new Map()
-
   const askRoots = () =>
     new Promise((resolveRoots) => {
       const id = nextId++
@@ -157,7 +143,6 @@ export async function serveStdioMcp(options) {
         if (pendingResponses.delete(id)) resolveRoots([])
       }, 2000).unref()
     })
-
   const awaitRoots = async () => {
     if (pendingRoots === null) return null
     const request = pendingRoots
@@ -165,10 +150,8 @@ export async function serveStdioMcp(options) {
     if (pendingRoots === request) pendingRoots = null
     return refreshed
   }
-
   const fixedWorkspace = () =>
     typeof options.fixedWorkspace === 'function' ? options.fixedWorkspace() : null
-
   const handle = async (message) => {
     const { id, method, params } = message
     if (id === undefined) {
@@ -181,7 +164,6 @@ export async function serveStdioMcp(options) {
       }
       return
     }
-
     if (method === 'initialize') {
       reply(id, {
         result: {
@@ -234,7 +216,6 @@ export async function serveStdioMcp(options) {
     }
     reply(id, { error: { code: -32601, message: `method not found: ${method}` } })
   }
-
   const lines = createInterface({ input, crlfDelay: Infinity })
   /** @type {any[]} */
   const queue = []
@@ -268,7 +249,6 @@ export async function serveStdioMcp(options) {
       if (next !== undefined) await handle(next)
     })
   })
-
   await new Promise((resolveClose) => lines.on('close', resolveClose))
   for (const controller of inFlightCalls.values()) controller.abort()
   await working

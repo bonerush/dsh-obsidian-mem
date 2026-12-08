@@ -18,9 +18,7 @@ import { resolveDshHome } from './config-store.mjs'
 import { createPanelRuntime } from './panel-host.mjs'
 import { listRecentSessions } from './session-store.mjs'
 
-/** SEP-1865 MCP App resource URI for the Obsidian Memory global sidebar & inline UI. */
 export const PANEL_RESOURCE_URI = 'ui://obsidian-mem/panel.html'
-/** MCP App tool names exposed alongside the six core DSH memory tools. */
 export const UI_TOOL_NAMES = Object.freeze(['mem_panel', 'mem_app_rpc'])
 const UI_TOOL_SET = new Set(UI_TOOL_NAMES)
 
@@ -275,7 +273,6 @@ ${readPanelCss()}
 `
 }
 
-/** List Antigravity MCP App tools (`mem_panel` entrypoint + `mem_app_rpc` app-only backend bridge). */
 export function listUiTools() {
   return [
     {
@@ -328,12 +325,10 @@ export function listUiTools() {
   ]
 }
 
-/** Return true when `name` is an internal or user-facing MCP App tool owned by this module. */
 export function isUiTool(name) {
   return UI_TOOL_SET.has(name)
 }
 
-/** Build and return the self-contained SEP-1865 MCP App HTML document. */
 export async function readPanelResourceHtml() {
   return (cachedPanelHtml ??= buildMcpAppHtml())
 }
@@ -348,18 +343,12 @@ function folderLabel(cwd) {
   return resolve(cwd).split(/[\\/]/u).filter(Boolean).pop() ?? cwd
 }
 
-/**
- * Create a lazy in-process bridge serving the Antigravity MCP App UI (`mem_panel` / `mem_app_rpc`).
- *
- * @param {object} options - host integration callbacks and paths.
- * @returns {{callTool: (name: string, args?: object) => Promise<object>, close: () => Promise<void>}} controller instance.
- */
+/** @param {object} options @returns {{callTool: (name: string, args?: object) => Promise<object>, close: () => Promise<void>}} */
 export function createMcpAppController(options) {
   const home = options.home ?? homedir()
   const dshHome = resolveDshHome(options.dshHome, home)
   const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
   let runtimePromise = null
-
   const getRuntime = () =>
     (runtimePromise ??= createPanelRuntime({
       home,
@@ -369,7 +358,6 @@ export function createMcpAppController(options) {
       startQueueWorker: false,
       now: options.now,
     }))
-
   async function resolveTargetSession({ sessionId = null, cwd = null } = {}) {
     const runtime = await getRuntime()
     const ctx = await options.resolveContext()
@@ -389,7 +377,6 @@ export function createMcpAppController(options) {
     )
     return { sessionId: info.sessionId ?? targetConv ?? null, cwd: info.cwd ?? targetCwd ?? null }
   }
-
   async function buildBootstrap() {
     const [activeSession, recentSessions, ctx] = await Promise.all([
       resolveTargetSession(),
@@ -424,7 +411,6 @@ export function createMcpAppController(options) {
     }
     return { activeSession, sessions }
   }
-
   async function dispatchPost(path, payload) {
     const runtime = await getRuntime()
     const reply = await runtime.dispatch(
@@ -435,7 +421,6 @@ export function createMcpAppController(options) {
     )
     return JSON.parse(reply.body)
   }
-
   return {
     async callTool(name, args = {}) {
       if (name === 'mem_panel') {

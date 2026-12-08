@@ -1,3 +1,4 @@
+// @ts-check
 import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 

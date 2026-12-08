@@ -17,8 +17,6 @@ import { wakeWorker } from './worker.mjs'
 export { PROTOCOL_VERSION, SERVER_INFO, jsonSchemaFor, listTools, openMemory }
 
 /**
- * Call one of the six plugin tools on an opened memory handle, waking the worker on retry.
- *
  * @param {object} memory
  * @param {string} name
  * @param {object} [args]
@@ -41,8 +39,6 @@ const warn = (message) =>
   process.stderr.write(`${new Date().toISOString()} obsidian-mem(mcp): ${message}\n`)
 
 /**
- * Serve the MCP stdio protocol on one connection.
- *
  * @param {{ input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, open?: Function }} [io]
  * @returns {Promise<{ close: Function }>}
  */
@@ -53,7 +49,6 @@ export async function serve(io = {}) {
   /** @type {string|null} */
   let settingsVersion = null
   let workspace = process.env.OBSIDIAN_MEM_CWD ?? null
-
   const openOnce = async (awaitRoots) => {
     const refreshed = await awaitRoots()
     if (refreshed !== null) workspace = refreshed[0] ?? process.env.OBSIDIAN_MEM_CWD ?? null
@@ -70,7 +65,6 @@ export async function serve(io = {}) {
     }
     return memory
   }
-
   return serveStdioMcp({
     input: io.input,
     output: io.output,

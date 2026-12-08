@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// Codex UserPromptSubmit hook adapter: shares promptRecall with DSH.
+
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -38,11 +38,9 @@ async function readSeen(path) {
 }
 
 /**
- * Answer one Codex `UserPromptSubmit` hook call.
- *
- * @param {string} raw - hook stdin.
- * @param {{out?: {write: Function}, err?: {write: Function}, open?: Function}} [io] - test seams.
- * @returns {Promise<object>} emitted protocol document.
+ * @param {string} raw
+ * @param {{out?: {write: Function}, err?: {write: Function}, open?: Function}} [io]
+ * @returns {Promise<object>}
  */
 export async function runHook(raw, io = {}) {
   const out = io.out ?? process.stdout,

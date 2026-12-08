@@ -1,5 +1,5 @@
 // @ts-check
-// Shared detached queue worker launcher, stale-aware PID lock, and bounded drain loop.
+
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
@@ -15,9 +15,8 @@ const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)
 
 /**
  * Spawn a detached Node queue worker preserving host proxy and Windows CA flags.
- *
  * @param {{ scriptPath: string, args?: string[], env?: NodeJS.ProcessEnv | Record<string, string|undefined>, spawnImpl?: typeof spawn }} options
- * @returns {boolean} true if spawned without throwing synchronously.
+ * @returns {boolean}
  */
 export function launchDetachedWorker({
   scriptPath,
@@ -65,11 +64,9 @@ export function isProcessAlive(pid) {
 }
 
 /**
- * Acquire a single-flight PID lock file atomically, reclaiming dead/stale locks once.
- *
  * @param {string} lockPath
  * @param {{ staleMs?: number, now?: () => number }} [options]
- * @returns {Promise<(() => Promise<void>)|null>} release callback, or `null` when busy.
+ * @returns {Promise<(() => Promise<void>)|null>}
  */
 export async function tryAcquirePidLock(
   lockPath,
@@ -103,8 +100,6 @@ export async function tryAcquirePidLock(
 }
 
 /**
- * Drain queued distillation jobs across bounded passes with per-project curation + review.
- *
  * @param {{
  *   getPass: (passIndex: number) => Promise<{ config: any, queueRoot: string, dataRoot: string, home: string, diagnostics?: any, services: Record<string, any>, llm: any }|null>,
  *   startedAt?: Map<string, number>,
@@ -136,19 +131,16 @@ export async function runWorkerDrainLoop(options) {
     warn,
     onAfterPass,
   } = options
-
   const loopStartedAt = now()
   let completed = 0
   let failed = 0
   let passes = 0
   let idleEmptyPasses = 0
   const processPending = /** @type {(opts: Record<string, any>) => Promise<any>} */ (processQueue)
-
   for (let passIndex = 0; passIndex < maxPasses; passIndex += 1) {
     const ctx = await getPass(passIndex)
     if (ctx === null) break
     const { config, queueRoot, dataRoot, home, diagnostics, services, llm } = ctx
-
     /** @type {Map<string, { project: any, paths: Set<string>, context: any }>} */
     const curationBatch = new Map()
     const onCurationCompleted =
@@ -164,7 +156,6 @@ export async function runWorkerDrainLoop(options) {
             curationBatch.set(project.projectId, entry)
           }
         : undefined
-
     passes += 1
     const pass = await processPending({
       queueRoot,
@@ -181,7 +172,6 @@ export async function runWorkerDrainLoop(options) {
     })
     completed += pass.completed ?? 0
     failed += pass.failed ?? 0
-
     if (curationBatch.size > 0) {
       const curationRunner = createAutoCurationRunner({
         config,
@@ -197,12 +187,10 @@ export async function runWorkerDrainLoop(options) {
         await curationRunner.curateChanged(item.project, [...item.paths], item.context)
       }
     }
-
     if (pass.nextDueAt === null) {
       if (idleEmptyPasses >= maxIdleEmptyPasses) break
       idleEmptyPasses += 1
     } else idleEmptyPasses = 0
-
     let waitMs =
       pass.nextDueAt === null
         ? emptyDelayMs
@@ -215,10 +203,8 @@ export async function runWorkerDrainLoop(options) {
       if (remaining <= 0) break
       waitMs = Math.min(waitMs, remaining)
     }
-
     await sleep(waitMs)
     if (typeof onAfterPass === 'function') await onAfterPass()
   }
-
   return { ran: true, completed, failed, passes }
 }

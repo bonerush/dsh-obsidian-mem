@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // @ts-check
-import { existsSync, promises as fs, realpathSync } from 'node:fs'
+import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { isMainEntry } from '../adapters/panel-shell.mjs'
+
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(HERE, '..')
-
 export const PLUGIN_SOURCE_DIR = join(HERE, 'plugin')
 export const DEFAULT_INSTALL_DIR = join(homedir(), '.gemini', 'config', 'plugins', 'obsidian-mem')
 export const ALLOWED_PLUGIN_KEYS = new Set([
@@ -24,7 +25,6 @@ export const ALLOWED_PLUGIN_KEYS = new Set([
 ])
 export const CANONICAL_SKILL_PATH = join(REPO, 'skills', 'obsidian-mem', 'SKILL.md')
 export const BUNDLED_SKILL_REL = join('skills', 'obsidian-mem', 'SKILL.md')
-
 const STATIC_ASSETS = [
   'plugin.json',
   'README.md',
@@ -40,7 +40,6 @@ const shellQuote = (arg) =>
     ? `"${String(arg).replaceAll('"', '\\"')}"`
     : `'${String(arg).replaceAll("'", "'\\''")}'`
 
-/** Build `mcp_config.json` pointing at this checkout's Node and `server.mjs`. */
 export function mcpConfig({
   nodePath = process.execPath,
   serverPath = join(HERE, 'server.mjs'),
@@ -48,7 +47,6 @@ export function mcpConfig({
   return { mcpServers: { 'obsidian-mem': { command: nodePath, args: [serverPath] } } }
 }
 
-/** Build root `hooks.json` for Antigravity native plugins. */
 export function hooksConfig({
   nodePath = process.execPath,
   hooksPath = join(HERE, 'hooks.mjs'),
@@ -65,7 +63,6 @@ export function hooksConfig({
   }
 }
 
-/** Generate `sidecars/memory-panel/main.mjs` source mounting `panel-host.mjs`. */
 export function sidecarMainSource({ panelHostPath = join(HERE, 'panel-host.mjs') } = {}) {
   const panelHostUrl = pathToFileURL(panelHostPath).href
   return [
@@ -119,13 +116,11 @@ async function syncCanonicalSkill(targetDir) {
   }
 }
 
-/** Generate `mcp_config.json`, `hooks.json`, `sidecars/memory-panel/main.mjs`, and sync canonical skill in checkout. */
 export async function prepareCheckout(options = {}) {
   await syncCanonicalSkill(PLUGIN_SOURCE_DIR)
   await writeGeneratedFiles(PLUGIN_SOURCE_DIR, options)
 }
 
-/** Copy the Antigravity plugin bundle into `targetDir` with checkout entrypoints. */
 export async function installPlugin({
   targetDir = DEFAULT_INSTALL_DIR,
   nodePath = process.execPath,
@@ -145,12 +140,10 @@ export async function installPlugin({
   return { targetDir: dest }
 }
 
-/** Validate an Antigravity plugin directory against manifest, asset, hook, and sidecar contracts. */
 export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
   const dir = resolve(targetDir)
   /** @type {string[]} */
   const found = []
-
   for (const rel of [
     ...STATIC_ASSETS,
     'mcp_config.json',
@@ -159,7 +152,6 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
   ]) {
     if (!existsSync(join(dir, rel))) found.push(`missing required file: ${rel}`)
   }
-
   if (existsSync(CANONICAL_SKILL_PATH) && existsSync(join(dir, BUNDLED_SKILL_REL))) {
     const [canon, bundled] = await Promise.all([
       fs.readFile(CANONICAL_SKILL_PATH, 'utf8'),
@@ -168,7 +160,6 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
     if (bundled !== canon)
       found.push(`${BUNDLED_SKILL_REL} is out of sync with skills/obsidian-mem/SKILL.md`)
   }
-
   const checkJson = async (rel, badPrefix, inspect) => {
     try {
       inspect(JSON.parse(await fs.readFile(join(dir, rel), 'utf8')))
@@ -176,14 +167,12 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
       found.push(`${rel} ${badPrefix}: ${/** @type {any} */ (error)?.message ?? String(error)}`)
     }
   }
-
   await checkJson('plugin.json', 'unreadable', (manifest) => {
     if (manifest?.name !== 'obsidian-mem') found.push('plugin.json name must be "obsidian-mem"')
     for (const key of Object.keys(manifest ?? {})) {
       if (!ALLOWED_PLUGIN_KEYS.has(key)) found.push(`plugin.json contains unsupported key: ${key}`)
     }
   })
-
   await checkJson('mcp_config.json', 'invalid', (mcp) => {
     const entry = mcp?.mcpServers?.['obsidian-mem']
     if (typeof entry?.command !== 'string' || !existsSync(entry.command)) {
@@ -193,7 +182,6 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
       found.push('mcp_config.json args[0] server script does not exist on disk')
     }
   })
-
   await checkJson('hooks.json', 'invalid', (hooks) => {
     const group = hooks?.['obsidian-mem']
     for (const ev of ['SessionStart', 'PreInvocation', 'Stop']) {
@@ -205,14 +193,12 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
       found.push('hooks.json missing PostToolUse matcher group')
     }
   })
-
   await checkJson(join('sidecars', 'memory-panel', 'sidecar.json'), 'invalid', (sidecar) => {
     if (sidecar?.has_web_ui !== true) found.push('sidecar.json must enable has_web_ui')
     if (sidecar?.ui_config?.views?.[0]?.entrypoint !== 'SIDECAR_UI_ENTRYPOINT_AUX_PANE') {
       found.push('sidecar.json view must target SIDECAR_UI_ENTRYPOINT_AUX_PANE')
     }
   })
-
   try {
     const mainText = await fs.readFile(join(dir, 'sidecars', 'memory-panel', 'main.mjs'), 'utf8')
     const expectedHref = pathToFileURL(join(HERE, 'panel-host.mjs')).href
@@ -221,17 +207,7 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
   } catch {
     // Covered by missing required file check.
   }
-
   return found
-}
-
-function isMainEntry() {
-  if (process.argv[1] === undefined) return false
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])
-  } catch {
-    return import.meta.url === pathToFileURL(process.argv[1]).href
-  }
 }
 
 async function main() {
@@ -264,4 +240,4 @@ async function main() {
   process.stdout.write(`antigravity-plugin: prepared checkout under ${PLUGIN_SOURCE_DIR}\n`)
 }
 
-if (isMainEntry()) await main()
+if (isMainEntry(import.meta.url)) await main()

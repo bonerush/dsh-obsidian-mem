@@ -1,5 +1,5 @@
 // @ts-check
-// Shared cross-process graph activity stores (SQLite for Codex, locked JSONL for Antigravity).
+
 import { promises as fs, mkdirSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -13,7 +13,6 @@ export const WORKSPACE_ACTIVITY_LIMIT = 80
 export const JSONL_ACTIVITY_LIMIT = 120
 export const JSONL_ACTIVITY_MAX_BYTES = 128 * 1024
 
-/** Filter non-empty string note paths up to a positive limit. */
 export function normalizeActivityPaths(paths, limit = WORKSPACE_ACTIVITY_LIMIT) {
   if (!Array.isArray(paths)) return []
   /** @type {string[]} */
@@ -28,8 +27,6 @@ export function normalizeActivityPaths(paths, limit = WORKSPACE_ACTIVITY_LIMIT) 
 }
 
 /**
- * Synchronous cross-process workspace graph activity store backed by SQLite (fail-open).
- *
  * @param {{ queueHome: string, cwd: string, ttlMs?: number, maxEntries?: number }} options
  * @returns {{ record: (paths: string[], kind: string) => void, since: (after: number) => { cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}> } }}
  */
@@ -41,7 +38,6 @@ export function createWorkspaceActivity({
 }) {
   const workspace = sha256Hex(resolve(cwd))
   const path = join(queueHome, 'activity.sqlite')
-
   function use(action) {
     mkdirSync(queueHome, { recursive: true, mode: 0o700 })
     const db = new DatabaseSync(path)
@@ -56,7 +52,6 @@ export function createWorkspaceActivity({
       db.close()
     }
   }
-
   return {
     record(paths, kind) {
       const notes = normalizeActivityPaths(paths, maxEntries)
@@ -153,8 +148,6 @@ async function writeJsonlAtomic(path, lines) {
 }
 
 /**
- * Append bounded graph activity events atomically under a private lock to a JSONL log.
- *
  * @param {{ root: string, path: string, paths: string[], kind: string, at?: number, maxBytes?: number, maxEntries?: number }} options
  * @returns {Promise<number>}
  */
@@ -181,8 +174,6 @@ export async function appendJsonlActivity({
 }
 
 /**
- * Read bounded graph activity events newer than `after` from a JSONL log.
- *
  * @param {{ root: string, path: string, after?: number, maxBytes?: number }} options
  * @returns {Promise<{cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}>}>}
  */

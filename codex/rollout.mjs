@@ -1,3 +1,4 @@
+// @ts-check
 import { open } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 
@@ -43,7 +44,6 @@ export async function readRootTurns(input) {
     ) {
       return null
     }
-
     const start = Math.max(headerEnd + 1, stat.size - TAIL_BYTES)
     const size = stat.size - start
     const { buffer: tail, bytesRead } = await file.read(Buffer.alloc(size), 0, size, start)

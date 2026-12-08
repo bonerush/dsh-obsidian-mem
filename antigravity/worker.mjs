@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
 import { spawn } from 'node:child_process'
-import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+
+import { isMainEntry } from '../adapters/panel-shell.mjs'
 
 import {
   launchDetachedWorker,
@@ -13,7 +14,7 @@ import {
   tryAcquirePidLock,
 } from '../adapters/worker-runtime.mjs'
 import { createDiagnostics } from '../lib/debug.js'
-import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
+import { openSafeDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { resolveDataRoot } from '../lib/paths.js'
 import { queueRootFor } from '../lib/pending.js'
 import { createMemoryServices } from '../lib/services.js'
@@ -40,8 +41,6 @@ const warn = (message) =>
   process.stderr.write(`${new Date().toISOString()} obsidian-mem(worker): ${message}\n`)
 
 /**
- * Drain due Antigravity capture/distillation jobs once under a single-flight PID lock.
- *
  * @param {object} [options]
  * @returns {Promise<{ran: boolean, reason?: string, completed: number, failed: number, passes: number}>}
  */
@@ -54,7 +53,6 @@ export async function drainAntigravityQueue(options = {}) {
   })
   const skipped = (reason) => ({ ran: false, reason, completed: 0, failed: 0, passes: 0 })
   if (releaseLock === null) return skipped('busy')
-
   /** @type {any} */
   let services = null
   try {
@@ -69,17 +67,10 @@ export async function drainAntigravityQueue(options = {}) {
       readCredential: options.readCredential,
     })
     if (llm === null) return skipped('no-route')
-
     applyRetrievalCredentialEnv(config, { dshHome, home, readCredential: options.readCredential })
-    let sink = null
-    try {
-      sink = openDiagnosticJournal({ dataRoot, config })
-    } catch {
-      // Optional journal.
-    }
+    const sink = openSafeDiagnosticJournal({ dataRoot, config })
     const diagnostics = createDiagnostics({ logger: { info: warn }, sink })
     services = createMemoryServices({ config, dataRoot, home, diagnostics })
-
     const queueRoot = queueRootFor(dataRoot)
     const maxPasses =
       Number.isInteger(options.maxPasses) && /** @type {number} */ (options.maxPasses) > 0
@@ -89,7 +80,6 @@ export async function drainAntigravityQueue(options = {}) {
       Number.isInteger(options.maxWaitMs) && /** @type {number} */ (options.maxWaitMs) >= 0
         ? /** @type {number} */ (options.maxWaitMs)
         : DEFAULT_MAX_WAIT_MS
-
     await recoverPending({ queueRoot, warn }).catch(() => {})
     return await runWorkerDrainLoop({
       maxPasses,
@@ -108,12 +98,7 @@ export async function drainAntigravityQueue(options = {}) {
   }
 }
 
-/**
- * Wake a detached Antigravity queue worker when `config.distill.transport === 'http'`.
- *
- * @param {object} [options]
- * @returns {boolean}
- */
+/** @param {object} [options] @returns {boolean} */
 export function wakeQueueWorker(options = {}) {
   const config = /** @type {any} */ (options.config)
   if (
@@ -152,13 +137,4 @@ function parseCliArgs(argv) {
   return opts
 }
 
-function isMainEntry() {
-  if (process.argv[1] === undefined) return false
-  try {
-    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])
-  } catch {
-    return import.meta.url === pathToFileURL(process.argv[1]).href
-  }
-}
-
-if (isMainEntry()) await drainAntigravityQueue(parseCliArgs(process.argv.slice(2)))
+if (isMainEntry(import.meta.url)) await drainAntigravityQueue(parseCliArgs(process.argv.slice(2)))

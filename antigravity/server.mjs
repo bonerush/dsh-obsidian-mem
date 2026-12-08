@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { homedir } from 'node:os'
 import { isAbsolute, relative, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 import {
   PROTOCOL_VERSION,
@@ -12,13 +10,12 @@ import {
   listTools,
   serveStdioMcp,
 } from '../adapters/mcp-server.mjs'
-import { validateConfig } from '../lib/config.js'
+import { isMainEntry } from '../adapters/panel-shell.mjs'
 import { createDiagnostics } from '../lib/debug.js'
-import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
-import { resolveDataRoot } from '../lib/paths.js'
+import { openSafeDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { createMemoryServices } from '../lib/tools.js'
 
-import { loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
+import { loadAntigravityConfig, loadEffectiveConfig, resolveRuntimeEnv } from './config-store.mjs'
 import { applyRetrievalCredentialEnv } from './credentials.mjs'
 import {
   PANEL_RESOURCE_URI,
@@ -35,53 +32,16 @@ export { PROTOCOL_VERSION, SERVER_INFO, callMemoryTool, jsonSchemaFor, listTools
 const warn = (message) =>
   process.stderr.write(`${new Date().toISOString()} obsidian-mem(ag-mcp): ${message}\n`)
 
-function resolveRuntimeEnv(options = {}) {
-  const home = options.home ?? homedir()
-  const dshHome = resolveDshHome(options.dshHome, home)
-  const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
-  const vaultPath = options.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
-  const rawBindHint = options.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
-  const bindHint =
-    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
-  return { home, dshHome, dataRoot, vaultPath, bindHint }
-}
-
-function buildEffectiveConfig(loaded, { vaultPath, bindHint }) {
-  const baseRaw =
-    loaded?.raw !== null && typeof loaded?.raw === 'object' && !Array.isArray(loaded.raw)
-      ? loaded.raw
-      : {}
-  const merged = {
-    ...baseRaw,
-    ...(vaultPath === undefined ? {} : { vaultPath }),
-    ...(bindHint === undefined ? {} : { bindHint }),
-  }
-  if (!loaded.valid && vaultPath === undefined && bindHint === undefined) {
-    throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
-  }
-  return validateConfig(merged)
-}
-
 /**
- * Open the memory service layer for one working directory, inheriting DSH YAML layers and private overrides.
- *
  * @param {object} [options]
  * @returns {Promise<{services: object, config: any, dataRoot: string, cwd: string, diagnostics: object, fingerprint: string, conversationId: string|null, flushActivity: () => Promise<void>}>}
  */
 export async function openMemory(options = {}) {
-  const { home, dshHome, dataRoot, vaultPath, bindHint } = resolveRuntimeEnv(options)
+  const { home, dshHome, dataRoot } = resolveRuntimeEnv(options)
   const cwd = options.cwd ?? process.env.OBSIDIAN_MEM_CWD ?? process.cwd()
-  const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
-  const config = buildEffectiveConfig(loaded, { vaultPath, bindHint })
+  const { config, fingerprint } = await loadAntigravityConfig(options)
   applyRetrievalCredentialEnv(config, { dshHome, home })
-
-  let sink = null
-  try {
-    sink = openDiagnosticJournal({ dataRoot, config })
-  } catch {
-    // Journal failures must not block tool execution.
-  }
-
+  const sink = openSafeDiagnosticJournal({ dataRoot, config })
   const diagnostics = createDiagnostics({
     logger: { info: (line) => process.stderr.write(`${line}\n`) },
     sink,
@@ -94,12 +54,10 @@ export async function openMemory(options = {}) {
       .finally(() => pendingActivity.delete(task))
     pendingActivity.add(task)
   }
-
   const kickQueueWorker =
     typeof options.kickQueueWorker === 'function'
       ? options.kickQueueWorker
       : () => wakeQueueWorker({ dshHome, dataRoot, home, profile: options.profile, config })
-
   const services = createMemoryServices({
     config,
     dataRoot,
@@ -115,7 +73,7 @@ export async function openMemory(options = {}) {
     dataRoot,
     cwd,
     diagnostics,
-    fingerprint: `${loaded.fingerprint}|${vaultPath ?? ''}|${bindHint ?? ''}`,
+    fingerprint,
     conversationId:
       typeof options.conversationId === 'string' && options.conversationId !== ''
         ? options.conversationId
@@ -127,8 +85,6 @@ export async function openMemory(options = {}) {
 }
 
 /**
- * Pool opened `createMemoryServices` handles across Antigravity workspaces with config hot-reload.
- *
  * @param {object} [defaults]
  * @param {(opts: object) => Promise<object>} [open]
  * @returns {{acquire: (opts: {cwd: string, conversationId?: string|null}) => Promise<object>, close: () => Promise<void>}}
@@ -137,7 +93,6 @@ export function createMemoryPool(defaults = {}, open = openMemory) {
   const { home, dshHome, dataRoot, vaultPath, bindHint } = resolveRuntimeEnv(defaults)
   /** @type {Map<string, any>} */
   const handles = new Map()
-
   return {
     async acquire({ cwd, conversationId = null }) {
       const targetCwd = resolve(cwd)
@@ -177,8 +132,6 @@ function sameOrNested(child, root) {
 }
 
 /**
- * Serve MCP JSON-RPC 2.0 on stdio, dynamically routing each call to the active workspace and conversation.
- *
  * @param {{input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, open?: (opts: object) => Promise<object>, dshHome?: string, dataRoot?: string, home?: string}} [io]
  * @returns {Promise<{close: () => Promise<void>}>}
  */
@@ -190,7 +143,6 @@ export async function serve(io = {}) {
   const fixedCwd = process.env.OBSIDIAN_MEM_CWD ?? null
   /** @type {string[]|null} */
   let clientRoots = null
-
   const resolveContext = async (awaitRoots) => {
     if (typeof awaitRoots === 'function') {
       const refreshed = await awaitRoots()
@@ -216,7 +168,6 @@ export async function serve(io = {}) {
     if (active?.cwd) return { cwd: active.cwd, conversationId: active.conversationId }
     return { cwd: process.cwd(), conversationId: fallbackId }
   }
-
   const getMcpApp = () =>
     (mcpApp ??= createMcpAppController({
       home,
@@ -225,12 +176,10 @@ export async function serve(io = {}) {
       resolveContext: () => resolveContext(undefined),
       getMemoryHandle: (opts) => pool.acquire(opts),
     }))
-
   const cleanup = async () => {
     if (mcpApp !== null) await mcpApp.close().catch(() => {})
     await pool.close()
   }
-
   const base = await serveStdioMcp({
     input: io.input,
     output: io.output,
@@ -278,7 +227,6 @@ export async function serve(io = {}) {
     },
     onClose: cleanup,
   })
-
   return {
     close: async () => {
       base.close()
@@ -287,7 +235,7 @@ export async function serve(io = {}) {
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainEntry(import.meta.url)) {
   serve().catch((error) => {
     warn(`fatal: ${error?.stack ?? error}`)
     process.exitCode = 1
