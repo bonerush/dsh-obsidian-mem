@@ -441,7 +441,8 @@ const BUDGETS = {
   // cursor paging for section "hot", and one shared `renderHotUnit` so the delivered
   // line, its version hash and the page cannot disagree. Measured 2068 formatted
   // lines; measured-plus-30 is 2143, rounded to 2150.
-  'lib/brief.js': 2150,
+  // Compressed in Stage 4 Wave 4B-1 (1085 measured; +30 = 1115 -> 1150).
+  'lib/brief.js': 1150,
   // The composition half extracted from `brief.js` (207 formatted lines measured;
   // measured-plus-30 is 237, which rounds up to 250). The budget fixpoint, the
   // section renderer and the footer are what a plain string can exercise, so they
@@ -512,7 +513,8 @@ const BUDGETS = {
   // place that can answer "are these trustworthy bytes?" without importing a view
   // concept. The lines are those two functions plus the module comment that says why
   // a damaged view is a cache miss where a damaged cursor is an error.
-  'lib/curation-state.js': 950,
+  // Compressed in Stage 4 Wave 4B-1 (425 measured; +30 = 455 -> 500).
+  'lib/curation-state.js': 500,
   // The Task 4 module (495 formatted lines at the Task 4 commit, 534 after the fix
   // round's comment corrections). Its measured-plus-30 rounded number would be 600;
   // 550 is deliberately inside that (measured plus 16), so — as with `brief.js` —
@@ -521,7 +523,8 @@ const BUDGETS = {
   // stored entry shape and its bounds, the exact-group rule re-applied over a merge
   // of two different sources, the merge itself, the all-members verification, and
   // the build's three cases — replace, merge, or refuse an incomplete backfill.
-  'lib/curation-view.js': 550,
+  // Compressed in Stage 4 Wave 4B-1 (235 measured; +30 = 265 -> 300).
+  'lib/curation-view.js': 300,
   // Raised from 900 in the Task 2 fix round, on the same measured-plus-30 rule
   // (987 lines at that commit; the 974 this comment first recorded was measured
   // before the round's own last edit). The review found three honesty gaps, and
@@ -599,7 +602,8 @@ const BUDGETS = {
   // `files` is null because a half-enumerated universe cannot judge links, and cursor
   // and restart guards that treat a deadline-stopped pass as incomplete. Splitting any
   // of it out would let one caller keep the old after-the-walk check.
-  'lib/curation-scan.js': 1450,
+  // Compressed in Stage 4 Wave 4B-1 (703 measured; +30 = 733 -> 750).
+  'lib/curation-scan.js': 750,
   // The Task 3 module, on the same measured-plus-30 rule (1113 formatted lines,
   // 1115 with the two-line comment that makes the listing order intentional).
   // What the size buys: two proposal kinds with different operations, four
@@ -623,9 +627,11 @@ const BUDGETS = {
   // 500 ms deadline leaves no link judged, without a resolver-truncated finding),
   // reconciliation walks the whole store instead of the newest-200 listing, and
   // both the writer and the reconciler derive a finding's paths through one helper.
-  'lib/curation-proposals.js': 1450,
+  // Compressed in Stage 4 Wave 4B-1 (734 measured; +30 = 764 -> 800).
+  'lib/curation-proposals.js': 800,
   'lib/curation-runner.js': 200,
-  'lib/session-planner.js': 1000,
+  // Compressed in Stage 4 Wave 4B-1 (606 measured; +30 = 636 -> 650).
+  'lib/session-planner.js': 650,
   // The Task 7 executor, on the same measured-plus-30-rounded-to-50 rule (608
   // formatted lines measured). What the lines buy: the operation ledger that refuses
   // anything but `create-separate` and `supersede`, the explicit request-field list
@@ -667,7 +673,8 @@ const BUDGETS = {
   // and `readProposalEvidence` — the one source re-read both the automatic judge and
   // the panel detail use, exported instead of copied so an approval and a preview
   // cannot verify different bytes.
-  'lib/curation-review.js': 1050,
+  // Compressed in Stage 4 Wave 4B-1 (599 measured; +30 = 629 -> 650).
+  'lib/curation-review.js': 650,
   // The model half of the review queue, registered on the measured-plus-30 rule
   // (881 formatted lines measured; measured-plus-30 is 911, rounded up to 950). What
   // the size buys: the strict verdict contract (one JSON object; unknown verdict,
@@ -684,7 +691,8 @@ const BUDGETS = {
   // whole-store reconciliation and its truncated signal, the sync-throw and
   // malformed-operation containment that keeps one bad row from aborting a pass,
   // and the shared reviewRouteOf predicate.
-  'lib/curation-auto.js': 1000,
+  // Compressed in Stage 4 Wave 4B-1 (433 measured; +30 = 463 -> 500).
+  'lib/curation-auto.js': 500,
   // The interactive command is mostly argument handling and the refusal text a
   // person reads; 223 lines is the measured size and 250 is the rule's number.
   'lib/curation-cli.js': 250,
@@ -794,7 +802,8 @@ const BUDGETS = {
   // remembered-route observation at the capture hand-off (one bounded map and one
   // fire-and-forget write). Measured 2267 formatted lines; measured-plus-30 is
   // 2297, rounded to 2300.
-  'lib/hooks.js': 2300,
+  // Compressed in Stage 4 Wave 4B-1 (804 measured; +30 = 834 -> 850).
+  'lib/hooks.js': 850,
   // Raised from 600 by the hot-zone deadlock fix (1069 formatted lines measured;
   // measured-plus-30 is 1099, which rounds up to 1100). What the 469 lines buy:
   // archival that can tell a pointer line from an entry — the reported bug, since
@@ -825,7 +834,8 @@ const BUDGETS = {
   // cleanup, which is why it is the larger file. The convention cursor is 261 lines;
   // 291 by the rule, rounded to 300.
   'lib/hot-delivery.js': 350,
-  'lib/delivery-state.js': 1200,
+  // Compressed in Stage 4 Wave 4B-1 (619 measured; +30 = 649 -> 650).
+  'lib/delivery-state.js': 650,
   // The private brief snapshot: identity check, bounded record, adoption probe
   // hash set, and the lazy GC. Measured 331, +30 = 361, rounded to 400.
   'lib/session-state.js': 400,
@@ -904,15 +914,18 @@ const BUDGETS = {
   'lib/panel-actions.js': 1000,
   // Explicit budget added in Wave 4A (266 measured; +30 = 296 -> 300).
   'lib/panel-copy.js': 300,
-  'lib/appraisal.js': 300,
+  // Compressed in Stage 4 Wave 4B-1 (181 measured; +30 = 211 -> 250).
+  'lib/appraisal.js': 250,
   // Measured 280 formatted lines; measured-plus-30 is 310, rounded to 350.
   // The collector owns the window, the 200-source/500 ms bound, the honest
   // incomplete reasons and the renderer; the service supplies every reader.
-  'lib/digest.js': 350,
+  // Compressed in Stage 4 Wave 4B-1 (255 measured; +30 = 285 -> 300).
+  'lib/digest.js': 300,
   // Measured 255 formatted lines; measured-plus-30 is 285, rounded to 300.
   // The writer owns the day-granular note projection, ownership proof, the
   // unchanged-byte no-op and the transaction request; the collector stays pure.
-  'lib/digest-write.js': 300,
+  // Compressed in Stage 4 Wave 4B-1 (167 measured; +30 = 197 -> 200).
+  'lib/digest-write.js': 200,
   // Measured 806 formatted lines; measured-plus-30 is 836, rounded up to 850.
   // The one module holds the three view components and their shared card kit;
   // the alternative was four assets and a second host-remount constraint.
@@ -1295,7 +1308,8 @@ const BUDGETS = {
   // (reviewRouteOf) replaces the trigger's own copy, so the panel's status, the
   // pass's gate and this trigger cannot disagree about whether the reviewer runs.
   'lib/index.js': 400,
-  'lib/lint.js': 1450,
+  // Compressed in Stage 4 Wave 4B-1 (943 measured; +30 = 973 -> 1000).
+  'lib/lint.js': 1000,
   // Raised from 1400 by Task 3 (1499 measured). The gate itself is deliberately
   // here rather than in a helper module: the decision is "is this candidate risky",
   // and it is only answerable beside the ownership pre-check and the duplicate
@@ -1512,7 +1526,8 @@ const BUDGETS = {
   // reconciliation hook `curateForBinding` runs after a pass records its findings —
   // the one call that keeps a fixed note's finding out of the queue forever. The
   // write itself stays in `curation-review`; this layer only composes and bounds.
-  'lib/services.js': 2450,
+  // Compressed in Stage 4 Wave 4B-1 (1360 measured; +30 = 1390 -> 1400).
+  'lib/services.js': 1400,
   // Raised from 2200 by Task 7 (2229 formatted lines measured; measured-plus-30
   // rounds up to 2300, which is this number — the entry above the old one had no
   // note of its own, so this number states the rule it follows). What the 29 lines
