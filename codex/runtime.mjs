@@ -7,11 +7,11 @@ import { validateConfig } from '../lib/config.js'
 import { createDiagnostics } from '../lib/debug.js'
 import { openDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { renameSyncWithRetry } from '../lib/fs-atomic.js'
+import { readDshCredential } from '../lib/model-egress.js'
 import { createHttpLlmRoute } from '../lib/model-transport.js'
 import { resolveDataRoot } from '../lib/paths.js'
 import { createMemoryServices } from '../lib/services.js'
 import { resolveBinding } from '../lib/vault.js'
-import { readDshCredential } from '../tools/embed-gateway/launch.mjs'
 import { workspaceActivity } from './activity.mjs'
 
 export function settingsPath(dataRoot) {

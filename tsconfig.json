@@ -21,6 +21,7 @@
     "lib/fs-atomic.js",
     "lib/git.js",
     "lib/index.js",
+    "lib/model-egress.js",
     "lib/naming.js",
     "lib/note-health.js",
     "lib/note-style.js",

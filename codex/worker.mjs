@@ -5,38 +5,28 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { processQueue, recoverPending } from '../lib/capture.js'
 import { autoReviewPendingProposals } from '../lib/curation-auto.js'
+import { resolveProxyEnv } from '../lib/model-egress.js'
 import { withVaultLock } from '../lib/transaction.js'
 import { distillRoute, openMemory, readSettings } from './runtime.mjs'
 
 export function wakeWorker(cwd) {
   // Preserve the host's network routing and Windows trust store for the model
   // process. Node otherwise ignores the HTTP(S)_PROXY environment by default.
+  const env = resolveProxyEnv(process.env)
   const flags = []
-  if (
-    process.allowedNodeEnvironmentFlags.has('--use-env-proxy') &&
-    process.env.NODE_USE_ENV_PROXY !== '0'
-  )
+  if (process.allowedNodeEnvironmentFlags.has('--use-env-proxy') && env.NODE_USE_ENV_PROXY !== '0')
     flags.push('--use-env-proxy')
   if (
     process.platform === 'win32' &&
     process.allowedNodeEnvironmentFlags.has('--use-system-ca') &&
-    process.env.NODE_USE_SYSTEM_CA !== '0'
+    env.NODE_USE_SYSTEM_CA !== '0'
   )
     flags.push('--use-system-ca')
-  const noProxy = [
-    process.env.no_proxy ?? process.env.NO_PROXY,
-    '127.0.0.1',
-    '::1',
-    '[::1]',
-    'localhost',
-  ]
-    .filter(Boolean)
-    .join(',')
   const child = spawn(process.execPath, [...flags, fileURLToPath(import.meta.url), cwd], {
     detached: true,
     windowsHide: true,
     stdio: 'ignore',
-    env: { ...process.env, NO_PROXY: noProxy, no_proxy: noProxy },
+    env,
   })
   child.on('error', () => {})
   child.unref()

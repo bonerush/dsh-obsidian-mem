@@ -11,6 +11,14 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Changed
+
+- Lift `readDshCredential` and `resolveProxyEnv` (`NODE_USE_ENV_PROXY`, Windows `NODE_USE_SYSTEM_CA`, and deduplicated loopback `NO_PROXY`/`no_proxy`) into `lib/model-egress.js` (`L0`), update `codex/` and `antigravity/` to consume them directly, and enforce cross-directory import boundaries across `lib/`, `codex/`, and `antigravity/` in `test/architecture.test.js`.
+
+### Removed
+
+- Retire `tools/embed-gateway/` (`apiStyle: 'openai'` and `lib/model-egress.js` supersede the standalone embedding shim; `tools/embed-server/` remains untouched).
+
 ## 3.0.0 — 2026-12-06
 
 ### Added

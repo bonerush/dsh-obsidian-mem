@@ -26,7 +26,7 @@
 // re-exports from eight modules — so the graph is built from the AST.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, posix, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
@@ -1356,11 +1356,10 @@ const BUDGETS = {
   // land here, because the contract that will read them is the one that must judge
   // them. Measured 847 formatted lines; measured-plus-30 is 877, rounded to 900.
   'lib/retrieval-provider.js': 900,
-  // The shared egress and credential rules (2026-11-09). Measured 202 formatted
-  // lines; measured-plus-30 rounds to 250. The rules are five small functions and
-  // their doc comments — there is no second copy anywhere, which is what the budget
-  // is protecting.
-  'lib/model-egress.js': 250,
+  // The shared egress, credential, and proxy rules (2026-11-09, expanded in Stage 4
+  // Wave 1 with readDshCredential and resolveProxyEnv from retired tools/embed-gateway).
+  // Measured 296 formatted lines; capped at 300 inside the measured-plus-30 ceiling.
+  'lib/model-egress.js': 300,
   // The OpenAI-compatible chat transport (2026-11-09). Measured 498 formatted lines;
   // measured-plus-30 is 528, rounded to 550. The SSE reader, the chunk assembly and
   // the three failure shapes are why it is not smaller.
@@ -1566,6 +1565,49 @@ function lineCount(path) {
   return text.endsWith('\n') ? text.split('\n').length - 1 : text.split('\n').length
 }
 
+/** Directories that `lib/*.js` must never import from. */
+const FORBIDDEN_LIB_TARGETS = new Set(['adapters', 'codex', 'antigravity', 'client', 'tools'])
+/** Host-adapter directories that must stay decoupled from `tools/` and each other's JS/MJS. */
+const ADAPTER_DIRS = new Set(['codex', 'antigravity'])
+
+/**
+ * Collect static, re-export, dynamic-import, and optional `require` specifiers from one source text.
+ *
+ * @param {string} source - the file's contents.
+ * @param {string} path - repository-relative path, for diagnostics.
+ * @param {{includeRequire?: boolean}} [options] - whether to inspect `require(...)` calls too.
+ * @returns {{specifiers: string[], problems: string[]}} literal specifiers and unreviewable syntax errors.
+ */
+function collectImports(source, path, { includeRequire = false } = {}) {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+  const specifiers = []
+  const problems = []
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      if (ts.isStringLiteral(node.moduleSpecifier)) specifiers.push(node.moduleSpecifier.text)
+      else problems.push(`${path}: a non-literal import specifier cannot be reviewed`)
+    }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [argument] = node.arguments
+      if (argument && ts.isStringLiteral(argument)) specifiers.push(argument.text)
+      else problems.push(`${path}: a dynamic import with a computed specifier cannot be reviewed`)
+    }
+    if (
+      includeRequire &&
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require'
+    ) {
+      const [argument] = node.arguments
+      if (argument && ts.isStringLiteral(argument)) specifiers.push(argument.text)
+      else problems.push(`${path}: a require call with a computed specifier cannot be reviewed`)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return { specifiers, problems }
+}
+
 /**
  * Local module edges of one source text.
  *
@@ -1574,36 +1616,102 @@ function lineCount(path) {
  * @returns {{edges: string[], problems: string[]}} local targets and hard problems.
  */
 function localEdges(source, path) {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+  const { specifiers, problems } = collectImports(source, path)
   const edges = []
-  const problems = []
-  const record = (node, specifier) => {
-    if (!specifier.startsWith('./') && !specifier.startsWith('../')) return
+  for (const specifier of specifiers) {
+    if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue
     if (!specifier.endsWith('.js')) {
       problems.push(`${path}: relative specifier that is not a .js module: ${specifier}`)
-      return
+      continue
     }
-    const name = specifier.slice(specifier.lastIndexOf('/') + 1, -3)
+    const resolved = posix.normalize(posix.join('lib', specifier))
+    if (!resolved.startsWith('lib/') || resolved.slice(4).includes('/')) {
+      problems.push(`${path}: imports ${specifier} outside lib/`)
+      continue
+    }
+    const name = resolved.slice(4, -3)
     if (!existsSync(join(LIB, `${name}.js`))) {
       problems.push(`${path}: imports ${specifier}, which does not exist`)
-      return
+      continue
     }
     edges.push(name)
   }
-  const visit = (node) => {
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      if (ts.isStringLiteral(node.moduleSpecifier)) record(node, node.moduleSpecifier.text)
-      else problems.push(`${path}: a non-literal import specifier cannot be reviewed`)
-    }
-    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      const [argument] = node.arguments
-      if (argument && ts.isStringLiteral(argument)) record(node, argument.text)
-      else problems.push(`${path}: a dynamic import with a computed specifier cannot be reviewed`)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
   return { edges, problems }
+}
+
+/**
+ * Check cross-directory import boundaries across `lib/*.js`, `codex/*.mjs`, and `antigravity/*.mjs`.
+ *
+ * @param {Array<{path: string, source: string}>} entries - repo-relative POSIX paths and file texts.
+ * @returns {string[]} one message per boundary violation.
+ */
+function crossDirectoryViolations(entries) {
+  const problems = []
+  for (const { path, source } of entries) {
+    const { specifiers, problems: parseProblems } = collectImports(source, path, {
+      includeRequire: true,
+    })
+    problems.push(...parseProblems)
+    const sourceDir = path.split('/')[0]
+    const sourceBase = posix.dirname(path)
+    for (const specifier of specifiers) {
+      if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+        const bareDir = specifier.split('/')[0]
+        if (sourceDir === 'lib' && FORBIDDEN_LIB_TARGETS.has(bareDir)) {
+          problems.push(`${path}: must not import ${specifier} (${bareDir}/ is forbidden)`)
+        } else if (ADAPTER_DIRS.has(sourceDir)) {
+          const peerDir = sourceDir === 'codex' ? 'antigravity' : 'codex'
+          if (bareDir === 'tools') {
+            problems.push(`${path}: must not import ${specifier} (tools/ is forbidden)`)
+          } else if (bareDir === peerDir && /\.(?:js|mjs)$/.test(specifier)) {
+            problems.push(`${path}: must not import ${specifier} (${peerDir}/ JS/MJS is forbidden)`)
+          }
+        }
+        continue
+      }
+      const target = posix.normalize(posix.join(sourceBase, specifier))
+      const targetDir = target.split('/')[0]
+      if (sourceDir === 'lib') {
+        if (FORBIDDEN_LIB_TARGETS.has(targetDir) || target.startsWith('..')) {
+          problems.push(`${path}: must not import ${specifier} (resolves to ${target})`)
+        }
+        continue
+      }
+      if (ADAPTER_DIRS.has(sourceDir)) {
+        const peerDir = sourceDir === 'codex' ? 'antigravity' : 'codex'
+        if (targetDir === 'tools') {
+          problems.push(`${path}: must not import ${specifier} (resolves to ${target})`)
+          continue
+        }
+        if (targetDir === peerDir) {
+          const ext = posix.extname(target)
+          if (ext === '.js' || ext === '.mjs' || ext === '') {
+            problems.push(`${path}: must not import ${specifier} (resolves to ${target})`)
+          }
+        }
+      }
+    }
+  }
+  return problems
+}
+
+/** Collect every top-level `lib/*.js`, `codex/*.mjs`, and `antigravity/*.mjs` file in the repo. */
+function boundaryEntries() {
+  const entries = []
+  for (const [directory, extensions] of [
+    ['lib', ['.js']],
+    ['codex', ['.js', '.mjs']],
+    ['antigravity', ['.js', '.mjs']],
+  ]) {
+    const fullDir = join(ROOT, directory)
+    if (!existsSync(fullDir)) continue
+    for (const name of readdirSync(fullDir).sort()) {
+      if (!extensions.some((ext) => name.endsWith(ext))) continue
+      const path = `${directory}/${name}`
+      entries.push({ path, source: readFileSync(join(ROOT, path), 'utf8') })
+    }
+  }
+  return entries
 }
 
 /**
@@ -1740,6 +1848,39 @@ test('localEdges refuses an unresolvable target and a computed specifier', () =>
   assert.equal(localEdges('const p = "./paths.js"; import(p)', 'lib/fixture.js').problems.length, 1)
 })
 
+test('crossDirectoryViolations rejects forbidden cross-directory imports and allows valid edges', () => {
+  const allowed = crossDirectoryViolations([
+    {
+      path: 'lib/a.js',
+      source: "import { x } from './b.js'\nimport { readFileSync } from 'node:fs'\n",
+    },
+    {
+      path: 'codex/runtime.mjs',
+      source:
+        "import { readDshCredential } from '../lib/model-egress.js'\nimport { a } from './activity.mjs'\n",
+    },
+    {
+      path: 'antigravity/panel-host.mjs',
+      source:
+        "import { readDshCredential } from '../lib/model-egress.js'\nimport '../codex/panel.css'\nimport { cfg } from './config-store.mjs'\n",
+    },
+  ])
+  assert.deepEqual(allowed, [])
+
+  const forbidden = crossDirectoryViolations([
+    { path: 'lib/a.js', source: "import '../adapters/shared.mjs'\n" },
+    { path: 'lib/b.js', source: "import '../codex/runtime.mjs'\n" },
+    { path: 'lib/c.js', source: "export { x } from '../antigravity/credentials.mjs'\n" },
+    { path: 'lib/d.js', source: "import '../client/graph-worker.js'\n" },
+    { path: 'lib/e.js', source: "await import('../tools/embed-server/serve.py')\n" },
+    { path: 'codex/x.mjs', source: "import '../tools/embed-gateway/launch.mjs'\n" },
+    { path: 'codex/y.mjs', source: "import '../antigravity/credentials.mjs'\n" },
+    { path: 'antigravity/x.mjs', source: "import '../tools/embed-gateway/launch.mjs'\n" },
+    { path: 'antigravity/y.mjs', source: "import '../codex/runtime.mjs'\n" },
+  ])
+  assert.equal(forbidden.length, 9, forbidden.join('\n'))
+})
+
 // ---------------------------------------------------------------------------
 // The checks, on this repository.
 // ---------------------------------------------------------------------------
@@ -1765,4 +1906,8 @@ test('every lib/ module is inside its approved size', () => {
     libModules().map((name) => [`lib/${name}.js`, lineCount(join(LIB, `${name}.js`))]),
   )
   assert.deepEqual(budgetViolations(actual, BUDGETS), [])
+})
+
+test('repo-wide cross-directory module boundaries hold', () => {
+  assert.deepEqual(crossDirectoryViolations(boundaryEntries()), [])
 })

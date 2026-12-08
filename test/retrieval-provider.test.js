@@ -9,14 +9,19 @@
 // case drives the built-in transport against a throwaway loopback server so the
 // production path is exercised too. No external host is ever contacted.
 import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { LOOPBACK_NO_PROXY, readDshCredential, resolveProxyEnv } from '../lib/model-egress.js'
 import {
   RetrievalProviderError,
   createRetrievalProvider,
   validateProviderConfig,
 } from '../lib/retrieval-provider.js'
+import { registerTreeCleanup } from './platform-capabilities.js'
 
 // A test-only model name and dimension. Nothing here chooses or ships a default
 // provider: an enabled service always names its own endpoint and fingerprint.
@@ -639,4 +644,92 @@ test('a credential is resolved at request time and never appears in any message'
     if (saved === undefined) delete process.env[KEY_ENV]
     else process.env[KEY_ENV] = saved
   }
+})
+
+test('readDshCredential reads scalar values only from refs: and fails closed', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'obsidian-mem-dsh-cred-'))
+  registerTreeCleanup(t, root)
+
+  const credFile = join(root, '.credentials.yaml')
+  writeFileSync(
+    credFile,
+    [
+      'topLevel: ignored-outside-refs',
+      'refs:',
+      '  PLAIN_KEY: plain-secret',
+      '  DOUBLE_QUOTED: "double-secret"',
+      "  SINGLE_QUOTED: 'single-secret'",
+      '  dotted.key-1: dot-dash-secret',
+      '  BLANK_VAL: ""',
+      'other:',
+      '  PLAIN_KEY: shadowed-outside-refs',
+      '  OUTSIDE_KEY: not-in-refs',
+      '',
+    ].join('\r\n'),
+    'utf8',
+  )
+
+  assert.equal(readDshCredential('PLAIN_KEY', credFile), 'plain-secret')
+  assert.equal(readDshCredential('DOUBLE_QUOTED', credFile), 'double-secret')
+  assert.equal(readDshCredential('SINGLE_QUOTED', credFile), 'single-secret')
+  assert.equal(readDshCredential('dotted.key-1', credFile), 'dot-dash-secret')
+  assert.equal(readDshCredential('BLANK_VAL', credFile), null)
+  assert.equal(readDshCredential('topLevel', credFile), null)
+  assert.equal(readDshCredential('OUTSIDE_KEY', credFile), null)
+  assert.equal(readDshCredential('MISSING_KEY', credFile), null)
+  assert.equal(readDshCredential('', credFile), null)
+  assert.equal(readDshCredential('PLAIN_KEY', join(root, 'does-not-exist.yaml')), null)
+
+  const noRefsFile = join(root, 'no-refs.yaml')
+  writeFileSync(noRefsFile, 'secrets:\n  PLAIN_KEY: wrong-section\n', 'utf8')
+  assert.equal(readDshCredential('PLAIN_KEY', noRefsFile), null)
+})
+
+test('resolveProxyEnv sets proxy, Windows CA, and deduplicated loopback NO_PROXY without mutating input', () => {
+  const input = { CUSTOM_VAR: 'keep-me' }
+  const snapshot = { ...input }
+
+  const winEnv = resolveProxyEnv(input, { platform: 'win32' })
+  assert.deepEqual(input, snapshot, 'input env must never be mutated')
+  assert.equal(winEnv.CUSTOM_VAR, 'keep-me')
+  assert.equal(winEnv.NODE_USE_ENV_PROXY, '1')
+  assert.equal(winEnv.NODE_USE_SYSTEM_CA, '1')
+  assert.equal(winEnv.NO_PROXY, LOOPBACK_NO_PROXY.join(','))
+  assert.equal(winEnv.no_proxy, winEnv.NO_PROXY)
+
+  const linuxEnv = resolveProxyEnv(input, { platform: 'linux' })
+  assert.equal(linuxEnv.NODE_USE_ENV_PROXY, '1')
+  assert.equal('NODE_USE_SYSTEM_CA' in linuxEnv, false)
+  assert.equal(linuxEnv.NO_PROXY, LOOPBACK_NO_PROXY.join(','))
+
+  // Explicit operator overrides are preserved, and blank values get defaults.
+  const disabled = resolveProxyEnv(
+    { NODE_USE_ENV_PROXY: '0', NODE_USE_SYSTEM_CA: '0' },
+    { platform: 'win32' },
+  )
+  assert.equal(disabled.NODE_USE_ENV_PROXY, '0')
+  assert.equal(disabled.NODE_USE_SYSTEM_CA, '0')
+
+  const blankOverrides = resolveProxyEnv(
+    { NODE_USE_ENV_PROXY: '  ', NODE_USE_SYSTEM_CA: '' },
+    { platform: 'win32' },
+  )
+  assert.equal(blankOverrides.NODE_USE_ENV_PROXY, '1')
+  assert.equal(blankOverrides.NODE_USE_SYSTEM_CA, '1')
+
+  // Existing no_proxy/NO_PROXY tokens are preserved and deduplicated, and the helper is idempotent.
+  const merged = resolveProxyEnv(
+    { no_proxy: ' , corp.internal, 127.0.0.1 ', NO_PROXY: '10.0.0.0/8, localhost' },
+    { platform: 'linux' },
+  )
+  assert.equal(merged.NO_PROXY, 'corp.internal,127.0.0.1,10.0.0.0/8,localhost,::1,[::1]')
+  assert.equal(merged.no_proxy, merged.NO_PROXY)
+  assert.deepEqual(resolveProxyEnv(merged, { platform: 'linux' }), merged)
+
+  // Empty lower-case no_proxy must not shadow NO_PROXY.
+  const emptyLower = resolveProxyEnv(
+    { no_proxy: '', NO_PROXY: 'intranet.local' },
+    { platform: 'linux' },
+  )
+  assert.equal(emptyLower.NO_PROXY, 'intranet.local,127.0.0.1,::1,[::1],localhost')
 })
