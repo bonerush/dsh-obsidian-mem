@@ -19,19 +19,6 @@ const BETA = '22222222-2222-4222-8222-222222222222'
 const A = 'Projects/alpha--11111111'
 const B = 'Projects/beta--22222222'
 
-/** `node:sqlite` is only required by the SQLite backend; the scan backend must work without it. */
-const HAS_SQLITE = await (async () => {
-  try {
-    const sqlite = await import('node:sqlite')
-    const db = new sqlite.DatabaseSync(':memory:')
-    db.exec('CREATE VIRTUAL TABLE probe USING fts5(x)')
-    db.close()
-    return true
-  } catch {
-    return false
-  }
-})()
-
 /** One note with the frontmatter the index reads (id, type, status, project, links). */
 function note(fields) {
   const body = (fields.links ?? []).map((target) => '[[' + target + ']]').join('\n') + '\n'
@@ -119,7 +106,7 @@ async function harness(t, backend) {
   return index
 }
 
-const BACKENDS = [['scan', 'scan backend'], ...(HAS_SQLITE ? [['sqlite', 'SQLite backend']] : [])]
+const BACKENDS = [['sqlite', 'SQLite backend']]
 
 for (const [backend, label] of BACKENDS) {
   test(`stats counts this project only (${label})`, async (t) => {
@@ -280,25 +267,8 @@ for (const [backend, label] of BACKENDS) {
   })
 }
 
-test(
-  'stats flow is identical across both backends',
-  { skip: HAS_SQLITE ? false : 'node:sqlite is unavailable on this host' },
-  async (t) => {
-    const scanIndex = await harness(t, 'scan')
-    const sqliteIndex = await harness(t, 'sqlite')
-    assert.deepEqual(
-      (await scanIndex.stats({ scope: 'project' })).flow,
-      (await sqliteIndex.stats({ scope: 'project' })).flow,
-    )
-    assert.deepEqual(
-      (await scanIndex.stats({ scope: 'all' })).flow,
-      (await sqliteIndex.stats({ scope: 'all' })).flow,
-    )
-  },
-)
-
 test('statusesForPaths reads every path it was given, once per unique path', async (t) => {
-  const index = await harness(t, 'scan')
+  const index = await harness(t, 'sqlite')
   const paths = Array.from({ length: MAX_STATUS_PATHS }, (_, i) => `${A}/Docs/f${i}.md`)
   const started = process.hrtime.bigint()
   const statuses = await index.statusesForPaths(paths)
@@ -309,7 +279,7 @@ test('statusesForPaths reads every path it was given, once per unique path', asy
 })
 
 test('a closed index refuses the batch read instead of answering nulls', async (t) => {
-  const index = await harness(t, 'scan')
+  const index = await harness(t, 'sqlite')
   await index.close()
   await assert.rejects(
     index.statusesForPaths([`${A}/Docs/f.md`]),
@@ -540,20 +510,3 @@ for (const [backend, label] of BACKENDS) {
       await assert.rejects(index.tagFrequencies({ scope: 'project', limit }), RangeError)
   })
 }
-
-test(
-  'activity and tagFrequencies agree across both backends',
-  { skip: HAS_SQLITE ? false : 'node:sqlite is unavailable on this host' },
-  async (t) => {
-    const scanIndex = await activityHarness(t, 'scan')
-    const sqliteIndex = await activityHarness(t, 'sqlite')
-    assert.deepEqual(
-      await scanIndex.activity({ scope: 'project', days: 30 }),
-      await sqliteIndex.activity({ scope: 'project', days: 30 }),
-    )
-    assert.deepEqual(
-      await scanIndex.tagFrequencies({ scope: 'all', limit: 20 }),
-      await sqliteIndex.tagFrequencies({ scope: 'all', limit: 20 }),
-    )
-  },
-)

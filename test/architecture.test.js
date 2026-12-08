@@ -123,12 +123,20 @@ const LAYERS = {
   // same event stream. Also read by the L1 failure-memory policy below distill:
   // this import-free event classifier belongs at L0 with the vocabulary leaves.
   // The filesystem primitives every durable writer shares (2026-10-28). A leaf
-  // with no repository import, which is what lets the seven writers that had each
-  // grown a private "temporary → fsync → rename → directory fsync" copy point down
-  // at one definition instead of drifting: Windows fails that rename with EPERM
-  // while another handle still holds the destination, and NTFS has no POSIX mode
-  // bits, so both facts belong in exactly one module.
+  // with no repository import, which is what lets `private-state` and durable
+  // writers point down at one definition of temp→fsync→rename→dir-fsync and
+  // Windows EPERM retry instead of drifting.
   'fs-atomic': 0,
+  // Shared private-state JSON I/O and canonical serializer (2026-12-09). L1
+  // because it composes `fs-atomic` (L0) with 0700/0600 modes and symlink
+  // refusal so the store modules below it do not carry private JSON copies.
+  'private-state': 1,
+  // Shared tool-free LLM stream collector and refusal guard for `distill` and
+  // `curation-auto`. Sits at L0 with no repository imports.
+  'llm-stream': 0,
+  // Shared bounded, sorted vault Markdown walker for `index-db`, `lint`,
+  // `curation-scan`, `brief`, `frontmatter`, and `memory`. Sits at L0.
+  'vault-walk': 0,
   'failure-streak': 0,
   // The unbound-session notice: which refusal reasons get one injected hint, and
   // the wording of each. A leaf with no repository import at all — deliberately,
@@ -151,12 +159,10 @@ const LAYERS = {
   // lateral edge into `index-db` (L2) that a same-file tokenizer would create.
   'index-text': 0,
   // The hybrid recall store (2026-11-02): one JSON file per vault+model, read at
-  // query time and rebuilt from hashes. L1 because it imports only the atomic
-  // primitives in ./fs-atomic.js (L0); its writer is local rather than
-  // ./receipts.js's because that module is L2 and a sideways edge would be
-  // refused by this very table. Nothing above it changes layer: ./search.js (L3)
-  // will read the store through an injected interface, not the other way round.
-  'embedding-store': 1,
+  // query time and rebuilt from hashes. L2 because it imports `private-state`
+  // (L1) and `fs-atomic` (L0); nothing above it changes layer since
+  // `hybrid-recall` sits at L3 and `./search.js` reads through an injected seam.
+  'embedding-store': 2,
   // The hybrid shortlist: a lexical guard, weighted reciprocal-rank fusion and a
   // cosine shortlist over an injected vector map. L2, not L3: it imports the RRF
   // constant from retrieval-rank (L1) and nothing from search (L3) - search calls
@@ -288,17 +294,16 @@ const LAYERS = {
   // DSH's own Plugins page. The fence-header constants are imported from
   // `panel-route` (L2) instead of being copied, so L3 is the first layer above them;
   // `route-guard` (L0), `config` (L1) and `fs-atomic` (L0) all point downward too.
-  'panel-route': 2,
-  'settings-route': 3,
+  'panel-route': 3,
+  'settings-route': 4,
   // The panel's dialog copy is a vocabulary leaf like `hot-text` and `locale`:
   // import-free, one sentence per locale, read by `panel-actions` so a
   // translation never touches the mutation state machine.
   'panel-copy': 0,
-  // The v0.4 confirmed-mutation state machine imports `node:crypto` and now
-  // composes the locale vocabulary and the dialog copy (both L0); the route
-  // passes the services and the preview clock in, so it still invents no
-  // service-layer dependency. Raised from 0 to 1 by the English dialog copy.
-  'panel-actions': 1,
+  // The v0.4 confirmed-mutation state machine composes `private-state` (L1),
+  // locale, and dialog copy (L0); `panel-route` (L3) and `settings-route` (L4)
+  // sit cleanly above it. Raised from 1 to 2 for `private-state` (L1).
+  'panel-actions': 2,
   appraisal: 1,
   // The deterministic digest collector is injection-only: no repository import,
   // no filesystem of its own, and the service owns both readers.
@@ -717,6 +722,15 @@ const BUDGETS = {
   // measured-plus-30 rule (329 formatted lines measured, so 359 + rounding to 400)
   // rather than a guess; a fourth primitive is a decision to argue with this line.
   'lib/fs-atomic.js': 400,
+  // Shared private-state JSON I/O and canonical serializer (285 formatted lines;
+  // measured-plus-30 is 315, rounded to 350).
+  'lib/private-state.js': 350,
+  // Shared tool-free LLM stream collector (222 formatted lines; measured-plus-30
+  // is 252, rounded to 300).
+  'lib/llm-stream.js': 300,
+  // Shared bounded vault Markdown walker (150 formatted lines; measured-plus-30 is
+  // 180, rounded to 200).
+  'lib/vault-walk.js': 200,
   'lib/failure-streak.js': 550,
   // Recording is an independent pure policy below distill; no vault I/O or writer.
   'lib/failure-memory.js': 175,
@@ -1112,11 +1126,9 @@ const BUDGETS = {
   // rounded up to 2800, and the entry is left at 2900 rather than 2800 because the
   // next reader this file grows should not need an accounting round to land. The
   // gap is headroom on a file that just lost 131 lines, not standing debt.
-  // Raised to 3000 by the retrieval: frontmatter surface — schema v2, the
-  // retrieval column, the token-stream flattening and the sqlite fallback token
-  // set. Measured 2926 formatted lines; measured-plus-30 is 2956, rounded up to
-  // 3000 so the 600-code-point flattening rule keeps its breathing room.
-  'lib/index-db.js': 3000,
+  // Lowered from 3000 after removing the scan fallback and extracting the shared
+  // vault walker (2562 formatted lines; measured-plus-30 is 2592, rounded to 2600).
+  'lib/index-db.js': 2600,
   // The extracted 概览 projections. Measured 207 formatted lines; measured-plus-30
   // is 237, rounded up to 250. It is a move, not new surface: the code left
   // `index-db` and arrived here, and the two backends now call it.
