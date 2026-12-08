@@ -8,12 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(HERE, '..')
 
-/** Checkout bundle root for Antigravity plugin static & generated assets. */
 export const PLUGIN_SOURCE_DIR = join(HERE, 'plugin')
-/** Target install directory inside Antigravity's native global plugins tree. */
 export const DEFAULT_INSTALL_DIR = join(homedir(), '.gemini', 'config', 'plugins', 'obsidian-mem')
-
-/** Official schema-enforced top-level keys accepted in `plugin.json`. */
 export const ALLOWED_PLUGIN_KEYS = new Set([
   'name',
   'displayName',
@@ -26,10 +22,7 @@ export const ALLOWED_PLUGIN_KEYS = new Set([
   'repository',
   'disabled',
 ])
-
-/** Canonical DSH portable methodology skill copied 1:1 into Antigravity. */
 export const CANONICAL_SKILL_PATH = join(REPO, 'skills', 'obsidian-mem', 'SKILL.md')
-/** Bundle path for the synced skill inside `antigravity/plugin/`. */
 export const BUNDLED_SKILL_REL = join('skills', 'obsidian-mem', 'SKILL.md')
 
 const STATIC_ASSETS = [
@@ -42,94 +35,37 @@ const STATIC_ASSETS = [
   'sidecars/memory-panel/sidecar.json',
 ]
 
-function shellQuote(arg) {
-  if (process.platform === 'win32') {
-    return `"${String(arg).replaceAll('"', '\\"')}"`
-  }
-  return `'${String(arg).replaceAll("'", "'\\''")}'`
-}
+const shellQuote = (arg) =>
+  process.platform === 'win32'
+    ? `"${String(arg).replaceAll('"', '\\"')}"`
+    : `'${String(arg).replaceAll("'", "'\\''")}'`
 
-function buildHookCommand(nodePath, scriptPath) {
-  return `${shellQuote(nodePath)} ${shellQuote(scriptPath)}`
-}
-
-/**
- * Build the `mcp_config.json` document pointing at this checkout's Node & `server.mjs`.
- *
- * @param {{nodePath?: string, serverPath?: string}} [options] - path overrides.
- * @returns {object} Antigravity MCP config object.
- */
+/** Build `mcp_config.json` pointing at this checkout's Node and `server.mjs`. */
 export function mcpConfig({
   nodePath = process.execPath,
   serverPath = join(HERE, 'server.mjs'),
 } = {}) {
-  return {
-    mcpServers: {
-      'obsidian-mem': {
-        command: nodePath,
-        args: [serverPath],
-      },
-    },
-  }
+  return { mcpServers: { 'obsidian-mem': { command: nodePath, args: [serverPath] } } }
 }
 
-/**
- * Build the root `hooks.json` document for Antigravity native plugins.
- *
- * @param {{nodePath?: string, hooksPath?: string}} [options] - path overrides.
- * @returns {object} Antigravity `hooks.json` object.
- */
+/** Build root `hooks.json` for Antigravity native plugins. */
 export function hooksConfig({
   nodePath = process.execPath,
   hooksPath = join(HERE, 'hooks.mjs'),
 } = {}) {
-  const command = buildHookCommand(nodePath, hooksPath)
+  const command = `${shellQuote(nodePath)} ${shellQuote(hooksPath)}`
+  const hook = (timeout = 15) => ({ type: 'command', command, timeout })
   return {
     'obsidian-mem': {
-      SessionStart: [
-        {
-          type: 'command',
-          command,
-          timeout: 15,
-        },
-      ],
-      PreInvocation: [
-        {
-          type: 'command',
-          command,
-          timeout: 15,
-        },
-      ],
-      PostToolUse: [
-        {
-          matcher: '*',
-          hooks: [
-            {
-              type: 'command',
-              command,
-              timeout: 15,
-            },
-          ],
-        },
-      ],
-      Stop: [
-        {
-          type: 'command',
-          command,
-          timeout: 30,
-        },
-      ],
+      SessionStart: [hook()],
+      PreInvocation: [hook()],
+      PostToolUse: [{ matcher: '*', hooks: [hook()] }],
+      Stop: [hook(30)],
     },
   }
 }
 
-/**
- * Generate the entrypoint module (`sidecars/memory-panel/main.mjs`) that imports
- * `sidecar_sdk` (resolved via Antigravity's ESM loader) and mounts `panel-host.mjs`.
- *
- * @param {{panelHostPath?: string}} [options] - optional override for checkout host module path.
- * @returns {string} ES module JavaScript source.
- */
+/** Generate `sidecars/memory-panel/main.mjs` source mounting `panel-host.mjs`. */
 export function sidecarMainSource({ panelHostPath = join(HERE, 'panel-host.mjs') } = {}) {
   const panelHostUrl = pathToFileURL(panelHostPath).href
   return [
@@ -153,18 +89,24 @@ export function sidecarMainSource({ panelHostPath = join(HERE, 'panel-host.mjs')
 }
 
 async function writeGeneratedFiles(targetDir, options = {}) {
-  const mcp = mcpConfig(options)
-  const hooks = hooksConfig(options)
-  const sidecarMain = sidecarMainSource(options)
-
   await fs.mkdir(join(targetDir, 'sidecars', 'memory-panel'), { recursive: true })
-  await fs.writeFile(
-    join(targetDir, 'mcp_config.json'),
-    `${JSON.stringify(mcp, null, 2)}\n`,
-    'utf8',
-  )
-  await fs.writeFile(join(targetDir, 'hooks.json'), `${JSON.stringify(hooks, null, 2)}\n`, 'utf8')
-  await fs.writeFile(join(targetDir, 'sidecars', 'memory-panel', 'main.mjs'), sidecarMain, 'utf8')
+  await Promise.all([
+    fs.writeFile(
+      join(targetDir, 'mcp_config.json'),
+      `${JSON.stringify(mcpConfig(options), null, 2)}\n`,
+      'utf8',
+    ),
+    fs.writeFile(
+      join(targetDir, 'hooks.json'),
+      `${JSON.stringify(hooksConfig(options), null, 2)}\n`,
+      'utf8',
+    ),
+    fs.writeFile(
+      join(targetDir, 'sidecars', 'memory-panel', 'main.mjs'),
+      sidecarMainSource(options),
+      'utf8',
+    ),
+  ])
 }
 
 async function syncCanonicalSkill(targetDir) {
@@ -172,64 +114,41 @@ async function syncCanonicalSkill(targetDir) {
   const dest = join(targetDir, BUNDLED_SKILL_REL)
   await fs.mkdir(dirname(dest), { recursive: true })
   const canonical = await fs.readFile(CANONICAL_SKILL_PATH, 'utf8')
-  const existing = existsSync(dest) ? await fs.readFile(dest, 'utf8') : null
-  if (existing !== canonical) {
+  if (!existsSync(dest) || (await fs.readFile(dest, 'utf8')) !== canonical) {
     await fs.writeFile(dest, canonical, 'utf8')
   }
 }
 
-/**
- * Generate `mcp_config.json`, `hooks.json`, and `sidecars/memory-panel/main.mjs`
- * inside `antigravity/plugin/` so `--check` and local testing match this checkout.
- * Also syncs `skills/obsidian-mem/SKILL.md` verbatim into the bundle.
- *
- * @param {{nodePath?: string}} [options] - Node executable override.
- * @returns {Promise<void>} resolves once generated files are written.
- */
+/** Generate `mcp_config.json`, `hooks.json`, `sidecars/memory-panel/main.mjs`, and sync canonical skill in checkout. */
 export async function prepareCheckout(options = {}) {
   await syncCanonicalSkill(PLUGIN_SOURCE_DIR)
   await writeGeneratedFiles(PLUGIN_SOURCE_DIR, options)
 }
 
-/**
- * Copy the Antigravity plugin bundle into `targetDir` (default
- * `~/.gemini/config/plugins/obsidian-mem`) and generate absolute checkout entrypoints.
- *
- * @param {{targetDir?: string, nodePath?: string}} [options] - destination and Node override.
- * @returns {Promise<{targetDir: string}>} installation summary.
- */
+/** Copy the Antigravity plugin bundle into `targetDir` with checkout entrypoints. */
 export async function installPlugin({
   targetDir = DEFAULT_INSTALL_DIR,
   nodePath = process.execPath,
 } = {}) {
   const dest = resolve(targetDir)
   await syncCanonicalSkill(PLUGIN_SOURCE_DIR)
-  // Refuse overwriting an unexpected non-plugin folder by removing only our managed subdirs.
   await fs.mkdir(dest, { recursive: true })
   for (const managedDir of ['assets', 'rules', 'skills', 'sidecars']) {
     await fs.rm(join(dest, managedDir), { recursive: true, force: true })
   }
-
   for (const rel of STATIC_ASSETS) {
-    const src = join(PLUGIN_SOURCE_DIR, rel)
     const dst = join(dest, rel)
     await fs.mkdir(dirname(dst), { recursive: true })
-    await fs.copyFile(src, dst)
+    await fs.copyFile(join(PLUGIN_SOURCE_DIR, rel), dst)
   }
-
   await writeGeneratedFiles(dest, { nodePath })
   return { targetDir: dest }
 }
 
-/**
- * Validate an Antigravity plugin directory (`plugin.json` strict keys, required assets,
- * generated MCP/Hooks/Sidecar wiring pointing to existing checkout targets).
- *
- * @param {{targetDir?: string}} [options] - plugin directory to validate.
- * @returns {Promise<string[]>} human-readable list of problems (empty when valid).
- */
+/** Validate an Antigravity plugin directory against manifest, asset, hook, and sidecar contracts. */
 export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
   const dir = resolve(targetDir)
+  /** @type {string[]} */
   const found = []
 
   for (const rel of [
@@ -238,37 +157,34 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
     'hooks.json',
     'sidecars/memory-panel/main.mjs',
   ]) {
-    if (!existsSync(join(dir, rel))) {
-      found.push(`missing required file: ${rel}`)
-    }
+    if (!existsSync(join(dir, rel))) found.push(`missing required file: ${rel}`)
   }
 
   if (existsSync(CANONICAL_SKILL_PATH) && existsSync(join(dir, BUNDLED_SKILL_REL))) {
-    const [canonicalSkill, bundledSkill] = await Promise.all([
+    const [canon, bundled] = await Promise.all([
       fs.readFile(CANONICAL_SKILL_PATH, 'utf8'),
       fs.readFile(join(dir, BUNDLED_SKILL_REL), 'utf8'),
     ])
-    if (bundledSkill !== canonicalSkill) {
+    if (bundled !== canon)
       found.push(`${BUNDLED_SKILL_REL} is out of sync with skills/obsidian-mem/SKILL.md`)
+  }
+
+  const checkJson = async (rel, badPrefix, inspect) => {
+    try {
+      inspect(JSON.parse(await fs.readFile(join(dir, rel), 'utf8')))
+    } catch (error) {
+      found.push(`${rel} ${badPrefix}: ${/** @type {any} */ (error)?.message ?? String(error)}`)
     }
   }
 
-  try {
-    const manifest = JSON.parse(await fs.readFile(join(dir, 'plugin.json'), 'utf8'))
-    if (manifest?.name !== 'obsidian-mem') {
-      found.push('plugin.json name must be "obsidian-mem"')
-    }
+  await checkJson('plugin.json', 'unreadable', (manifest) => {
+    if (manifest?.name !== 'obsidian-mem') found.push('plugin.json name must be "obsidian-mem"')
     for (const key of Object.keys(manifest ?? {})) {
-      if (!ALLOWED_PLUGIN_KEYS.has(key)) {
-        found.push(`plugin.json contains unsupported key: ${key}`)
-      }
+      if (!ALLOWED_PLUGIN_KEYS.has(key)) found.push(`plugin.json contains unsupported key: ${key}`)
     }
-  } catch (error) {
-    found.push(`plugin.json unreadable: ${error?.message ?? String(error)}`)
-  }
+  })
 
-  try {
-    const mcp = JSON.parse(await fs.readFile(join(dir, 'mcp_config.json'), 'utf8'))
+  await checkJson('mcp_config.json', 'invalid', (mcp) => {
     const entry = mcp?.mcpServers?.['obsidian-mem']
     if (typeof entry?.command !== 'string' || !existsSync(entry.command)) {
       found.push('mcp_config.json command binary does not exist on disk')
@@ -276,12 +192,9 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
     if (!Array.isArray(entry?.args) || !existsSync(entry.args[0] ?? '')) {
       found.push('mcp_config.json args[0] server script does not exist on disk')
     }
-  } catch (error) {
-    found.push(`mcp_config.json invalid: ${error?.message ?? String(error)}`)
-  }
+  })
 
-  try {
-    const hooks = JSON.parse(await fs.readFile(join(dir, 'hooks.json'), 'utf8'))
+  await checkJson('hooks.json', 'invalid', (hooks) => {
     const group = hooks?.['obsidian-mem']
     for (const ev of ['SessionStart', 'PreInvocation', 'Stop']) {
       if (!Array.isArray(group?.[ev]) || typeof group[ev][0]?.command !== 'string') {
@@ -291,35 +204,24 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
     if (!Array.isArray(group?.PostToolUse) || group.PostToolUse[0]?.matcher !== '*') {
       found.push('hooks.json missing PostToolUse matcher group')
     }
-  } catch (error) {
-    found.push(`hooks.json invalid: ${error?.message ?? String(error)}`)
-  }
+  })
 
-  try {
-    const sidecar = JSON.parse(
-      await fs.readFile(join(dir, 'sidecars', 'memory-panel', 'sidecar.json'), 'utf8'),
-    )
-    if (sidecar?.has_web_ui !== true) {
-      found.push('sidecar.json must enable has_web_ui')
-    }
+  await checkJson(join('sidecars', 'memory-panel', 'sidecar.json'), 'invalid', (sidecar) => {
+    if (sidecar?.has_web_ui !== true) found.push('sidecar.json must enable has_web_ui')
     if (sidecar?.ui_config?.views?.[0]?.entrypoint !== 'SIDECAR_UI_ENTRYPOINT_AUX_PANE') {
       found.push('sidecar.json view must target SIDECAR_UI_ENTRYPOINT_AUX_PANE')
     }
-  } catch (error) {
-    found.push(`sidecar.json invalid: ${error?.message ?? String(error)}`)
-  }
+  })
 
   try {
     const mainText = await fs.readFile(join(dir, 'sidecars', 'memory-panel', 'main.mjs'), 'utf8')
     const expectedHref = pathToFileURL(join(HERE, 'panel-host.mjs')).href
-    if (!mainText.includes(expectedHref)) {
+    if (!mainText.includes(expectedHref))
       found.push(`sidecars/memory-panel/main.mjs does not reference ${expectedHref}`)
-    }
   } catch {
-    // Already captured by missing file check.
+    // Covered by missing required file check.
   }
 
-  void REPO
   return found
 }
 
@@ -344,11 +246,11 @@ async function main() {
     process.stdout.write(`antigravity-plugin: ok (${PLUGIN_SOURCE_DIR})\n`)
     return
   }
-
   if (args.includes('--install')) {
     const idx = args.indexOf('--target')
-    const targetDir = idx >= 0 && args[idx + 1] ? args[idx + 1] : DEFAULT_INSTALL_DIR
-    const res = await installPlugin({ targetDir })
+    const res = await installPlugin({
+      targetDir: idx >= 0 && args[idx + 1] ? args[idx + 1] : DEFAULT_INSTALL_DIR,
+    })
     const issues = await problems({ targetDir: res.targetDir })
     if (issues.length > 0) {
       for (const issue of issues) process.stderr.write(`install verification failed: ${issue}\n`)
@@ -358,11 +260,8 @@ async function main() {
     process.stdout.write(`antigravity-plugin: installed to ${res.targetDir}\n`)
     return
   }
-
   await prepareCheckout()
   process.stdout.write(`antigravity-plugin: prepared checkout under ${PLUGIN_SOURCE_DIR}\n`)
 }
 
-if (isMainEntry()) {
-  await main()
-}
+if (isMainEntry()) await main()

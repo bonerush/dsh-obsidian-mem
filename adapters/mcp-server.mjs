@@ -1,19 +1,14 @@
 // @ts-check
-// Shared stdio JSON-RPC MCP transport, JSON Schema derivation, strict
-// tool execution delegation (`executeMemoryTool`), and `roots/list` handshake
-// used by `codex/server.mjs` and `antigravity/server.mjs`.
+// Shared stdio JSON-RPC MCP transport, schema builder, and strict tool dispatch.
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 import { executeMemoryTool } from '../lib/tool-registry.js'
 import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tool-schema.js'
 
-/** The MCP protocol revision advertised by shared stdio servers. */
 export const PROTOCOL_VERSION = '2025-06-18'
-/** Shared server metadata returned during MCP `initialize`. */
 export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '3.0.0' })
 
-/** Canonical concise MCP descriptions for the six shared memory tools. */
 export const TOOL_DESCRIPTIONS = Object.freeze({
   mem_search:
     'Search project memory and return ranked notes with their vault-relative paths. Defaults to the project bound to the current working directory; scope "global" covers Methods/ and _meta/user.md, "all" crosses projects.',
@@ -28,11 +23,13 @@ export const TOOL_DESCRIPTIONS = Object.freeze({
     'Vault maintenance: lint, index status/rebuild, bind (show/local/fork/retain), the project list, promote a note into Methods/, the pending job queue, curation (operation "status" reads the private cursor and review queue, "scan" runs one bounded pass), and diagnostics (a bounded, content-free ring of this process\'s decisions; it empties on restart).',
 })
 
+const SCHEMA_KEYS = ['items', 'enum', 'default', 'description']
+
 /**
  * Convert one `TOOL_PARAMETERS` entry into strict JSON Schema (`additionalProperties: false`).
  *
- * @param {Record<string, any>} params - one entry of `TOOL_PARAMETERS`.
- * @returns {object} JSON Schema object for MCP `inputSchema`.
+ * @param {Record<string, any>} params - tool parameter definitions.
+ * @returns {object} JSON Schema for MCP `inputSchema`.
  */
 export function jsonSchemaFor(params) {
   /** @type {Record<string, any>} */
@@ -41,22 +38,15 @@ export function jsonSchemaFor(params) {
   const required = []
   for (const [key, spec] of Object.entries(params ?? {})) {
     /** @type {Record<string, any>} */
-    const property = { type: spec.type }
-    if (spec.items !== undefined) property.items = spec.items
-    if (spec.enum !== undefined) property.enum = spec.enum
-    if (spec.default !== undefined) property.default = spec.default
-    if (spec.description !== undefined) property.description = spec.description
-    properties[key] = property
+    const prop = { type: spec.type }
+    for (const k of SCHEMA_KEYS) if (spec[k] !== undefined) prop[k] = spec[k]
+    properties[key] = prop
     if (spec.required === true) required.push(key)
   }
   return { type: 'object', properties, required, additionalProperties: false }
 }
 
-/**
- * List the six core MCP tool definitions derived from `TOOL_PARAMETERS`.
- *
- * @returns {Array<{name: string, description: string, inputSchema: object}>} tool descriptors.
- */
+/** Return the six canonical MCP tool descriptors derived from `TOOL_PARAMETERS`. */
 export function listTools() {
   return TOOL_NAMES.map((name) => ({
     name,
@@ -66,41 +56,29 @@ export function listTools() {
 }
 
 /**
- * Execute one of the six canonical memory tools through {@link executeMemoryTool},
- * wiring cooperative abort signal, optional session header, retry hooks, and
- * cross-process graph activity flushing.
+ * Execute a canonical memory tool via {@link executeMemoryTool} with abort signal,
+ * optional session header, retry hooks, and graph activity flushing.
  *
- * @param {{
- *   services: Record<string, any>,
- *   cwd?: string,
- *   conversationId?: string|null,
- *   flushActivity?: () => Promise<void>,
- * }} memory - opened memory handle.
- * @param {string} name - tool name in `TOOL_NAMES`.
- * @param {Record<string, any>} [args] - parsed tool arguments object.
- * @param {{
- *   conversationId?: string|null,
- *   defaultSessionId?: string|null,
- *   signal?: AbortSignal,
- *   abortSignal?: AbortSignal,
- *   onAdminJobsRetry?: (memory: any, args: Record<string, any>, result: any) => Promise<void>|void,
- * }} [execOptions] - host-specific execution options.
- * @returns {Promise<any>} tool result payload (with `searchEnvelope` applied for `mem_search`).
+ * @param {{ services: Record<string, any>, cwd?: string, conversationId?: string|null, flushActivity?: () => Promise<void> }} memory
+ * @param {string} name
+ * @param {Record<string, any>} [args]
+ * @param {{ conversationId?: string|null, defaultSessionId?: string|null, signal?: AbortSignal, abortSignal?: AbortSignal, onAdminJobsRetry?: (memory: any, args: Record<string, any>, result: any) => Promise<void>|void }} [execOptions]
+ * @returns {Promise<any>}
  */
 export async function callMemoryTool(memory, name, args = {}, execOptions = {}) {
   const signal = execOptions.abortSignal ?? execOptions.signal
   const conversationId =
     execOptions.conversationId ?? memory?.conversationId ?? execOptions.defaultSessionId ?? null
+  const hasConv = typeof conversationId === 'string' && conversationId !== ''
   const exec =
-    (typeof conversationId === 'string' && conversationId !== '') || signal !== undefined
+    hasConv || signal !== undefined
       ? {
           ...(signal !== undefined ? { signal } : {}),
-          ...(typeof conversationId === 'string' && conversationId !== ''
+          ...(hasConv
             ? { agent: { session: { header: { id: conversationId, cwd: memory?.cwd } } } }
             : {}),
         }
       : undefined
-
   const result = await executeMemoryTool(memory.services, name, args, exec)
   if (
     name === 'mem_admin' &&
@@ -110,21 +88,17 @@ export async function callMemoryTool(memory, name, args = {}, execOptions = {}) 
   ) {
     await execOptions.onAdminJobsRetry(memory, args, result)
   }
-  if (typeof memory?.flushActivity === 'function') {
-    await memory.flushActivity()
-  }
+  if (typeof memory?.flushActivity === 'function') await memory.flushActivity()
   return result
 }
 
 function parseRootUris(result) {
-  const entries = Array.isArray(result?.roots) ? result.roots : []
   /** @type {string[]} */
   const paths = []
-  for (const entry of entries) {
-    const uri = entry?.uri
-    if (typeof uri !== 'string' || !uri.startsWith('file://')) continue
+  for (const entry of Array.isArray(result?.roots) ? result.roots : []) {
+    if (typeof entry?.uri !== 'string' || !entry.uri.startsWith('file://')) continue
     try {
-      paths.push(fileURLToPath(uri))
+      paths.push(fileURLToPath(entry.uri))
     } catch {
       // Ignore malformed file:// URIs cleanly.
     }
@@ -132,25 +106,16 @@ function parseRootUris(result) {
   return paths
 }
 
-/**
- * Format an error payload for MCP `tools/call` responses.
- *
- * @param {any} error - thrown exception.
- * @returns {{content: Array<{type: 'text', text: string}>, isError: true}} error result envelope.
- */
 function formatToolErrorResult(error) {
   const code = error?.code === undefined ? '' : `${error.code}: `
-  const message = error?.message ?? String(error)
   return {
-    content: [{ type: 'text', text: `${code}${message}` }],
+    content: [{ type: 'text', text: `${code}${error?.message ?? String(error)}` }],
     isError: true,
   }
 }
 
 /**
- * Serve one newline-delimited JSON-RPC 2.0 MCP connection on stdio with
- * serialized request execution, `roots/list` negotiation, cancellation signals,
- * and host-pluggable tool/resource/prompt extensions.
+ * Serve one newline-delimited JSON-RPC 2.0 MCP connection on stdio.
  *
  * @param {{
  *   input?: NodeJS.ReadableStream,
@@ -160,25 +125,20 @@ function formatToolErrorResult(error) {
  *   allowRootsChanged?: boolean,
  *   extraTools?: () => Array<object>,
  *   extraMethods?: Record<string, (params: any) => Promise<any>|any>,
- *   onCallTool: (input: {
- *     name: string,
- *     args: Record<string, any>,
- *     abortSignal: AbortSignal,
- *     awaitRoots: () => Promise<string[]|null>,
- *   }) => Promise<{ raw?: boolean, value: any }>,
+ *   onCallTool: (input: { name: string, args: Record<string, any>, abortSignal: AbortSignal, awaitRoots: () => Promise<string[]|null> }) => Promise<{ raw?: boolean, value: any }>,
  *   onClose?: () => Promise<void>|void,
  *   warn?: (message: string) => void,
- * }} options - server behavior hooks and stdio streams.
- * @returns {Promise<{ close: () => void }>} resolves when input closes and pending work settles.
+ * }} options
+ * @returns {Promise<{ close: () => void }>}
  */
 export async function serveStdioMcp(options) {
   const input = options.input ?? process.stdin
   const output = options.output ?? process.stdout
   const warn =
     options.warn ??
-    ((message) =>
-      process.stderr.write(`${new Date().toISOString()} obsidian-mem(mcp): ${message}\n`))
-  const send = (message) => output.write(`${JSON.stringify(message)}\n`)
+    ((msg) => process.stderr.write(`${new Date().toISOString()} obsidian-mem(mcp): ${msg}\n`))
+  const send = (msg) => output.write(`${JSON.stringify(msg)}\n`)
+  const reply = (id, body) => send({ jsonrpc: '2.0', id, ...body })
 
   let nextId = 1
   /** @type {Map<any, (roots: string[]) => void>} */
@@ -190,11 +150,9 @@ export async function serveStdioMcp(options) {
 
   const askRoots = () =>
     new Promise((resolveRoots) => {
-      const id = nextId
-      nextId += 1
+      const id = nextId++
       pendingResponses.set(id, resolveRoots)
       send({ jsonrpc: '2.0', id, method: 'roots/list' })
-      // A client that ignores roots/list must never stall the first tool call.
       setTimeout(() => {
         if (pendingResponses.delete(id)) resolveRoots([])
       }, 2000).unref()
@@ -224,78 +182,57 @@ export async function serveStdioMcp(options) {
       return
     }
 
-    switch (method) {
-      case 'initialize': {
-        const asked = params?.protocolVersion
-        const supportsRoots = params?.capabilities?.roots !== undefined
-        send({
-          jsonrpc: '2.0',
-          id,
-          result: {
-            protocolVersion: typeof asked === 'string' ? asked : PROTOCOL_VERSION,
-            capabilities: options.capabilities ?? { tools: {} },
-            serverInfo: SERVER_INFO,
-          },
-        })
-        // Never await roots inside initialize: responses ride the same serialized queue.
-        if (supportsRoots && fixedWorkspace() === null) {
-          pendingRoots = askRoots()
-        }
-        return
-      }
-      case 'ping':
-        send({ jsonrpc: '2.0', id, result: {} })
-        return
-      case 'tools/list':
-        send({
-          jsonrpc: '2.0',
-          id,
-          result: { tools: [...listTools(), ...(options.extraTools?.() ?? [])] },
-        })
-        return
-      case 'tools/call': {
-        const name = params?.name
-        const controller = new AbortController()
-        inFlightCalls.set(id, controller)
-        try {
-          const outcome = await options.onCallTool({
-            name,
-            args: params?.arguments ?? {},
-            abortSignal: controller.signal,
-            awaitRoots,
-          })
-          const result = outcome?.raw
-            ? outcome.value
-            : {
-                content: [{ type: 'text', text: JSON.stringify(outcome?.value, null, 2) }],
-              }
-          send({ jsonrpc: '2.0', id, result })
-        } catch (error) {
-          warn(`${String(name)} failed: ${error?.code ?? ''} ${error?.message ?? error}`)
-          send({ jsonrpc: '2.0', id, result: formatToolErrorResult(error) })
-        } finally {
-          inFlightCalls.delete(id)
-        }
-        return
-      }
-      default: {
-        const extraHandler = options.extraMethods?.[method]
-        if (typeof extraHandler === 'function') {
-          const outcome = await extraHandler(params)
-          if (outcome?.error !== undefined) {
-            send({ jsonrpc: '2.0', id, error: outcome.error })
-          } else {
-            send({ jsonrpc: '2.0', id, result: outcome?.result ?? outcome })
-          }
-          return
-        }
-        send({
-          jsonrpc: '2.0',
-          id,
-          error: { code: -32601, message: `method not found: ${method}` },
-        })
-      }
+    if (method === 'initialize') {
+      reply(id, {
+        result: {
+          protocolVersion:
+            typeof params?.protocolVersion === 'string' ? params.protocolVersion : PROTOCOL_VERSION,
+          capabilities: options.capabilities ?? { tools: {} },
+          serverInfo: SERVER_INFO,
+        },
+      })
+      if (params?.capabilities?.roots !== undefined && fixedWorkspace() === null)
+        pendingRoots = askRoots()
+      return
     }
+    if (method === 'ping') return reply(id, { result: {} })
+    if (method === 'tools/list') {
+      return reply(id, { result: { tools: [...listTools(), ...(options.extraTools?.() ?? [])] } })
+    }
+    if (method === 'tools/call') {
+      const name = params?.name
+      const controller = new AbortController()
+      inFlightCalls.set(id, controller)
+      try {
+        const outcome = await options.onCallTool({
+          name,
+          args: params?.arguments ?? {},
+          abortSignal: controller.signal,
+          awaitRoots,
+        })
+        const result = outcome?.raw
+          ? outcome.value
+          : { content: [{ type: 'text', text: JSON.stringify(outcome?.value, null, 2) }] }
+        reply(id, { result })
+      } catch (error) {
+        warn(`${String(name)} failed: ${error?.code ?? ''} ${error?.message ?? error}`)
+        reply(id, { result: formatToolErrorResult(error) })
+      } finally {
+        inFlightCalls.delete(id)
+      }
+      return
+    }
+    const extraHandler = options.extraMethods?.[method]
+    if (typeof extraHandler === 'function') {
+      const outcome = await extraHandler(params)
+      return reply(
+        id,
+        outcome?.error !== undefined
+          ? { error: outcome.error }
+          : { result: outcome?.result ?? outcome },
+      )
+    }
+    reply(id, { error: { code: -32601, message: `method not found: ${method}` } })
   }
 
   const lines = createInterface({ input, crlfDelay: Infinity })
@@ -326,7 +263,6 @@ export async function serveStdioMcp(options) {
       return
     }
     queue.push(message)
-    // Serialise requests so two tool calls cannot interleave inside one vault lock.
     working = working.then(async () => {
       const next = queue.shift()
       if (next !== undefined) await handle(next)

@@ -20,29 +20,32 @@ const MAX_ACTIVE_BYTES = 128 * 1024
 const MAX_SEEN_PATHS = 512
 const MAX_ACTIVE_WORKSPACES = 64
 
-/**
- * Resolve Antigravity private storage root under `<dataRoot>/antigravity`.
- *
- * @param {string} [dataRoot] - plugin private data root.
- * @returns {string} Antigravity private state root.
- */
+const STRING_FIELDS = [
+  'transcriptPath',
+  'artifactDirectoryPath',
+  'modelName',
+  'lastUserTurnKey',
+  'lastUserPrompt',
+]
+const BOOL_FIELDS = ['briefInjected', 'bindHintShown', 'lintHintSent', 'curationRan', 'missNoticed']
+const PATCH_TEXT_FIELDS = ['cwd', 'transcriptPath', 'artifactDirectoryPath', 'modelName']
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const nonBlank = (v) => typeof v === 'string' && v.trim() !== ''
+const validRead = (r) => !r.missing && !r.symlink && !r.corrupt && r.value !== null
+
+/** Resolve Antigravity private storage root under `<dataRoot>/antigravity`. */
 export function antigravityRoot(dataRoot = resolveDataRoot()) {
   return join(dataRoot, 'antigravity')
 }
 
 function assertConversationId(conversationId) {
-  if (typeof conversationId !== 'string' || conversationId.trim() === '') {
-    throw new RangeError('conversationId must be a non-blank string')
-  }
+  if (!nonBlank(conversationId)) throw new RangeError('conversationId must be a non-blank string')
 }
 
 function sessionFilePath(dataRoot, conversationId) {
   assertConversationId(conversationId)
   return join(antigravityRoot(dataRoot), 'sessions', `${sha256Hex(conversationId)}.json`)
-}
-
-function activeFilePath(dataRoot) {
-  return join(antigravityRoot(dataRoot), 'active.json')
 }
 
 function activityFilePath(dataRoot, conversationId) {
@@ -55,17 +58,13 @@ function isSameOrNestedPath(child, root) {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-function normalizeWorkspaceKey(workspacePath) {
-  if (typeof workspacePath !== 'string' || workspacePath.trim() === '') return null
-  return resolve(workspacePath)
-}
-
 function normalizeStringList(values, limit = Infinity) {
   if (!Array.isArray(values)) return []
   const seen = new Set()
+  /** @type {string[]} */
   const out = []
   for (const item of values) {
-    if (typeof item !== 'string' || item.trim() === '' || seen.has(item)) continue
+    if (!nonBlank(item) || seen.has(item)) continue
     seen.add(item)
     out.push(item)
     if (out.length >= limit) break
@@ -111,105 +110,64 @@ function emptyConversationState(conversationId, now = Date.now()) {
 
 function normalizeConversationState(raw, conversationId) {
   const base = emptyConversationState(conversationId, 0)
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return base
+  if (!isObj(raw)) return base
   const workspacePaths = normalizeStringList(raw.workspacePaths, 32)
-  const cwd =
-    typeof raw.cwd === 'string' && raw.cwd.trim() !== '' ? raw.cwd : (workspacePaths[0] ?? null)
-  return {
-    schema: SESSION_SCHEMA,
-    conversationId,
+  const out = {
+    ...base,
     workspacePaths,
-    cwd,
-    transcriptPath: typeof raw.transcriptPath === 'string' ? raw.transcriptPath : null,
-    artifactDirectoryPath:
-      typeof raw.artifactDirectoryPath === 'string' ? raw.artifactDirectoryPath : null,
-    modelName: typeof raw.modelName === 'string' ? raw.modelName : null,
+    cwd: nonBlank(raw.cwd) ? raw.cwd : (workspacePaths[0] ?? null),
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
     seenPaths: normalizeStringList(raw.seenPaths, MAX_SEEN_PATHS),
-    lastUserTurnKey: typeof raw.lastUserTurnKey === 'string' ? raw.lastUserTurnKey : null,
-    lastUserPrompt: typeof raw.lastUserPrompt === 'string' ? raw.lastUserPrompt : null,
     lastCapturedStepIndex: Number.isSafeInteger(raw.lastCapturedStepIndex)
       ? raw.lastCapturedStepIndex
       : -1,
     lastCompactionStepIndex: Number.isSafeInteger(raw.lastCompactionStepIndex)
       ? raw.lastCompactionStepIndex
       : -1,
-    briefInjected: raw.briefInjected === true,
     briefEpoch: Number.isSafeInteger(raw.briefEpoch) && raw.briefEpoch >= 1 ? raw.briefEpoch : 1,
-    bindHintShown: raw.bindHintShown === true,
-    lintHintSent: raw.lintHintSent === true,
-    curationRan: raw.curationRan === true,
-    missNoticed: raw.missNoticed === true,
     turnCount: Number.isSafeInteger(raw.turnCount) && raw.turnCount >= 0 ? raw.turnCount : 0,
-    pendingFailureHint:
-      raw.pendingFailureHint !== null &&
-      typeof raw.pendingFailureHint === 'object' &&
-      !Array.isArray(raw.pendingFailureHint)
-        ? raw.pendingFailureHint
-        : null,
-    failureStreak:
-      raw.failureStreak !== null &&
-      typeof raw.failureStreak === 'object' &&
-      !Array.isArray(raw.failureStreak)
-        ? raw.failureStreak
-        : base.failureStreak,
+    pendingFailureHint: isObj(raw.pendingFailureHint) ? raw.pendingFailureHint : null,
+    failureStreak: isObj(raw.failureStreak) ? raw.failureStreak : base.failureStreak,
   }
+  for (const k of STRING_FIELDS) out[k] = typeof raw[k] === 'string' ? raw[k] : null
+  for (const k of BOOL_FIELDS) out[k] = raw[k] === true
+  return out
 }
 
-/**
- * Serialize a `FailureStreak` instance into plain JSON for cross-process hook storage.
- *
- * @param {FailureStreak} streak - active streak instance.
- * @returns {object} plain JSON snapshot.
- */
+/** Serialize a `FailureStreak` instance into plain JSON for cross-process storage. */
 export function serializeFailureStreak(streak) {
-  if (!(streak instanceof FailureStreak)) {
-    return emptyConversationState('tmp').failureStreak
-  }
+  if (!(streak instanceof FailureStreak)) return emptyConversationState('tmp').failureStreak
   return {
     hard: Number.isSafeInteger(streak.hard) ? streak.hard : 0,
     soft: Number.isSafeInteger(streak.soft) ? streak.soft : 0,
     softStep: Number.isSafeInteger(streak.softStep) ? streak.softStep : null,
     softTurn: Number.isSafeInteger(streak.softTurn) ? streak.softTurn : null,
-    tools: [...streak.tools].filter((item) => typeof item === 'string').slice(0, 32),
-    kinds: [...streak.kinds].filter((item) => typeof item === 'string').slice(0, 32),
+    tools: [...streak.tools].filter((i) => typeof i === 'string').slice(0, 32),
+    kinds: [...streak.kinds].filter((i) => typeof i === 'string').slice(0, 32),
     triggered: streak.triggered === true,
     names: [...streak.names.entries()].slice(-64),
   }
 }
 
-/**
- * Reconstruct a `FailureStreak` instance from a saved JSON snapshot.
- *
- * @param {unknown} snapshot - serialized streak state.
- * @returns {FailureStreak} hydrated streak instance.
- */
+/** Reconstruct a `FailureStreak` instance from a saved JSON snapshot. */
 export function hydrateFailureStreak(snapshot) {
   const streak = new FailureStreak()
-  if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
-    return streak
-  }
+  if (!isObj(snapshot)) return streak
   const raw = /** @type {Record<string, any>} */ (snapshot)
   streak.hard = Number.isSafeInteger(raw.hard) && raw.hard >= 0 ? raw.hard : 0
   streak.soft = Number.isSafeInteger(raw.soft) && raw.soft >= 0 ? raw.soft : 0
   streak.softStep = Number.isSafeInteger(raw.softStep) ? raw.softStep : null
   streak.softTurn = Number.isSafeInteger(raw.softTurn) ? raw.softTurn : null
   streak.triggered = raw.triggered === true
-  if (Array.isArray(raw.tools)) {
-    for (const tool of raw.tools) {
-      if (typeof tool === 'string' && tool !== '') streak.tools.add(tool)
-    }
+  for (const tool of Array.isArray(raw.tools) ? raw.tools : []) {
+    if (typeof tool === 'string' && tool !== '') streak.tools.add(tool)
   }
-  if (Array.isArray(raw.kinds)) {
-    for (const kind of raw.kinds) {
-      if (typeof kind === 'string' && kind !== '') streak.kinds.add(kind)
-    }
+  for (const kind of Array.isArray(raw.kinds) ? raw.kinds : []) {
+    if (typeof kind === 'string' && kind !== '') streak.kinds.add(kind)
   }
-  if (Array.isArray(raw.names)) {
-    for (const pair of raw.names) {
-      if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
-        streak.names.set(pair[0], pair[1])
-      }
+  for (const pair of Array.isArray(raw.names) ? raw.names : []) {
+    if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
+      streak.names.set(pair[0], pair[1])
     }
   }
   return streak
@@ -218,31 +176,30 @@ export function hydrateFailureStreak(snapshot) {
 /**
  * Read private per-conversation state, returning a clean default when missing or untrusted.
  *
- * @param {object} input - lookup inputs.
- * @param {string} [input.dataRoot] - plugin private data root.
- * @param {string} input.conversationId - Antigravity conversation UUID.
- * @returns {Promise<object>} normalized conversation state.
+ * @param {{ dataRoot?: string, conversationId: string }} input
+ * @returns {Promise<object>}
  */
 export async function readConversationState({ dataRoot = resolveDataRoot(), conversationId }) {
   const root = antigravityRoot(dataRoot)
-  const path = sessionFilePath(dataRoot, conversationId)
-  const read = await readPrivateJson({ path, root, maxBytes: MAX_STATE_BYTES })
-  if (read.missing || read.symlink || read.corrupt || read.value === null) {
-    return emptyConversationState(conversationId, 0)
-  }
-  return normalizeConversationState(read.value, conversationId)
+  const read = await readPrivateJson({
+    path: sessionFilePath(dataRoot, conversationId),
+    root,
+    maxBytes: MAX_STATE_BYTES,
+  })
+  return validRead(read)
+    ? normalizeConversationState(read.value, conversationId)
+    : emptyConversationState(conversationId, 0)
 }
 
 async function touchActiveIndex({ dataRoot, state }) {
   const root = antigravityRoot(dataRoot)
-  const path = activeFilePath(dataRoot)
+  const path = join(root, 'active.json')
   await withPrivateLock({ path, root }, async () => {
     const read = await readPrivateJson({ path, root, maxBytes: MAX_ACTIVE_BYTES })
     const current =
-      !read.missing && !read.symlink && !read.corrupt && read.value?.schema === ACTIVE_SCHEMA
+      validRead(read) && read.value?.schema === ACTIVE_SCHEMA
         ? read.value
         : { schema: ACTIVE_SCHEMA, updatedAt: 0, latest: null, byWorkspace: {} }
-
     const summary = {
       conversationId: state.conversationId,
       cwd: state.cwd,
@@ -250,27 +207,16 @@ async function touchActiveIndex({ dataRoot, state }) {
       transcriptPath: state.transcriptPath,
       updatedAt: state.updatedAt,
     }
-
-    const byWorkspace =
-      current.byWorkspace !== null &&
-      typeof current.byWorkspace === 'object' &&
-      !Array.isArray(current.byWorkspace)
-        ? { ...current.byWorkspace }
-        : {}
-
+    const byWorkspace = isObj(current.byWorkspace) ? { ...current.byWorkspace } : {}
     const workspaceKeys = normalizeStringList(
-      [state.cwd, ...(state.workspacePaths ?? [])].map(normalizeWorkspaceKey),
+      [state.cwd, ...(state.workspacePaths ?? [])].map((w) => (nonBlank(w) ? resolve(w) : null)),
     )
-    for (const key of workspaceKeys) {
-      byWorkspace[key] = summary
-    }
-
-    // Cap tracked workspaces by newest update so active.json stays bounded.
-    const entries = Object.entries(byWorkspace).sort(
-      (left, right) => (right[1]?.updatedAt ?? 0) - (left[1]?.updatedAt ?? 0),
+    for (const key of workspaceKeys) byWorkspace[key] = summary
+    const boundedWorkspaces = Object.fromEntries(
+      Object.entries(byWorkspace)
+        .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+        .slice(0, MAX_ACTIVE_WORKSPACES),
     )
-    const boundedWorkspaces = Object.fromEntries(entries.slice(0, MAX_ACTIVE_WORKSPACES))
-
     await writePrivateJson({
       path,
       root,
@@ -287,17 +233,8 @@ async function touchActiveIndex({ dataRoot, state }) {
 /**
  * Atomically update per-conversation state under a private lock and refresh `active.json`.
  *
- * @param {object} input - target conversation metadata and optional mutator.
- * @param {string} [input.dataRoot] - plugin private data root.
- * @param {string} input.conversationId - Antigravity conversation UUID.
- * @param {string[]} [input.workspacePaths] - open workspace paths from hook/UI payload.
- * @param {string|null} [input.cwd] - explicit working directory override.
- * @param {string|null} [input.transcriptPath] - path to session `transcript.jsonl`.
- * @param {string|null} [input.artifactDirectoryPath] - conversation brain dir.
- * @param {string|null} [input.modelName] - active model name reported by host.
- * @param {number} [input.now] - epoch milliseconds seam.
- * @param {(state: object) => object|Promise<object>} [input.update] - pure or async transform.
- * @returns {Promise<object>} committed normalized state.
+ * @param {{ dataRoot?: string, conversationId: string, workspacePaths?: string[], cwd?: string|null, transcriptPath?: string|null, artifactDirectoryPath?: string|null, modelName?: string|null, now?: number, update?: (state: object) => object|Promise<object> }} input
+ * @returns {Promise<object>}
  */
 export async function updateConversationState({
   dataRoot = resolveDataRoot(),
@@ -312,31 +249,22 @@ export async function updateConversationState({
 }) {
   const root = antigravityRoot(dataRoot)
   const path = sessionFilePath(dataRoot, conversationId)
+  const patches = /** @type {Record<string, unknown>} */ ({
+    cwd,
+    transcriptPath,
+    artifactDirectoryPath,
+    modelName,
+  })
   const committed = await withPrivateLock({ path, root }, async () => {
     const read = await readPrivateJson({ path, root, maxBytes: MAX_STATE_BYTES })
-    let next =
-      read.missing || read.symlink || read.corrupt || read.value === null
-        ? emptyConversationState(conversationId, now)
-        : normalizeConversationState(read.value, conversationId)
-
+    let next = validRead(read)
+      ? normalizeConversationState(read.value, conversationId)
+      : emptyConversationState(conversationId, now)
     if (Array.isArray(workspacePaths) && workspacePaths.length > 0) {
       next.workspacePaths = normalizeStringList(workspacePaths, 32)
-      if (!next.cwd && (cwd === undefined || cwd === null)) {
-        next.cwd = next.workspacePaths[0]
-      }
+      if (!next.cwd && cwd == null) next.cwd = next.workspacePaths[0]
     }
-    if (typeof cwd === 'string' && cwd.trim() !== '') {
-      next.cwd = cwd
-    }
-    if (typeof transcriptPath === 'string' && transcriptPath.trim() !== '') {
-      next.transcriptPath = transcriptPath
-    }
-    if (typeof artifactDirectoryPath === 'string' && artifactDirectoryPath.trim() !== '') {
-      next.artifactDirectoryPath = artifactDirectoryPath
-    }
-    if (typeof modelName === 'string' && modelName.trim() !== '') {
-      next.modelName = modelName
-    }
+    for (const k of PATCH_TEXT_FIELDS) if (nonBlank(patches[k])) next[k] = patches[k]
     if (typeof update === 'function') {
       const transformed = await update(next)
       if (transformed !== null && typeof transformed === 'object') {
@@ -349,21 +277,14 @@ export async function updateConversationState({
     return next
   })
 
-  if (committed.cwd || (committed.workspacePaths?.length ?? 0) > 0) {
+  if (committed.cwd || (committed.workspacePaths?.length ?? 0) > 0)
     await touchActiveIndex({ dataRoot, state: committed })
-  }
   return committed
 }
 
-/**
- * Look up the recorded working directory for one Antigravity conversation.
- *
- * @param {string} dataRoot - plugin private data root.
- * @param {string} conversationId - Antigravity conversation UUID.
- * @returns {Promise<string|null>} recorded workspace cwd, or `null`.
- */
+/** Look up recorded workspace cwd for one Antigravity conversation. */
 export async function findSessionCwd(dataRoot, conversationId) {
-  if (typeof conversationId !== 'string' || conversationId.trim() === '') return null
+  if (!nonBlank(conversationId)) return null
   const state = await readConversationState({ dataRoot, conversationId })
   return state.cwd ?? state.workspacePaths[0] ?? null
 }
@@ -371,35 +292,30 @@ export async function findSessionCwd(dataRoot, conversationId) {
 /**
  * Return the active conversation metadata globally or for a specific workspace.
  *
- * @param {object} [options] - lookup options.
- * @param {string} [options.dataRoot] - plugin private data root.
- * @param {string|null} [options.workspacePath] - workspace path filter.
- * @returns {Promise<{conversationId: string, cwd: string|null, workspacePaths: string[], transcriptPath: string|null, updatedAt: number}|null>} active session summary, or `null`.
+ * @param {{ dataRoot?: string, workspacePath?: string|null }} [options]
+ * @returns {Promise<{conversationId: string, cwd: string|null, workspacePaths: string[], transcriptPath: string|null, updatedAt: number}|null>}
  */
 export async function readActiveSession({
   dataRoot = resolveDataRoot(),
   workspacePath = null,
 } = {}) {
   const root = antigravityRoot(dataRoot)
-  const path = activeFilePath(dataRoot)
-  const read = await readPrivateJson({ path, root, maxBytes: MAX_ACTIVE_BYTES })
-  if (read.missing || read.symlink || read.corrupt || read.value === null) {
-    return null
-  }
-  const key = normalizeWorkspaceKey(workspacePath)
+  const read = await readPrivateJson({
+    path: join(root, 'active.json'),
+    root,
+    maxBytes: MAX_ACTIVE_BYTES,
+  })
+  if (!validRead(read)) return null
+  const key = nonBlank(workspacePath) ? resolve(/** @type {string} */ (workspacePath)) : null
   if (key !== null) {
     const match = read.value.byWorkspace?.[key]
-    if (match && typeof match.conversationId === 'string') {
-      return match
-    }
-    // Check prefix match in case the caller gave a subdirectory inside a tracked workspace.
+    if (match && typeof match.conversationId === 'string') return match
     const candidates = Object.entries(read.value.byWorkspace ?? {})
       .filter(([rootKey]) => isSameOrNestedPath(key, rootKey))
-      .sort((left, right) => resolve(right[0]).length - resolve(left[0]).length)
-    if (candidates.length > 0 && typeof candidates[0][1]?.conversationId === 'string') {
-      return candidates[0][1]
-    }
-    return null
+      .sort((a, b) => resolve(b[0]).length - resolve(a[0]).length)
+    return candidates.length > 0 && typeof candidates[0][1]?.conversationId === 'string'
+      ? candidates[0][1]
+      : null
   }
   const latest = read.value.latest
   return latest && typeof latest.conversationId === 'string' ? latest : null
@@ -408,10 +324,8 @@ export async function readActiveSession({
 /**
  * List most recently active Antigravity sessions stored under `dataRoot`.
  *
- * @param {object} [options] - lookup options.
- * @param {string} [options.dataRoot] - plugin private data root.
- * @param {number} [options.limit] - maximum sessions to return.
- * @returns {Promise<Array<{conversationId: string, cwd: string|null, workspacePaths: string[], updatedAt: number}>>} sorted recent sessions.
+ * @param {{ dataRoot?: string, limit?: number }} [options]
+ * @returns {Promise<Array<{conversationId: string, cwd: string|null, workspacePaths: string[], updatedAt: number}>>}
  */
 export async function listRecentSessions({ dataRoot = resolveDataRoot(), limit = 20 } = {}) {
   const root = antigravityRoot(dataRoot)
@@ -425,10 +339,17 @@ export async function listRecentSessions({ dataRoot = resolveDataRoot(), limit =
   const out = []
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue
-    const path = join(sessionsDir, entry.name)
-    const read = await readPrivateJson({ path, root, maxBytes: MAX_STATE_BYTES })
-    if (read.missing || read.symlink || read.corrupt || read.value === null) continue
-    if (typeof read.value.conversationId !== 'string' || read.value.conversationId === '') continue
+    const read = await readPrivateJson({
+      path: join(sessionsDir, entry.name),
+      root,
+      maxBytes: MAX_STATE_BYTES,
+    })
+    if (
+      !validRead(read) ||
+      typeof read.value.conversationId !== 'string' ||
+      read.value.conversationId === ''
+    )
+      continue
     out.push({
       conversationId: read.value.conversationId,
       cwd: read.value.cwd ?? read.value.workspacePaths?.[0] ?? null,
@@ -436,10 +357,10 @@ export async function listRecentSessions({ dataRoot = resolveDataRoot(), limit =
       updatedAt: Number.isFinite(read.value.updatedAt) ? read.value.updatedAt : 0,
     })
   }
-  out.sort((left, right) => right.updatedAt - left.updatedAt)
-  return out.slice(0, Math.max(0, limit))
+  return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, Math.max(0, limit))
 }
 
+/** Append graph activity events for one Antigravity conversation. */
 export async function appendGraphActivity({
   dataRoot = resolveDataRoot(),
   conversationId,
@@ -447,13 +368,10 @@ export async function appendGraphActivity({
   kind,
   at = Date.now(),
 }) {
-  if (typeof conversationId !== 'string' || conversationId.trim() === '') return 0
-  if (!Array.isArray(paths) || paths.length === 0) return 0
-  const root = antigravityRoot(dataRoot)
-  const path = activityFilePath(dataRoot, conversationId)
+  if (!nonBlank(conversationId) || !Array.isArray(paths) || paths.length === 0) return 0
   return appendJsonlActivity({
-    root,
-    path,
+    root: antigravityRoot(dataRoot),
+    path: activityFilePath(dataRoot, conversationId),
     paths,
     kind,
     at,
@@ -465,25 +383,18 @@ export async function appendGraphActivity({
 /**
  * Read graph activity events with `cursor > after` for one conversation.
  *
- * @param {object} input - poll arguments.
- * @param {string} [input.dataRoot] - plugin private data root.
- * @param {string} input.conversationId - Antigravity conversation UUID.
- * @param {number} [input.after] - previously observed cursor.
- * @returns {Promise<{cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}>}>} latest cursor and unseen events.
+ * @param {{ dataRoot?: string, conversationId: string, after?: number }} input
+ * @returns {Promise<{cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}>}>}
  */
 export async function readGraphActivitySince({
   dataRoot = resolveDataRoot(),
   conversationId,
   after = 0,
 }) {
-  if (typeof conversationId !== 'string' || conversationId.trim() === '') {
-    return { cursor: 0, events: [] }
-  }
-  const root = antigravityRoot(dataRoot)
-  const path = activityFilePath(dataRoot, conversationId)
+  if (!nonBlank(conversationId)) return { cursor: 0, events: [] }
   return readJsonlActivitySince({
-    root,
-    path,
+    root: antigravityRoot(dataRoot),
+    path: activityFilePath(dataRoot, conversationId),
     after,
     maxBytes: JSONL_ACTIVITY_MAX_BYTES,
   })

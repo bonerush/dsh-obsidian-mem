@@ -1,7 +1,5 @@
 // @ts-check
-// Shared cross-process graph activity helpers: bounded event normalization,
-// cursor slicing, synchronous workspace SQLite store (`codex`), and locked private
-// atomic JSONL store (`antigravity`).
+// Shared cross-process graph activity stores (SQLite for Codex, locked JSONL for Antigravity).
 import { promises as fs, mkdirSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -10,22 +8,12 @@ import { withPrivateLock } from '../lib/delivery-state.js'
 import { fsyncDirectory, lstatOrNull, renameWithRetry } from '../lib/fs-atomic.js'
 import { sha256Hex } from '../lib/routing.js'
 
-/** Retention window (ms) for transient graph highlight cues. */
 export const ACTIVITY_TTL_MS = 30 * 60_000
-/** Maximum activity entries retained per workspace SQLite table. */
 export const WORKSPACE_ACTIVITY_LIMIT = 80
-/** Maximum JSONL activity entries retained per conversation file. */
 export const JSONL_ACTIVITY_LIMIT = 120
-/** Maximum JSONL activity file size in bytes before refusal. */
 export const JSONL_ACTIVITY_MAX_BYTES = 128 * 1024
 
-/**
- * Filter non-empty string note paths up to a positive limit.
- *
- * @param {unknown} paths - raw path list.
- * @param {number} [limit] - upper bound on items preserved per batch.
- * @returns {string[]} sanitized vault-relative paths.
- */
+/** Filter non-empty string note paths up to a positive limit. */
 export function normalizeActivityPaths(paths, limit = WORKSPACE_ACTIVITY_LIMIT) {
   if (!Array.isArray(paths)) return []
   /** @type {string[]} */
@@ -40,19 +28,10 @@ export function normalizeActivityPaths(paths, limit = WORKSPACE_ACTIVITY_LIMIT) 
 }
 
 /**
- * Synchronous cross-process workspace graph activity store backed by SQLite
- * (`busy_timeout = 500`, fail-open) so CLI hooks and panel routes share cues.
+ * Synchronous cross-process workspace graph activity store backed by SQLite (fail-open).
  *
- * @param {{
- *   queueHome: string,
- *   cwd: string,
- *   ttlMs?: number,
- *   maxEntries?: number,
- * }} options - queue home and workspace directory.
- * @returns {{
- *   record: (paths: string[], kind: string) => void,
- *   since: (after: number) => { cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}> },
- * }} activity store interface.
+ * @param {{ queueHome: string, cwd: string, ttlMs?: number, maxEntries?: number }} options
+ * @returns {{ record: (paths: string[], kind: string) => void, since: (after: number) => { cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}> } }}
  */
 export function createWorkspaceActivity({
   queueHome,
@@ -67,14 +46,11 @@ export function createWorkspaceActivity({
     mkdirSync(queueHome, { recursive: true, mode: 0o700 })
     const db = new DatabaseSync(path)
     try {
-      db.exec(`
-        PRAGMA busy_timeout = 500;
-        CREATE TABLE IF NOT EXISTS activity (
-          cursor INTEGER PRIMARY KEY AUTOINCREMENT,
-          workspace TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS workspace_cursor ON activity (workspace, cursor);
-      `)
+      db.exec(
+        'PRAGMA busy_timeout=500;' +
+          'CREATE TABLE IF NOT EXISTS activity(cursor INTEGER PRIMARY KEY AUTOINCREMENT,workspace TEXT NOT NULL,path TEXT NOT NULL,kind TEXT NOT NULL,at INTEGER NOT NULL);' +
+          'CREATE INDEX IF NOT EXISTS workspace_cursor ON activity(workspace,cursor);',
+      )
       return action(db)
     } finally {
       db.close()
@@ -88,22 +64,16 @@ export function createWorkspaceActivity({
       try {
         use((db) => {
           const at = Date.now()
-          const add = db.prepare(
-            'INSERT INTO activity(workspace, path, kind, at) VALUES (?, ?, ?, ?)',
-          )
+          const add = db.prepare('INSERT INTO activity(workspace,path,kind,at) VALUES (?,?,?,?)')
           db.exec('BEGIN IMMEDIATE')
           for (const note of notes) add.run(workspace, note, kind, at)
           db.prepare(
-            `
-            DELETE FROM activity WHERE at < ? OR (workspace = ? AND cursor < (
-              SELECT cursor FROM activity WHERE workspace = ? ORDER BY cursor DESC LIMIT 1 OFFSET ${Math.max(0, maxEntries - 1)}
-            ))
-          `,
+            `DELETE FROM activity WHERE at < ? OR (workspace = ? AND cursor < (SELECT cursor FROM activity WHERE workspace = ? ORDER BY cursor DESC LIMIT 1 OFFSET ${Math.max(0, maxEntries - 1)}))`,
           ).run(at - ttlMs, workspace, workspace)
           db.exec('COMMIT')
         })
       } catch {
-        // Advisory cue only; failures must not affect memory operations.
+        // Advisory cue only.
       }
     },
     since(after) {
@@ -113,10 +83,7 @@ export function createWorkspaceActivity({
             /** @type {Array<{cursor: number, path: string, kind: string, at: number}>} */ (
               db
                 .prepare(
-                  `
-              SELECT cursor, path, kind, at FROM activity
-              WHERE workspace = ? AND cursor > ? AND at >= ? ORDER BY cursor ASC
-            `,
+                  'SELECT cursor,path,kind,at FROM activity WHERE workspace = ? AND cursor > ? AND at >= ? ORDER BY cursor ASC',
                 )
                 .all(workspace, after, Date.now() - ttlMs)
             )
@@ -136,32 +103,30 @@ async function readJsonlLines({ path, root, maxBytes }) {
     return { events: [], missing: false, symlink: lstat.isSymbolicLink() }
   }
   const rel = relative(resolve(root), resolve(path))
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel))
     return { events: [], missing: false, symlink: true }
-  }
-  const text = await fs.readFile(path, 'utf8')
   /** @type {Array<{cursor: number, path: string, kind: string, at: number}>} */
   const events = []
-  for (const line of text.split('\n')) {
+  for (const line of (await fs.readFile(path, 'utf8')).split('\n')) {
     if (!line.trim()) continue
     try {
-      const parsed = JSON.parse(line)
+      const p = JSON.parse(line)
       if (
-        parsed !== null &&
-        typeof parsed === 'object' &&
-        Number.isSafeInteger(parsed.cursor) &&
-        typeof parsed.path === 'string' &&
-        typeof parsed.kind === 'string'
+        p &&
+        typeof p === 'object' &&
+        Number.isSafeInteger(p.cursor) &&
+        typeof p.path === 'string' &&
+        typeof p.kind === 'string'
       ) {
         events.push({
-          cursor: parsed.cursor,
-          path: parsed.path,
-          kind: parsed.kind,
-          at: Number.isFinite(parsed.at) ? parsed.at : 0,
+          cursor: p.cursor,
+          path: p.path,
+          kind: p.kind,
+          at: Number.isFinite(p.at) ? p.at : 0,
         })
       }
     } catch {
-      // Skip partial/corrupt lines safely.
+      // Skip corrupt lines.
     }
   }
   return { events, missing: false, symlink: false }
@@ -190,16 +155,8 @@ async function writeJsonlAtomic(path, lines) {
 /**
  * Append bounded graph activity events atomically under a private lock to a JSONL log.
  *
- * @param {{
- *   root: string,
- *   path: string,
- *   paths: string[],
- *   kind: string,
- *   at?: number,
- *   maxBytes?: number,
- *   maxEntries?: number,
- * }} options - lock root, target JSONL path, note paths, event kind, and limits.
- * @returns {Promise<number>} highest cursor after appending, or `0` on skip/refusal.
+ * @param {{ root: string, path: string, paths: string[], kind: string, at?: number, maxBytes?: number, maxEntries?: number }} options
+ * @returns {Promise<number>}
  */
 export async function appendJsonlActivity({
   root,
@@ -217,12 +174,8 @@ export async function appendJsonlActivity({
     if (existing.symlink) return 0
     const events = [...existing.events]
     let cursor = events.length > 0 ? events[events.length - 1].cursor : 0
-    for (const notePath of notes) {
-      cursor += 1
-      events.push({ cursor, path: notePath, kind, at })
-    }
-    const trimmed = events.slice(-maxEntries)
-    await writeJsonlAtomic(path, trimmed)
+    for (const notePath of notes) events.push({ cursor: ++cursor, path: notePath, kind, at })
+    await writeJsonlAtomic(path, events.slice(-maxEntries))
     return cursor
   })
 }
@@ -230,13 +183,8 @@ export async function appendJsonlActivity({
 /**
  * Read bounded graph activity events newer than `after` from a JSONL log.
  *
- * @param {{
- *   root: string,
- *   path: string,
- *   after?: number,
- *   maxBytes?: number,
- * }} options - lock root, target JSONL path, previous cursor, and size cap.
- * @returns {Promise<{cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}>}>} latest cursor and unseen events.
+ * @param {{ root: string, path: string, after?: number, maxBytes?: number }} options
+ * @returns {Promise<{cursor: number, events: Array<{cursor: number, path: string, kind: string, at: number}>}>}
  */
 export async function readJsonlActivitySince({
   root,
@@ -247,8 +195,5 @@ export async function readJsonlActivitySince({
   const { events } = await readJsonlLines({ path, root, maxBytes })
   const latestCursor = events.length > 0 ? events[events.length - 1].cursor : 0
   const floor = Number.isSafeInteger(after) ? after : 0
-  return {
-    cursor: latestCursor,
-    events: events.filter((event) => event.cursor > floor),
-  }
+  return { cursor: latestCursor, events: events.filter((event) => event.cursor > floor) }
 }

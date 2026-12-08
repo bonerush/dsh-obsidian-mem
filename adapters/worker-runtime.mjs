@@ -1,7 +1,5 @@
 // @ts-check
-// Shared detached queue worker launcher, stale-aware PID lock guard, and
-// bounded capture/curation/review drain loop shared by `codex/worker.mjs` and
-// `antigravity/worker.mjs`.
+// Shared detached queue worker launcher, stale-aware PID lock, and bounded drain loop.
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { dirname } from 'node:path'
@@ -10,24 +8,16 @@ import { processQueue, recoverPending } from '../lib/capture.js'
 import { createAutoCurationRunner } from '../lib/curation-runner.js'
 import { resolveProxyEnv } from '../lib/model-egress.js'
 
-const DEFAULT_STALE_LOCK_MS = 10 * 60 * 1000
+export { recoverPending }
 
-function sleep(ms) {
-  return new Promise((resolveSleep) => {
-    setTimeout(resolveSleep, ms)
-  })
-}
+const DEFAULT_STALE_LOCK_MS = 10 * 60 * 1000
+const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 
 /**
- * Spawn a detached Node queue worker preserving host proxy and Windows CA trust flags.
+ * Spawn a detached Node queue worker preserving host proxy and Windows CA flags.
  *
- * @param {{
- *   scriptPath: string,
- *   args?: string[],
- *   env?: NodeJS.ProcessEnv | Record<string, string|undefined>,
- *   spawnImpl?: typeof spawn,
- * }} options - script entrypoint, CLI args, environment, and test spawn seam.
- * @returns {boolean} true if spawn succeeded without throwing synchronously.
+ * @param {{ scriptPath: string, args?: string[], env?: NodeJS.ProcessEnv | Record<string, string|undefined>, spawnImpl?: typeof spawn }} options
+ * @returns {boolean} true if spawned without throwing synchronously.
  */
 export function launchDetachedWorker({
   scriptPath,
@@ -38,20 +28,16 @@ export function launchDetachedWorker({
   const effectiveEnv = resolveProxyEnv(env)
   /** @type {string[]} */
   const flags = []
-  if (
-    process.allowedNodeEnvironmentFlags.has('--use-env-proxy') &&
-    effectiveEnv.NODE_USE_ENV_PROXY !== '0'
-  ) {
+  const allowed = process.allowedNodeEnvironmentFlags
+  if (allowed.has('--use-env-proxy') && effectiveEnv.NODE_USE_ENV_PROXY !== '0')
     flags.push('--use-env-proxy')
-  }
   if (
     process.platform === 'win32' &&
-    process.allowedNodeEnvironmentFlags.has('--use-system-ca') &&
+    allowed.has('--use-system-ca') &&
     effectiveEnv.NODE_USE_SYSTEM_CA !== '0'
   ) {
     flags.push('--use-system-ca')
   }
-
   try {
     const child = spawnImpl(process.execPath, [...flags, scriptPath, ...args], {
       detached: true,
@@ -67,12 +53,7 @@ export function launchDetachedWorker({
   }
 }
 
-/**
- * Check whether an OS PID is currently alive (treats `EPERM` as alive).
- *
- * @param {number} pid - process id.
- * @returns {boolean} true when alive or owned by another user.
- */
+/** Check whether an OS PID is currently alive (treating `EPERM` as alive). */
 export function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false
   try {
@@ -86,8 +67,8 @@ export function isProcessAlive(pid) {
 /**
  * Acquire a single-flight PID lock file atomically, reclaiming dead/stale locks once.
  *
- * @param {string} lockPath - lock file path.
- * @param {{ staleMs?: number, now?: () => number }} [options] - expiration and clock options.
+ * @param {string} lockPath
+ * @param {{ staleMs?: number, now?: () => number }} [options]
  * @returns {Promise<(() => Promise<void>)|null>} release callback, or `null` when busy.
  */
 export async function tryAcquirePidLock(
@@ -107,45 +88,25 @@ export async function tryAcquirePidLock(
     } catch (error) {
       if (/** @type {any} */ (error)?.code !== 'EEXIST') throw error
       try {
-        const raw = await fs.readFile(lockPath, 'utf8')
-        const parsed = JSON.parse(raw)
+        const parsed = JSON.parse(await fs.readFile(lockPath, 'utf8'))
         const pid = Number(parsed?.pid)
         const startedAt = Number(parsed?.startedAt)
         const expired = Number.isFinite(startedAt) && now() - startedAt > staleMs
-        if (!expired && isProcessAlive(pid)) {
-          return null
-        }
+        if (!expired && isProcessAlive(pid)) return null
       } catch {
-        // Corrupt or truncated lock payload is treated as stale.
+        // Corrupt/truncated lock payload is treated as stale.
       }
-      if (attempt === 0) {
-        await fs.rm(lockPath, { force: true }).catch(() => {})
-      }
+      if (attempt === 0) await fs.rm(lockPath, { force: true }).catch(() => {})
     }
   }
   return null
 }
 
 /**
- * Re-export {@link recoverPending} so worker entrypoints do not reach into `lib/capture.js` twice.
- */
-export { recoverPending }
-
-/**
- * Drain queued distillation jobs across one or more bounded passes, batching
- * per-project curation + awaited cooldown-gated automatic review via
- * {@link createAutoCurationRunner}.
+ * Drain queued distillation jobs across bounded passes with per-project curation + review.
  *
  * @param {{
- *   getPass: (passIndex: number) => Promise<{
- *     config: any,
- *     queueRoot: string,
- *     dataRoot: string,
- *     home: string,
- *     diagnostics?: any,
- *     services: Record<string, any>,
- *     llm: any,
- *   }|null>,
+ *   getPass: (passIndex: number) => Promise<{ config: any, queueRoot: string, dataRoot: string, home: string, diagnostics?: any, services: Record<string, any>, llm: any }|null>,
  *   startedAt?: Map<string, number>,
  *   maxPasses?: number,
  *   maxWaitMs?: number,
@@ -157,8 +118,8 @@ export { recoverPending }
  *   now?: () => number,
  *   warn?: (message: string) => void,
  *   onAfterPass?: () => Promise<void>,
- * }} options - pass resolver, wait ceilings, and reload hook.
- * @returns {Promise<{ran: true, completed: number, failed: number, passes: number}>} summary counts.
+ * }} options
+ * @returns {Promise<{ran: true, completed: number, failed: number, passes: number}>}
  */
 export async function runWorkerDrainLoop(options) {
   const {
@@ -193,15 +154,14 @@ export async function runWorkerDrainLoop(options) {
     const onCurationCompleted =
       config.autoCurate !== false
         ? (project, changedPaths, context) => {
-            const key = project.projectId
-            const entry = curationBatch.get(key) ?? {
+            const entry = curationBatch.get(project.projectId) ?? {
               project,
               paths: new Set(),
               context,
             }
             for (const item of changedPaths ?? []) entry.paths.add(item)
             if (context !== undefined) entry.context = context
-            curationBatch.set(key, entry)
+            curationBatch.set(project.projectId, entry)
           }
         : undefined
 
@@ -241,9 +201,7 @@ export async function runWorkerDrainLoop(options) {
     if (pass.nextDueAt === null) {
       if (idleEmptyPasses >= maxIdleEmptyPasses) break
       idleEmptyPasses += 1
-    } else {
-      idleEmptyPasses = 0
-    }
+    } else idleEmptyPasses = 0
 
     let waitMs =
       pass.nextDueAt === null
@@ -259,9 +217,7 @@ export async function runWorkerDrainLoop(options) {
     }
 
     await sleep(waitMs)
-    if (typeof onAfterPass === 'function') {
-      await onAfterPass()
-    }
+    if (typeof onAfterPass === 'function') await onAfterPass()
   }
 
   return { ran: true, completed, failed, passes }

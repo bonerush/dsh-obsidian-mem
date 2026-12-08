@@ -385,8 +385,9 @@ const BUDGETS = {
   // `auto-reviewed` curation outcome and the comment naming which of its fields are
   // counts — the durable record must say a pass decided things without naming a
   // proposal, a path or a model answer.
-  'lib/diagnostic-codec.js': 350,
-  'lib/diagnostic-journal.js': 300,
+  // Compressed in Stage 4 Wave 4B-2 (221, 250, 420, 121, 226, 275, 52, 287 measured).
+  'lib/diagnostic-codec.js': 260,
+  'lib/diagnostic-journal.js': 280,
   // The embedding store's first version measured 310 lines: 13 tests pin its
   // incremental sync, corruption rebuild, batching and atomic write, and the
   // module owns a local atomic copy because ./receipts.js is L2. The slow-model
@@ -398,15 +399,13 @@ const BUDGETS = {
   // plus 30, rounded up), so an interrupted first warm keeps its progress
   // instead of losing the whole vault-scale embedding pass.
   'lib/embedding-store.js': 500,
-  // measured 150 lines plus 30 for the guard/fusion branches the Phase 2 gate
-  // work will add without reopening this budget.
-  'lib/hybrid-search.js': 180,
-  // measured 276 lines plus 30: the streaming warm, the scope filter and the
-  // fallback branches are why it is larger than the pure half.
-  'lib/hybrid-recall.js': 320,
-  'lib/diagnostic-report.js': 350,
+  // Compressed in Stage 4 Wave 4B-2 (121 measured; +30 rounded to 150).
+  'lib/hybrid-search.js': 150,
+  // Compressed in Stage 4 Wave 4B-2 (226 measured; +34 = 260).
+  'lib/hybrid-recall.js': 260,
+  'lib/diagnostic-report.js': 310,
   'lib/diagnose-cli.js': 100,
-  'lib/assets.js': 600,
+  'lib/assets.js': 350,
   // Raised from 1150 by Task 4 (1275 formatted lines measured at the Task 4 commit,
   // 1278 after the fix round's own edit, where the rendered-length selection replaced
   // the `budget / 64` divisor). The rule elsewhere is measured plus 30 rounded up to
@@ -485,14 +484,10 @@ const BUDGETS = {
   // buy: the queue worker's copy of the changed-path cap report — the accumulated
   // `dropped` count and its one content-free `curation` diagnostic per job — beside a
   // comment that no longer claims a full pass re-reads the paths it already covered.
-  'lib/capture.js': 2250,
-  // Nested unknown-key validation and integrated distillation options.
-  // Raised from 400 by the plugin-settings feature (547 formatted lines measured after
-  // the review fix wave; measured-plus-30 is 577, rounded up to 600). The 147 lines: describeConfigFields
-  // projects the Config schema into the flat leaf list the Plugins-page form renders
-  // (dotted path + segments + type/default/enum/range/integer), walking the
-  // schemastery ref table so the form cannot drift from validateConfig.
-  'lib/config.js': 600,
+  // Compressed in Stage 4 Wave 4B-2 (1420 measured; +30 = 1450).
+  'lib/capture.js': 1450,
+  // Compressed in Stage 4 Wave 4B-2 (291 measured; +30 rounded to 350).
+  'lib/config.js': 350,
   // The curation plan's three Task 2 modules, on the same rule as every other
   // entry (measured plus 30, rounded up). What the size buys: the scanner carries
   // the coverage rules a bounded pass has to keep honest, the state module carries
@@ -720,8 +715,9 @@ const BUDGETS = {
   // exist to keep — and the one per-item refusal that keeps a habit the user never stated
   // out of the vault. The alternative, asking a model for habits with no evidence rule
   // behind it, is the "preference nobody expressed" this pipeline is built not to write.
-  'lib/distill.js': 1130,
-  'lib/frontmatter.js': 1100,
+  // Compressed in Stage 4 Wave 4B-2 (581 and 611 measured; rounded to 650).
+  'lib/distill.js': 650,
+  'lib/frontmatter.js': 650,
   // The failure classifier and its streak (Task 18). Most of the file is the
   // pattern table and the comments recording what each pattern had to exclude:
   // two measured corrections to the soft signal (case folding made `\bE[A-Z]{3,}\b`
@@ -814,26 +810,11 @@ const BUDGETS = {
   // one transaction. The alternative was a second module for three functions that
   // share every one of those helpers, which would have moved the lines rather than
   // removed them.
-  'lib/hot.js': 1100,
-  // The two halves extracted from `hot.js`, on the same measured-plus-30 rule as
-  // every entry here (222 and 267 formatted lines measured; 252 and 297 round up
-  // to 300). Separate files, so a breach names the half that grew: the format and
-  // its predicates in `hot-text`, the archive planner in `hot-archive`.
-  'lib/hot-text.js': 300,
-  // Raised from 300 by the aggregate-pointer fix: the one-archive-line-per-zone
-  // planner, the legacy fold and the post-aggregate shrink test are cohesive in
-  // this module. Measured 329 formatted lines; measured-plus-30 is 359, rounded
-  // up to 400.
-  'lib/hot-archive.js': 400,
-  // The v0.4 delivery receipts, measured on the formatted tree: 301 and 1136 lines
-  // after the acknowledgement-gating fix round; measured-plus-30 is 331 and 1166,
-  // rounded to 350 and 1200. The pure half keeps
-  // the version/selection rules and the cursor; the persistence half holds the
-  // bounded state, private primitives (bounded JSON, atomic write, short lock,
-  // symlink refusal), the 8 MiB structural transcript reconciler and discarded-plan
-  // cleanup, which is why it is the larger file. The convention cursor is 261 lines;
-  // 291 by the rule, rounded to 300.
-  'lib/hot-delivery.js': 350,
+  // Compressed in Stage 4 Wave 4B-2 (414, 70, 179, 161 measured).
+  'lib/hot.js': 450,
+  'lib/hot-text.js': 100,
+  'lib/hot-archive.js': 250,
+  'lib/hot-delivery.js': 200,
   // Compressed in Stage 4 Wave 4B-1 (619 measured; +30 = 649 -> 650).
   'lib/delivery-state.js': 650,
   // The private brief snapshot: identity check, bounded record, adoption probe
@@ -1152,7 +1133,8 @@ const BUDGETS = {
   // gap is headroom on a file that just lost 131 lines, not standing debt.
   // Lowered from 3000 after removing the scan fallback and extracting the shared
   // vault walker (2562 formatted lines; measured-plus-30 is 2592, rounded to 2600).
-  'lib/index-db.js': 2600,
+  // Compressed in Stage 4 Wave 4B-2 (1609 measured; +30 rounded to 1650).
+  'lib/index-db.js': 1650,
   // The extracted 概览 projections. Measured 207 formatted lines; measured-plus-30
   // is 237, rounded up to 250. It is a move, not new surface: the code left
   // `index-db` and arrived here, and the two backends now call it.
@@ -1325,8 +1307,9 @@ const BUDGETS = {
   // timeout, the `transactionOptions` helper that keeps every existing caller's
   // options unchanged, and the explicit recovery that makes the exclusive-create
   // path idempotent after a crash between its publish and its receipt store.
-  'lib/memory.js': 1650,
-  'lib/naming.js': 250,
+  // Compressed in Stage 4 Wave 4B-2 (887, 115, 181, 619, 182, 217, 274, 256, 401, 168, 494 measured).
+  'lib/memory.js': 950,
+  'lib/naming.js': 150,
   // A leaf with no imports at all, so the whole file is rules, thresholds and the
   // comments recording which measurement each threshold came from. 375 is the
   // repository's usual rule — measured (351) plus 30, rounded up — rather than the
@@ -1334,37 +1317,20 @@ const BUDGETS = {
   // past. Nothing here should grow except by adding a rule, and a rule that cannot
   // cite a measured hit rate on the corpus does not belong in the file.
   'lib/note-style.js': 375,
-  'lib/paths.js': 300,
-  'lib/pending.js': 1150,
-  'lib/pointer.js': 300,
-  'lib/receipts.js': 450,
-  'lib/registry.js': 500,
+  'lib/paths.js': 250,
+  'lib/pending.js': 650,
+  'lib/pointer.js': 250,
+  'lib/receipts.js': 250,
+  'lib/registry.js': 350,
   // The remembered review route: one private JSON file, a locked read-modify-write
   // and the bounded prune. Measured 223 formatted lines; measured-plus-30 is 253,
   // rounded to 300. It is a small file on purpose — routing metadata only, never a
   // prompt, a note or a credential.
   'lib/route-state.js': 300,
-  'lib/routing.js': 500,
-  // Raised from 200 for the title-twin lookup: the duplicate rule needs the same
-  // tokenizer and the same project-scoped search as `mem_search`, and putting it
-  // anywhere else would either duplicate the tokenizer or point a layer upward.
-  // Raised from 250 by the v0.4 sparse engine: measured 595 formatted lines;
-  // measured-plus-30 is 625, rounded to 650; the hybrid branch then added 90 for
-  // its dispatch, its lexical shortlist and the two fact-attachers, measured 692
-  // formatted lines, so the budget moves to 730. The engine lives here because
-  // chunking, source verification, the bounded candidate set, the RRF fusion and
-  // the lexical fallback are one policy the caller must not be able to half-apply.
-  'lib/search.js': 730,
-  // The v0.4 sparse baseline: 302 and 607 formatted lines measured; measured-plus-30
-  // is 332 and 637, rounded to 350 and 650. The ranker reuses `index-db`'s
-  // tokenizer rather than copying it; the provider contract validates an explicitly
-  // configured, disabled-by-default loopback service and imports only Node builtins.
-  'lib/retrieval-rank.js': 350,
-  // Raised from 650 by the cloud/local provider work (2026-11-09): a remote egress
-  // mode, an OpenAI-compatible /embeddings mapping and a named-credential read all
-  // land here, because the contract that will read them is the one that must judge
-  // them. Measured 847 formatted lines; measured-plus-30 is 877, rounded to 900.
-  'lib/retrieval-provider.js': 900,
+  'lib/routing.js': 300,
+  'lib/search.js': 450,
+  'lib/retrieval-rank.js': 200,
+  'lib/retrieval-provider.js': 550,
   // The shared egress, credential, and proxy rules (2026-11-09, expanded in Stage 4
   // Wave 1 with readDshCredential and resolveProxyEnv from retired tools/embed-gateway).
   // Measured 296 formatted lines; capped at 300 inside the measured-plus-30 ceiling.
@@ -1535,22 +1501,9 @@ const BUDGETS = {
   // `assertExpectedSourceHashes` — the check that re-reads a reviewed apply's
   // evidence from inside the vault lock this transaction already holds, so an edit
   // landing between a plan and its write is refused instead of overwritten.
-  'lib/transaction.js': 2300,
-  // Raised from 1750 to 1800 by the `cwd-missing` refusal and the habits template
-  // (1778 formatted lines measured, so 1800 is inside the rule's measured-plus-30
-  // by 22 lines). What the 19 lines buy: `resolveBinding` answers a directory that
-  // no longer exists with the refusal vocabulary instead of throwing `ENOENT` out of
-  // `realpath` — the diagnosis that turned "no memory" into a silent, per-step retry
-  // in every session whose recorded directory had moved — and `userTemplate` became
-  // the habits questionnaire with its five sections and commented examples.
-  // Raised from 1800 by the non-git ancestor pointer walk (1809 formatted lines
-  // measured; measured-plus-30 is 1839, rounded up to 1850). What the lines buy:
-  // `findPointerRoot` mirrors `findGitRoot` so a bound non-git root is recognised
-  // from a subdirectory instead of every session there being told to bind again —
-  // the silent two-project split the old exact-cwd probe produced — and a corrupt
-  // ancestor pointer is reported as a pointer refusal rather than masked as
-  // `no-git-root`; `fork`/`retain` now act on the root that holds the pointer.
-  'lib/vault.js': 1850,
+  // Compressed in Stage 4 Wave 4B-2 (1377 and 1162 measured).
+  'lib/transaction.js': 1450,
+  'lib/vault.js': 1200,
   // The unbound-session notice, raised from 175 to 250 when the short form landed (207
   // formatted lines measured; measured-plus-30 is 237, which rounds up to 250). What the
   // 60 lines buy: a per-reason one-line notice — the message whose whole job is to ask

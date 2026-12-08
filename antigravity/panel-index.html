@@ -29,7 +29,6 @@
       background: var(--dsw-alias-bg-base);
       color: var(--dsw-alias-label-primary);
     }
-
     .settings-page select option {
       background: var(--dsw-alias-bg-layer-1);
       color: var(--dsw-alias-label-primary);
@@ -42,19 +41,13 @@
     ;(() => {
       const nativeFetch = window.fetch.bind(window)
       const tokenParam = new URLSearchParams(window.location.search).get('token')
-
       window.fetch = (input, init = {}) => {
         const urlText = typeof input === 'string' ? input : input?.url ?? ''
-        let normalized = urlText
-        if (normalized.startsWith('obsidian-mem/')) normalized = '/' + normalized
+        const normalized = urlText.startsWith('obsidian-mem/') ? '/' + urlText : urlText
         if (normalized.startsWith('/obsidian-mem/')) {
           const headers = new Headers(init.headers || {})
           headers.set('x-obsidian-mem-panel', '1')
-          // Replicate preload's X-Sidecar-Token injection on nativeFetch rather than
-          // calling window.sidecar.fetch (sidecar_sdk's secureFetch invokes global fetch()).
-          if (tokenParam && !headers.has('x-sidecar-token')) {
-            headers.set('X-Sidecar-Token', tokenParam)
-          }
+          if (tokenParam && !headers.has('x-sidecar-token')) headers.set('X-Sidecar-Token', tokenParam)
           if (!headers.has('content-type') && (init.method || 'GET').toUpperCase() !== 'GET') {
             headers.set('content-type', 'application/json')
           }
@@ -74,8 +67,7 @@
       const storedLocale = () => {
         try {
           const v = localStorage.getItem(LOCALE_KEY)
-          if (v === 'en' || v === 'zh') return v
-          return 'en'
+          return v === 'en' || v === 'zh' ? v : 'en'
         } catch {
           return detectLocale()
         }
@@ -85,17 +77,13 @@
       let mountedLocale = storedLocale()
       let panelView = null
       let settingsView = null
-
       const notify = () => {
         for (const fn of listeners) fn()
       }
 
       window.__agMemoryBridge = {
         getLocale: () => mountedLocale,
-        subscribe(fn) {
-          listeners.add(fn)
-          return () => listeners.delete(fn)
-        },
+        subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
         getViews: () => ({ panel: panelView, settings: settingsView, locale: mountedLocale }),
         onLocaleChange(next) {
           mountedLocale = next === 'en' ? 'en' : 'zh'
@@ -110,7 +98,6 @@
           notify()
         },
       }
-
       /* __OBSIDIAN_MEM_MODULE_LOADER__ */
     })()
   </script>
@@ -128,8 +115,7 @@
       if (!m) return null
       const full = m[1].length === 3 ? m[1].replace(/(.)/g, '$1$1') : m[1]
       const n = parseInt(full, 16)
-      const lum = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000
-      return lum < 128
+      return (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 128
     }
 
     function syncThemeMode() {
@@ -137,44 +123,31 @@
         const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
         let dark = isHexColorDark(bg)
         if (dark === null) {
-          dark =
-            typeof window.matchMedia === 'function'
-              ? window.matchMedia('(prefers-color-scheme: dark)').matches
-              : true
+          dark = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true
         }
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         if (dark) document.body.setAttribute('data-ds-dark-theme', '1')
         else document.body.removeAttribute('data-ds-dark-theme')
       } catch {
-        // Safe fallback when computed theme properties are absent.
+        // Ignore missing CSS vars.
       }
     }
     syncThemeMode()
     window.addEventListener('message', (event) => {
-      if (event?.data?.type === 'theme-change') {
-        queueMicrotask(syncThemeMode)
-      }
+      if (event?.data?.type === 'theme-change') queueMicrotask(syncThemeMode)
     })
     if (typeof window.matchMedia === 'function') {
-      const media = window.matchMedia('(prefers-color-scheme: dark)')
-      media.addEventListener?.('change', syncThemeMode)
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', syncThemeMode)
     }
 
     async function fetchSessionInfo(workspaceUris) {
       const qs = new URLSearchParams()
-      const searchParams = new URLSearchParams(window.location.search)
-      const explicitSession =
-        window.sidecar?.conversationId ||
-        searchParams.get('sessionId') ||
-        searchParams.get('conversationId') ||
-        ''
+      const sp = new URLSearchParams(window.location.search)
+      const explicitSession = window.sidecar?.conversationId || sp.get('sessionId') || sp.get('conversationId') || ''
       if (explicitSession) qs.set('conversationId', explicitSession)
-      if (Array.isArray(workspaceUris) && workspaceUris.length > 0) {
-        qs.set('workspaceUri', workspaceUris[0])
-      }
+      if (Array.isArray(workspaceUris) && workspaceUris.length > 0) qs.set('workspaceUri', workspaceUris[0])
       const resp = await window.fetch('/obsidian-mem/antigravity/session?' + qs.toString())
-      if (!resp.ok) return { sessionId: explicitSession || null, cwd: null }
-      return resp.json()
+      return resp.ok ? resp.json() : { sessionId: explicitSession || null, cwd: null }
     }
 
     function PanelHost() {
@@ -183,38 +156,27 @@
       const [, setTick] = React.useState(0)
 
       React.useEffect(() => window.__agMemoryBridge.subscribe(() => setTick((n) => n + 1)), [])
-
       React.useEffect(() => {
         let alive = true
-        async function readWorkspaceUrisBounded() {
-          if (typeof window.sidecar?.getWorkspaceUris !== 'function') return []
-          return Promise.race([
-            window.sidecar.getWorkspaceUris().catch(() => []),
-            new Promise((resolve) => setTimeout(() => resolve([]), 250)),
-          ])
-        }
-        async function refresh(uris) {
+        const readWorkspaceUris = () =>
+          typeof window.sidecar?.getWorkspaceUris !== 'function'
+            ? Promise.resolve([])
+            : Promise.race([
+                window.sidecar.getWorkspaceUris().catch(() => []),
+                new Promise((resolve) => setTimeout(() => resolve([]), 250)),
+              ])
+        const refresh = async (uris) => {
           try {
             const info = await fetchSessionInfo(uris)
             if (alive) setSessionInfo(info)
           } catch {
-            // Keep prior sessionInfo if transient poll fails.
+            // Keep prior sessionInfo.
           }
         }
-        void (async () => {
-          const initialUris = await readWorkspaceUrisBounded()
-          await refresh(initialUris)
-        })()
-
-        const unsubWorkspace = window.sidecar?.onWorkspaceChange
-          ? window.sidecar.onWorkspaceChange((uris) => void refresh(uris))
-          : () => {}
-        const timer = setInterval(() => {
-          void (async () => {
-            const uris = await readWorkspaceUrisBounded()
-            await refresh(uris)
-          })()
-        }, 4000)
+        const poll = async () => refresh(await readWorkspaceUris())
+        void poll()
+        const unsubWorkspace = window.sidecar?.onWorkspaceChange?.((uris) => void refresh(uris)) ?? (() => {})
+        const timer = setInterval(() => void poll(), 4000)
         return () => {
           alive = false
           unsubWorkspace()
@@ -224,6 +186,8 @@
 
       const { panel, settings, locale } = window.__agMemoryBridge.getViews()
       const en = locale === 'en'
+      const navBtn = (active, onClick, label) =>
+        h('button', { type: 'button', 'aria-pressed': String(active), onClick }, label)
 
       return h(
         React.Fragment,
@@ -231,40 +195,20 @@
         h(
           'header',
           null,
-          h(
-            'button',
-            {
-              type: 'button',
-              'aria-pressed': String(!showSettings),
-              onClick: () => setShowSettings(false),
-            },
-            en ? 'Memory' : '记忆',
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              'aria-pressed': String(showSettings),
-              onClick: () => setShowSettings(true),
-            },
-            en ? 'Settings' : '设置',
-          ),
+          navBtn(!showSettings, () => setShowSettings(false), en ? 'Memory' : '记忆'),
+          navBtn(showSettings, () => setShowSettings(true), en ? 'Settings' : '设置'),
         ),
         h(
           'section',
           { className: 'memory-page', hidden: showSettings },
-          panel
-            ? h(panel, { scope: { sessionId: sessionInfo.sessionId }, visible: !showSettings })
-            : null,
+          panel ? h(panel, { scope: { sessionId: sessionInfo.sessionId }, visible: !showSettings }) : null,
         ),
         showSettings && settings ? h('section', { className: 'settings-page' }, h(settings)) : null,
       )
     }
 
     const mount = document.getElementById('memory')
-    if (mount && typeof ReactDOM?.createRoot === 'function') {
-      ReactDOM.createRoot(mount).render(h(PanelHost))
-    }
+    if (mount && typeof ReactDOM?.createRoot === 'function') ReactDOM.createRoot(mount).render(h(PanelHost))
   </script>
 </body>
 </html>

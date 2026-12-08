@@ -29,70 +29,48 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const WORKER_SCRIPT = join(HERE, 'worker.mjs')
 const DEFAULT_MAX_PASSES = 12
 const DEFAULT_MAX_WAIT_MS = 90_000
+const CLI_FLAGS = /** @type {Record<string, string>} */ ({
+  '--dsh-home': 'dshHome',
+  '--data-root': 'dataRoot',
+  '--home': 'home',
+  '--profile': 'profile',
+})
 
 const warn = (message) =>
   process.stderr.write(`${new Date().toISOString()} obsidian-mem(worker): ${message}\n`)
 
 /**
- * Drain due Antigravity capture/distillation jobs once (waiting through
- * debounce/retry windows within bounded `maxWaitMs`) under a single-flight lock.
+ * Drain due Antigravity capture/distillation jobs once under a single-flight PID lock.
  *
- * @param {object} [options] - worker configuration and test seams.
- * @param {string} [options.dshHome] - `$DSH_HOME` directory.
- * @param {string} [options.dataRoot] - private plugin data root.
- * @param {string} [options.profile] - explicit DSH profile name.
- * @param {string} [options.home] - user home directory override.
- * @param {Record<string, string|undefined>} [options.env] - base environment override.
- * @param {(name: string, file?: string) => string|null} [options.readCredential] - credential reader seam.
- * @param {() => number} [options.now] - clock seam (epoch ms).
- * @param {number} [options.debounceMs] - optional debounce override for queue pass.
- * @param {number} [options.maxPasses] - maximum passes in one worker run.
- * @param {number} [options.maxWaitMs] - maximum wait budget across passes.
- * @returns {Promise<{ran: boolean, reason?: string, completed: number, failed: number, passes: number}>} drain outcome.
+ * @param {object} [options]
+ * @returns {Promise<{ran: boolean, reason?: string, completed: number, failed: number, passes: number}>}
  */
 export async function drainAntigravityQueue(options = {}) {
   const home = options.home ?? homedir()
   const dshHome = resolveDshHome(options.dshHome, home)
   const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
-  const lockPath = join(dataRoot, 'antigravity', 'worker.lock')
-
-  const releaseLock = await tryAcquirePidLock(lockPath, { now: options.now })
-  if (releaseLock === null) {
-    return { ran: false, reason: 'busy', completed: 0, failed: 0, passes: 0 }
-  }
+  const releaseLock = await tryAcquirePidLock(join(dataRoot, 'antigravity', 'worker.lock'), {
+    now: options.now,
+  })
+  const skipped = (reason) => ({ ran: false, reason, completed: 0, failed: 0, passes: 0 })
+  if (releaseLock === null) return skipped('busy')
 
   /** @type {any} */
   let services = null
   try {
-    const loaded = await loadEffectiveConfig({
-      dshHome,
-      dataRoot,
-      profile: options.profile,
-    })
-    if (!loaded.valid || loaded.config === null) {
-      return { ran: false, reason: 'config-invalid', completed: 0, failed: 0, passes: 0 }
-    }
+    const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
+    if (!loaded.valid || loaded.config === null) return skipped('config-invalid')
     const config = loaded.config
-    if (config.enabled === false || config.autoCapture === false) {
-      return { ran: false, reason: 'disabled', completed: 0, failed: 0, passes: 0 }
-    }
-
+    if (config.enabled === false || config.autoCapture === false) return skipped('disabled')
     const llm = buildDistillRoute(config, {
       dshHome,
       home,
       env: options.env,
       readCredential: options.readCredential,
     })
-    if (llm === null) {
-      return { ran: false, reason: 'no-route', completed: 0, failed: 0, passes: 0 }
-    }
+    if (llm === null) return skipped('no-route')
 
-    applyRetrievalCredentialEnv(config, {
-      dshHome,
-      home,
-      readCredential: options.readCredential,
-    })
-
+    applyRetrievalCredentialEnv(config, { dshHome, home, readCredential: options.readCredential })
     let sink = null
     try {
       sink = openDiagnosticJournal({ dataRoot, config })
@@ -100,14 +78,8 @@ export async function drainAntigravityQueue(options = {}) {
       // Optional journal.
     }
     const diagnostics = createDiagnostics({ logger: { info: warn }, sink })
-    services = createMemoryServices({
-      config,
-      dataRoot,
-      home,
-      diagnostics,
-    })
+    services = createMemoryServices({ config, dataRoot, home, diagnostics })
 
-    const clock = typeof options.now === 'function' ? options.now : Date.now
     const queueRoot = queueRootFor(dataRoot)
     const maxPasses =
       Number.isInteger(options.maxPasses) && /** @type {number} */ (options.maxPasses) > 0
@@ -119,7 +91,6 @@ export async function drainAntigravityQueue(options = {}) {
         : DEFAULT_MAX_WAIT_MS
 
     await recoverPending({ queueRoot, warn }).catch(() => {})
-
     return await runWorkerDrainLoop({
       maxPasses,
       maxWaitMs,
@@ -127,17 +98,9 @@ export async function drainAntigravityQueue(options = {}) {
       minDelayMs: 25,
       maxDelayMs: maxWaitMs,
       debounceMs: options.debounceMs,
-      now: clock,
+      now: typeof options.now === 'function' ? options.now : Date.now,
       warn,
-      getPass: async () => ({
-        config,
-        queueRoot,
-        dataRoot,
-        home,
-        diagnostics,
-        services,
-        llm,
-      }),
+      getPass: async () => ({ config, queueRoot, dataRoot, home, diagnostics, services, llm }),
     })
   } finally {
     await services?.close?.().catch(() => {})
@@ -146,25 +109,19 @@ export async function drainAntigravityQueue(options = {}) {
 }
 
 /**
- * Wake a detached Antigravity queue worker process when HTTP distillation is
- * configured (`config.distill.transport === 'http'`). Never throws or blocks.
+ * Wake a detached Antigravity queue worker when `config.distill.transport === 'http'`.
  *
- * @param {object} [options] - runtime paths, config, and spawn test seam.
- * @param {string} [options.dshHome] - explicit `$DSH_HOME` directory.
- * @param {string} [options.dataRoot] - explicit data root directory.
- * @param {string} [options.home] - user home directory override.
- * @param {string} [options.profile] - explicit DSH profile name.
- * @param {object} [options.config] - already loaded effective config.
- * @param {Record<string, string|undefined>} [options.env] - base environment override.
- * @param {(name: string, file?: string) => string|null} [options.readCredential] - credential reader seam.
- * @param {typeof spawn} [options.spawnImpl] - child process spawn test seam.
- * @returns {boolean} true if a detached worker process was spawned.
+ * @param {object} [options]
+ * @returns {boolean}
  */
 export function wakeQueueWorker(options = {}) {
   const config = /** @type {any} */ (options.config)
-  if (config?.enabled === false || config?.autoCapture === false) return false
-  if (config?.distill?.transport !== 'http') return false
-
+  if (
+    config?.enabled === false ||
+    config?.autoCapture === false ||
+    config?.distill?.transport !== 'http'
+  )
+    return false
   const home = options.home ?? homedir()
   const dshHome = resolveDshHome(options.dshHome, home)
   const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
@@ -175,10 +132,8 @@ export function wakeQueueWorker(options = {}) {
     readCredential: options.readCredential,
   })
   const args = ['--dsh-home', dshHome, '--data-root', dataRoot, '--home', home]
-  if (typeof options.profile === 'string' && options.profile.trim() !== '') {
+  if (typeof options.profile === 'string' && options.profile.trim() !== '')
     args.push('--profile', options.profile.trim())
-  }
-
   return launchDetachedWorker({
     scriptPath: WORKER_SCRIPT,
     args,
@@ -191,22 +146,8 @@ function parseCliArgs(argv) {
   /** @type {Record<string, string>} */
   const opts = {}
   for (let i = 0; i < argv.length; i += 1) {
-    const flag = argv[i]
-    const value = argv[i + 1]
-    if (value === undefined) continue
-    if (flag === '--dsh-home') {
-      opts.dshHome = value
-      i += 1
-    } else if (flag === '--data-root') {
-      opts.dataRoot = value
-      i += 1
-    } else if (flag === '--home') {
-      opts.home = value
-      i += 1
-    } else if (flag === '--profile') {
-      opts.profile = value
-      i += 1
-    }
+    const key = CLI_FLAGS[argv[i]]
+    if (key !== undefined && argv[i + 1] !== undefined) opts[key] = argv[++i]
   }
   return opts
 }
@@ -220,6 +161,4 @@ function isMainEntry() {
   }
 }
 
-if (isMainEntry()) {
-  await drainAntigravityQueue(parseCliArgs(process.argv.slice(2)))
-}
+if (isMainEntry()) await drainAntigravityQueue(parseCliArgs(process.argv.slice(2)))

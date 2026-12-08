@@ -1,7 +1,4 @@
 /* global window, document */
-
-// Mounts the shared React browser shell driven by `adapters/panel-shell.mjs`'s
-// generated `window.__ModuleLoader__` bootstrap.
 ;(() => {
   let updateLocale
   window.__codexMemoryHost = {
@@ -29,31 +26,17 @@
         React.useEffect(() => {
           document.documentElement.lang = locale
         }, [locale])
-        const isChinese = locale === 'zh'
+        const zh = locale === 'zh'
+        const tab = (active, onClick, label) =>
+          h('button', { type: 'button', 'aria-pressed': active, onClick }, label)
         return h(
           React.Fragment,
           null,
           h(
             'header',
             null,
-            h(
-              'button',
-              {
-                type: 'button',
-                'aria-pressed': !showSettings,
-                onClick: () => setShowSettings(false),
-              },
-              isChinese ? '记忆' : 'Memory',
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                'aria-pressed': showSettings,
-                onClick: () => setShowSettings(true),
-              },
-              isChinese ? '设置' : 'Settings',
-            ),
+            tab(!showSettings, () => setShowSettings(false), zh ? '记忆' : 'Memory'),
+            tab(showSettings, () => setShowSettings(true), zh ? '设置' : 'Settings'),
           ),
           h(
             'section',

@@ -14,15 +14,15 @@ import { createMemoryServices } from '../lib/services.js'
 import { resolveBinding } from '../lib/vault.js'
 import { workspaceActivity } from './activity.mjs'
 
-export function settingsPath(dataRoot) {
-  return join(dataRoot, 'codex', 'settings.json')
-}
+export const settingsPath = (dataRoot) => join(dataRoot, 'codex', 'settings.json')
+const distillCredentialPath = (dataRoot) => join(dataRoot, 'codex', 'distill-credential.json')
 
 export function readSettings(dataRoot) {
   try {
     const raw = JSON.parse(readFileSync(settingsPath(dataRoot), 'utf8'))
-    if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
       throw new TypeError('Codex memory settings must be a JSON object')
+    }
     return raw
   } catch (error) {
     if (error.code === 'ENOENT') return {}
@@ -33,8 +33,9 @@ export function readSettings(dataRoot) {
 export function validateSettings(raw) {
   const config = validateConfig(raw)
   if (config.distill.transport === 'http') {
-    if (!config.distill.model || !config.distill.provider)
+    if (!config.distill.model || !config.distill.provider) {
       throw new Error('HTTP distillation requires distill.provider and distill.model')
+    }
     createHttpLlmRoute(config.distill)
   }
   return config
@@ -42,10 +43,6 @@ export function validateSettings(raw) {
 
 export function saveSettings(dataRoot, raw) {
   savePrivateJson(settingsPath(dataRoot), validateSettings(raw))
-}
-
-function distillCredentialPath(dataRoot) {
-  return join(dataRoot, 'codex', 'distill-credential.json')
 }
 
 export function saveDistillCredentialRef(dataRoot, { endpoint, apiKeyEnv, ref }) {
@@ -70,7 +67,7 @@ export function distillRoute({ dataRoot, config }) {
         )
       }
     } catch {
-      // The transport reports a missing credential if neither approved source has one.
+      // Transport reports missing credential when absent.
     }
   }
   return createHttpLlmRoute({
@@ -80,7 +77,7 @@ export function distillRoute({ dataRoot, config }) {
 }
 
 function savePrivateJson(target, value) {
-  const temporary = target + '.' + randomUUID() + '.tmp'
+  const temporary = `${target}.${randomUUID()}.tmp`
   mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
   try {
     writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
@@ -107,15 +104,19 @@ export function openMemory(options = {}) {
   const vaultPathKey = config.vaultPath.startsWith('~/')
     ? resolve(home, config.vaultPath.slice(2))
     : resolve(config.vaultPath)
-  const vaultKey = createHash('sha256').update(vaultPathKey).digest('hex')
-  const queueHome = join(dataRoot, 'codex', 'queues', vaultKey)
+  const queueHome = join(
+    dataRoot,
+    'codex',
+    'queues',
+    createHash('sha256').update(vaultPathKey).digest('hex'),
+  )
   const queueRoot = join(queueHome, 'pending')
   const activity = workspaceActivity({ queueHome, cwd })
   let sink = null
   try {
     sink = openDiagnosticJournal({ dataRoot, config })
   } catch {
-    // The memory tools remain usable when the optional journal is unavailable.
+    // Optional journal.
   }
   const diagnostics = createDiagnostics({
     logger: { info: (line) => process.stderr.write(line + '\n') },
@@ -130,8 +131,6 @@ export function openMemory(options = {}) {
     queueRoot,
     onAccess: (_sessionId, paths, kind) => activity.record(paths, kind),
   })
-  const bindingFor = (workingDirectory = cwd) =>
-    resolveBinding({ cwd: workingDirectory, vaultRoot: config.vaultPath, mode: 'show', home })
   return {
     services,
     config,
@@ -141,7 +140,8 @@ export function openMemory(options = {}) {
     diagnostics,
     queueHome,
     queueRoot,
-    bindingFor,
+    bindingFor: (dir = cwd) =>
+      resolveBinding({ cwd: dir, vaultRoot: config.vaultPath, mode: 'show', home }),
     activity,
   }
 }

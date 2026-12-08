@@ -8,12 +8,17 @@ import { openMemory } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
 
 const text = (value) => [{ type: 'text', text: value }]
+const REQUIRED_STOP_KEYS = [
+  'cwd',
+  'session_id',
+  'turn_id',
+  'transcript_path',
+  'last_assistant_message',
+]
 
 async function snapshotOf(input) {
   const turn = (await readRootTurns(input))?.current
   if (turn == null) return null
-
-  // The byte offset is stable even if Codex appends events between duplicate hooks.
   const seq = turn.seq * 4
   const event = { seq: seq + 3, type: 'turn/end', data: { turn: seq, reason: 'completed' } }
   return {
@@ -39,13 +44,12 @@ export async function captureStop(input, { launch = wakeWorker } = {}) {
   if (
     input?.hook_event_name !== 'Stop' ||
     input.stop_hook_active === true ||
-    !['cwd', 'session_id', 'turn_id', 'transcript_path', 'last_assistant_message'].every(
-      (key) => typeof input[key] === 'string' && input[key].trim() !== '',
-    ) ||
+    !REQUIRED_STOP_KEYS.every((k) => typeof input[k] === 'string' && input[k].trim() !== '') ||
     !isAbsolute(input.transcript_path) ||
     !isAbsolute(input.cwd)
-  )
+  ) {
     return null
+  }
   const memory = openMemory({ cwd: input.cwd })
   try {
     const { config, queueRoot, queueHome, bindingFor } = memory

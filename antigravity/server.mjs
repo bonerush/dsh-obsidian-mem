@@ -32,8 +32,19 @@ import { wakeQueueWorker } from './worker.mjs'
 
 export { PROTOCOL_VERSION, SERVER_INFO, callMemoryTool, jsonSchemaFor, listTools }
 
-const stamp = () => new Date().toISOString()
-const warn = (message) => process.stderr.write(`${stamp()} obsidian-mem(ag-mcp): ${message}\n`)
+const warn = (message) =>
+  process.stderr.write(`${new Date().toISOString()} obsidian-mem(ag-mcp): ${message}\n`)
+
+function resolveRuntimeEnv(options = {}) {
+  const home = options.home ?? homedir()
+  const dshHome = resolveDshHome(options.dshHome, home)
+  const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
+  const vaultPath = options.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
+  const rawBindHint = options.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
+  const bindHint =
+    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
+  return { home, dshHome, dataRoot, vaultPath, bindHint }
+}
 
 function buildEffectiveConfig(loaded, { vaultPath, bindHint }) {
   const baseRaw =
@@ -52,31 +63,14 @@ function buildEffectiveConfig(loaded, { vaultPath, bindHint }) {
 }
 
 /**
- * Open the memory service layer for one working directory, inheriting DSH YAML
- * layers and `<dataRoot>/antigravity-config.json` overrides.
+ * Open the memory service layer for one working directory, inheriting DSH YAML layers and private overrides.
  *
- * @param {object} [options] - runtime overrides and paths.
- * @param {string} [options.cwd] - workspace working directory.
- * @param {string} [options.dshHome] - explicit `$DSH_HOME` directory.
- * @param {string} [options.dataRoot] - explicit private data root.
- * @param {string} [options.profile] - DSH profile name override.
- * @param {string} [options.vaultPath] - explicit vault path override.
- * @param {boolean|string} [options.bindHint] - bind hint toggle override.
- * @param {string} [options.home] - home directory test seam.
- * @param {string|null} [options.conversationId] - default Antigravity conversation id.
- * @param {() => void} [options.kickQueueWorker] - optional callback to wake queue worker on retry.
- * @returns {Promise<{services: object, config: any, dataRoot: string, cwd: string, diagnostics: object, fingerprint: string, conversationId: string|null, flushActivity: () => Promise<void>}>} opened handle.
+ * @param {object} [options]
+ * @returns {Promise<{services: object, config: any, dataRoot: string, cwd: string, diagnostics: object, fingerprint: string, conversationId: string|null, flushActivity: () => Promise<void>}>}
  */
 export async function openMemory(options = {}) {
-  const home = options.home ?? homedir()
-  const dshHome = resolveDshHome(options.dshHome, home)
-  const dataRoot = options.dataRoot ?? resolveDataRoot(dshHome)
+  const { home, dshHome, dataRoot, vaultPath, bindHint } = resolveRuntimeEnv(options)
   const cwd = options.cwd ?? process.env.OBSIDIAN_MEM_CWD ?? process.cwd()
-  const vaultPath = options.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
-  const rawBindHint = options.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
-  const bindHint =
-    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
-
   const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
   const config = buildEffectiveConfig(loaded, { vaultPath, bindHint })
   applyRetrievalCredentialEnv(config, { dshHome, home })
@@ -85,36 +79,26 @@ export async function openMemory(options = {}) {
   try {
     sink = openDiagnosticJournal({ dataRoot, config })
   } catch {
-    // Journal initialization errors must not prevent tool execution.
+    // Journal failures must not block tool execution.
   }
 
   const diagnostics = createDiagnostics({
     logger: { info: (line) => process.stderr.write(`${line}\n`) },
     sink,
   })
-
   const pendingActivity = new Set()
   const onAccess = (sessionId, paths, kind) => {
     if (typeof sessionId !== 'string' || sessionId === '') return
     const task = appendGraphActivity({ dataRoot, conversationId: sessionId, paths, kind })
       .catch(() => {})
-      .finally(() => {
-        pendingActivity.delete(task)
-      })
+      .finally(() => pendingActivity.delete(task))
     pendingActivity.add(task)
   }
 
   const kickQueueWorker =
     typeof options.kickQueueWorker === 'function'
       ? options.kickQueueWorker
-      : () =>
-          wakeQueueWorker({
-            dshHome,
-            dataRoot,
-            home,
-            profile: options.profile,
-            config,
-          })
+      : () => wakeQueueWorker({ dshHome, dataRoot, home, profile: options.profile, config })
 
   const services = createMemoryServices({
     config,
@@ -125,7 +109,6 @@ export async function openMemory(options = {}) {
     kickQueueWorker,
     onAccess,
   })
-
   return {
     services,
     config,
@@ -138,40 +121,27 @@ export async function openMemory(options = {}) {
         ? options.conversationId
         : null,
     async flushActivity() {
-      if (pendingActivity.size === 0) return
-      await Promise.all([...pendingActivity])
+      if (pendingActivity.size > 0) await Promise.all([...pendingActivity])
     },
   }
 }
 
 /**
- * Pool opened `createMemoryServices` handles across multiple Antigravity workspaces,
- * hot-reloading whenever effective config changes on disk.
+ * Pool opened `createMemoryServices` handles across Antigravity workspaces with config hot-reload.
  *
- * @param {object} [defaults] - shared `dshHome`, `dataRoot`, `profile`, `vaultPath`, `bindHint`, `home`.
- * @param {(opts: object) => Promise<object>} [open] - injectable opener seam.
- * @returns {{acquire: (opts: {cwd: string, conversationId?: string|null}) => Promise<object>, close: () => Promise<void>}} workspace pool.
+ * @param {object} [defaults]
+ * @param {(opts: object) => Promise<object>} [open]
+ * @returns {{acquire: (opts: {cwd: string, conversationId?: string|null}) => Promise<object>, close: () => Promise<void>}}
  */
 export function createMemoryPool(defaults = {}, open = openMemory) {
-  const home = defaults.home ?? homedir()
-  const dshHome = resolveDshHome(defaults.dshHome, home)
-  const dataRoot = defaults.dataRoot ?? resolveDataRoot(dshHome)
-  const vaultPath = defaults.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
-  const rawBindHint = defaults.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
-  const bindHint =
-    rawBindHint === undefined ? undefined : !/^(?:0|false)$/i.test(String(rawBindHint).trim())
-
+  const { home, dshHome, dataRoot, vaultPath, bindHint } = resolveRuntimeEnv(defaults)
   /** @type {Map<string, any>} */
   const handles = new Map()
 
   return {
     async acquire({ cwd, conversationId = null }) {
       const targetCwd = resolve(cwd)
-      const loaded = await loadEffectiveConfig({
-        dshHome,
-        dataRoot,
-        profile: defaults.profile,
-      })
+      const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: defaults.profile })
       const fingerprint = `${loaded.fingerprint}|${vaultPath ?? ''}|${bindHint ?? ''}`
       const existing = handles.get(targetCwd)
       if (existing !== undefined && existing.fingerprint === fingerprint) {
@@ -207,16 +177,13 @@ function sameOrNested(child, root) {
 }
 
 /**
- * Serve MCP JSON-RPC 2.0 on stdio, dynamically routing each tool call to the
- * active workspace root and Antigravity conversation.
+ * Serve MCP JSON-RPC 2.0 on stdio, dynamically routing each call to the active workspace and conversation.
  *
- * @param {{input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, open?: (opts: object) => Promise<object>, dshHome?: string, dataRoot?: string, home?: string}} [io] - transport and test seams.
- * @returns {Promise<{close: () => Promise<void>}>} closes cleanly when input ends or `close()` runs.
+ * @param {{input?: NodeJS.ReadableStream, output?: NodeJS.WritableStream, open?: (opts: object) => Promise<object>, dshHome?: string, dataRoot?: string, home?: string}} [io]
+ * @returns {Promise<{close: () => Promise<void>}>}
  */
 export async function serve(io = {}) {
-  const home = io.home ?? homedir()
-  const dshHome = resolveDshHome(io.dshHome, home)
-  const dataRoot = io.dataRoot ?? resolveDataRoot(dshHome)
+  const { home, dshHome, dataRoot } = resolveRuntimeEnv(io)
   const pool = createMemoryPool({ home, dshHome, dataRoot }, io.open ?? openMemory)
   /** @type {ReturnType<typeof createMcpAppController> | null} */
   let mcpApp = null
@@ -227,19 +194,16 @@ export async function serve(io = {}) {
   const resolveContext = async (awaitRoots) => {
     if (typeof awaitRoots === 'function') {
       const refreshed = await awaitRoots()
-      if (refreshed !== null && refreshed.length > 0) {
+      if (refreshed !== null && refreshed.length > 0)
         clientRoots = refreshed.map((item) => resolve(item))
-      }
     }
     const active = await readActiveSession({ dataRoot }).catch(() => null)
+    const fallbackId = active?.conversationId ?? null
     if (fixedCwd !== null && fixedCwd.trim() !== '') {
       const matched = await readActiveSession({ dataRoot, workspacePath: fixedCwd }).catch(
         () => null,
       )
-      return {
-        cwd: fixedCwd,
-        conversationId: matched?.conversationId ?? active?.conversationId ?? null,
-      }
+      return { cwd: fixedCwd, conversationId: matched?.conversationId ?? fallbackId }
     }
     if (clientRoots !== null && clientRoots.length > 0) {
       if (active?.cwd && clientRoots.some((root) => sameOrNested(active.cwd, root))) {
@@ -247,29 +211,20 @@ export async function serve(io = {}) {
       }
       const root = clientRoots[0]
       const scoped = await readActiveSession({ dataRoot, workspacePath: root }).catch(() => null)
-      return {
-        cwd: root,
-        conversationId: scoped?.conversationId ?? active?.conversationId ?? null,
-      }
+      return { cwd: root, conversationId: scoped?.conversationId ?? fallbackId }
     }
-    if (active?.cwd) {
-      return { cwd: active.cwd, conversationId: active.conversationId }
-    }
-    return { cwd: process.cwd(), conversationId: active?.conversationId ?? null }
+    if (active?.cwd) return { cwd: active.cwd, conversationId: active.conversationId }
+    return { cwd: process.cwd(), conversationId: fallbackId }
   }
 
-  const getMcpApp = () => {
-    if (mcpApp === null) {
-      mcpApp = createMcpAppController({
-        home,
-        dshHome,
-        dataRoot,
-        resolveContext: () => resolveContext(undefined),
-        getMemoryHandle: (opts) => pool.acquire(opts),
-      })
-    }
-    return mcpApp
-  }
+  const getMcpApp = () =>
+    (mcpApp ??= createMcpAppController({
+      home,
+      dshHome,
+      dataRoot,
+      resolveContext: () => resolveContext(undefined),
+      getMemoryHandle: (opts) => pool.acquire(opts),
+    }))
 
   const cleanup = async () => {
     if (mcpApp !== null) await mcpApp.close().catch(() => {})
@@ -279,10 +234,7 @@ export async function serve(io = {}) {
   const base = await serveStdioMcp({
     input: io.input,
     output: io.output,
-    capabilities: {
-      tools: {},
-      resources: { subscribe: false, listChanged: false },
-    },
+    capabilities: { tools: {}, resources: { subscribe: false, listChanged: false } },
     fixedWorkspace: () => fixedCwd,
     warn,
     extraTools: listUiTools,
@@ -306,13 +258,12 @@ export async function serve(io = {}) {
             error: { code: -32602, message: `unknown resource uri: ${String(params?.uri)}` },
           }
         }
-        const html = await readPanelResourceHtml()
         return {
           contents: [
             {
               uri: PANEL_RESOURCE_URI,
               mimeType: 'text/html;profile=mcp-app',
-              text: html,
+              text: await readPanelResourceHtml(),
               _meta: { ui: { prefersBorder: false } },
             },
           ],
@@ -320,20 +271,10 @@ export async function serve(io = {}) {
       },
     },
     async onCallTool({ name, args, abortSignal, awaitRoots }) {
-      if (isUiTool(name)) {
-        return {
-          raw: true,
-          value: await getMcpApp().callTool(name, args),
-        }
-      }
+      if (isUiTool(name)) return { raw: true, value: await getMcpApp().callTool(name, args) }
       const { cwd, conversationId } = await resolveContext(awaitRoots)
       const opened = await pool.acquire({ cwd, conversationId })
-      return {
-        value: await callMemoryTool(opened, name, args, {
-          conversationId,
-          abortSignal,
-        }),
-      }
+      return { value: await callMemoryTool(opened, name, args, { conversationId, abortSignal }) }
     },
     onClose: cleanup,
   })
@@ -346,11 +287,7 @@ export async function serve(io = {}) {
   }
 }
 
-function isMainEntry() {
-  return process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href
-}
-
-if (isMainEntry()) {
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   serve().catch((error) => {
     warn(`fatal: ${error?.stack ?? error}`)
     process.exitCode = 1

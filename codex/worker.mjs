@@ -10,25 +10,12 @@ import {
 import { withVaultLock } from '../lib/transaction.js'
 import { distillRoute, openMemory, readSettings } from './runtime.mjs'
 
-/**
- * Wake a detached Codex queue worker process when HTTP distillation runs.
- *
- * @param {string} cwd - workspace working directory.
- * @returns {boolean} true if spawned.
- */
+/** Wake a detached Codex queue worker process when HTTP distillation runs. */
 export function wakeWorker(cwd) {
-  return launchDetachedWorker({
-    scriptPath: fileURLToPath(import.meta.url),
-    args: [cwd],
-  })
+  return launchDetachedWorker({ scriptPath: fileURLToPath(import.meta.url), args: [cwd] })
 }
 
-/**
- * Drain queued Codex capture jobs for one bound workspace under vault and worker locks.
- *
- * @param {string} cwd - workspace working directory.
- * @returns {Promise<void>} resolves when the queue settles.
- */
+/** Drain queued Codex capture jobs for one bound workspace under vault and worker locks. */
 export async function drainQueue(cwd) {
   let memory = openMemory({ cwd })
   try {

@@ -11,8 +11,9 @@ function readUserText(event, turnId) {
     event.turn_id !== turnId ||
     event.item?.type !== 'UserMessage' ||
     !Array.isArray(event.item.content)
-  )
+  ) {
     return null
+  }
   return event.item.content
     .filter((part) => part?.type === 'text' && typeof part.text === 'string')
     .map((part) => part.text)
@@ -39,8 +40,9 @@ export async function readRootTurns(input) {
       (meta?.id ?? meta?.session_id) !== input.session_id ||
       !['cli', 'exec', 'vscode'].includes(meta.source) ||
       (meta.thread_source !== undefined && meta.thread_source !== 'user')
-    )
+    ) {
       return null
+    }
 
     const start = Math.max(headerEnd + 1, stat.size - TAIL_BYTES)
     const size = stat.size - start
@@ -50,7 +52,7 @@ export async function readRootTurns(input) {
     if (boundary < 0 && start !== headerEnd + 1) return null
     let offset = boundary + 1
     const cwd = resolve(input.cwd)
-    const local = (turn) => turn?.cwd && resolve(turn.cwd) === cwd && turn.user?.trim()
+    const local = (t) => t?.cwd && resolve(t.cwd) === cwd && t.user?.trim()
     let turn = null
     let previousUser = null
     while (offset < body.length) {
@@ -76,8 +78,13 @@ export async function readRootTurns(input) {
             : null
       }
       if (turn === null) continue
-      if (row.type === 'turn_context' && event.turn_id === turn.id && typeof event.cwd === 'string')
+      if (
+        row.type === 'turn_context' &&
+        event.turn_id === turn.id &&
+        typeof event.cwd === 'string'
+      ) {
         turn.cwd = event.cwd
+      }
       if (row.type !== 'event_msg') continue
       if (event.type === 'turn_aborted' && event.turn_id === turn.id) {
         turn = null
@@ -89,8 +96,9 @@ export async function readRootTurns(input) {
         event.turn_id === turn.id &&
         turn.id !== input.turn_id &&
         local(turn)
-      )
+      ) {
         previousUser = turn.user
+      }
     }
     return { current: turn?.id === input.turn_id && local(turn) ? turn : null, previousUser }
   } finally {
