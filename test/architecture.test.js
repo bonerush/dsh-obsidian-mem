@@ -362,8 +362,8 @@ const BUDGETS = {
   'lib/embedding-store.js': 375,
   'lib/hybrid-search.js': 150,
   'lib/hybrid-recall.js': 400,
-  'lib/graph-ppr.js': 150,
-  'lib/markdown-sections.js': 150,
+  'lib/graph-ppr.js': 175,
+  'lib/markdown-sections.js': 175,
   'lib/diagnostic-report.js': 300,
   'lib/diagnose-cli.js': 75,
   'lib/assets.js': 300,
@@ -440,7 +440,7 @@ const BUDGETS = {
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
   'lib/prompt-recall.js': 250,
-  'lib/read-projection.js': 150,
+  'lib/read-projection.js': 200,
   'lib/recall-state.js': 175,
   'lib/tools.js': 25,
   'lib/tool-schema.js': 550,
@@ -802,8 +802,8 @@ function budgetViolations(actual, budgets) {
 }
 
 const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
-// Bumped from 41500 -> 41850 per SOTA memory design §5.1 for M1-M4 modules + 3-end CLI state.
-const PROD_JS_BUDGET = 41850
+// Bumped from 41500 -> 42000 per SOTA memory design §5.1 for M1-M4 + F1-F7 hardening & 3-end CLI state.
+const PROD_JS_BUDGET = 42000
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

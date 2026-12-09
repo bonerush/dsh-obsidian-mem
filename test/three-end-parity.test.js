@@ -656,6 +656,22 @@ test('three-end tool surface and vault invariants match across DSH, Codex, and A
     assert.equal(readUser.ok, true, `${endName} mem_read(_meta/user.md) should be readable`)
     assert.equal(readUser.value.path, '_meta/user.md')
 
+    const readUserExcerpt = await call(
+      'mem_read',
+      { path: '_meta/user.md', view: 'excerpt' },
+      world.repo,
+    )
+    assert.equal(
+      readUserExcerpt.ok,
+      true,
+      `${endName} mem_read(_meta/user.md, view="excerpt") failed: ${readUserExcerpt.error}`,
+    )
+    assert.equal(readUserExcerpt.value.view, 'excerpt')
+    assert.equal(readUserExcerpt.value.path, '_meta/user.md')
+    assert.equal('title' in readUserExcerpt.value && readUserExcerpt.value.title === null, false)
+    assert.equal('type' in readUserExcerpt.value && readUserExcerpt.value.type === null, false)
+    assert.equal('status' in readUserExcerpt.value && readUserExcerpt.value.status === null, false)
+
     const readInternal = await call('mem_read', { path: '_meta/registry.md' }, world.repo)
     assert.equal(readInternal.ok, false, `${endName} must refuse reading _meta/registry.md`)
     assert.match(readInternal.error, /internal vault plumbing/i)

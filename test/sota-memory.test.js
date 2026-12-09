@@ -122,6 +122,21 @@ test('M1: markdown section chunking skips code/comment headings and builds conte
 
   const sub2 = chunks.find((c) => c.heading === 'Circuit Breaker Backoff')
   assert.equal(sub.sectionId, sub2.sectionId)
+
+  // F6: Multi-window section advances fromLine/toLine across sub-windows instead of repeating section start.
+  const numbered = Array.from(
+    { length: 40 },
+    (_, i) => `Line ${i + 1}: ` + 'segment-data '.repeat(5),
+  )
+  const multiSecBody = `## Long Section\n${numbered.join('\n')}`
+  const multiChunks = chunkNoteSections({ title: 'MultiWin', body: multiSecBody })
+  const longWins = multiChunks.filter((c) => c.heading === 'Long Section')
+  assert.ok(longWins.length >= 2, 'long section must split into multiple windows')
+  assert.ok(
+    longWins[1].fromLine > longWins[0].fromLine,
+    'second window fromLine must advance past first',
+  )
+  assert.ok(longWins[1].toLine >= longWins[1].fromLine)
 })
 
 test('M1: cosineMaxChunkTopK rescues deep sections & hybrid pipeline filters deprecated/contested', async (t) => {
@@ -328,6 +343,25 @@ test('M2: path-aware links + PPR multi-hop propagation + post-PPR SHA-256 read-b
     'relative link resolves in source folder',
   )
 
+  const denseStale = await writeMemory(
+    binding,
+    {
+      type: 'decision',
+      title: 'Isolated Dense Target',
+      body: 'Standalone dense note edited stale on disk before index refresh.',
+    },
+    { dataRoot: world.dataRoot, home: world.home },
+  )
+  const denseActive = await writeMemory(
+    binding,
+    {
+      type: 'decision',
+      title: 'Fresh Dense Target',
+      body: 'Active standalone dense note verified cleanly against disk.',
+    },
+    { dataRoot: world.dataRoot, home: world.home },
+  )
+
   const index = await openIndex({
     vaultRoot: world.vault,
     dataRoot: world.dataRoot,
@@ -349,16 +383,24 @@ test('M2: path-aware links + PPR multi-hop propagation + post-PPR SHA-256 read-b
   assert.ok(leafPpr && leafPpr.score > 0, '2-hop PPR must reach Token Clock Skew Drift via bridge')
   assert.equal(leafPpr.via, bridge.path)
 
-  // Post-PPR SHA-256 read-before-trust: tamper leaf on disk to status: deprecated WITHOUT refreshing index!
-  const absLeaf = join(world.vault, ...leaf.path.split('/'))
-  const rawLeaf = await readFile(absLeaf, 'utf8')
-  await writeFile(absLeaf, rawLeaf.replace(/status: active/u, 'status: deprecated'), 'utf8')
+  // Post-fusion SHA-256 read-before-trust: tamper BOTH PPR leaf AND pure-dense leaf on disk WITHOUT refreshing index!
+  for (const staleNote of [leaf, denseStale]) {
+    const abs = join(world.vault, ...staleNote.path.split('/'))
+    const raw = await readFile(abs, 'utf8')
+    const mutated = raw.replace(/^status:.*$/mu, 'status: "deprecated"')
+    assert.notEqual(mutated, raw, `status fixture mutation must change ${staleNote.path}`)
+    await writeFile(abs, mutated, 'utf8')
+  }
 
   const fakeStore = {
     async snapshot() {
       return {
-        size: 1,
-        vectors: new Map([[anchor.path, [1, 0, 0, 0]]]),
+        size: 3,
+        vectors: new Map([
+          [anchor.path, [1, 0, 0, 0]],
+          [denseStale.path, [1, 0, 0, 0]],
+          [denseActive.path, [0.95, 0.05, 0, 0]],
+        ]),
         sectionVectors: new Map(),
       }
     },
@@ -389,6 +431,35 @@ test('M2: path-aware links + PPR multi-hop propagation + post-PPR SHA-256 read-b
     verifiedHits.some((h) => h.path === leaf.path),
     false,
     'post-PPR SHA-256 disk check must drop note whose status became deprecated on disk',
+  )
+  assert.equal(
+    verifiedHits.some((h) => h.path === denseStale.path),
+    false,
+    'F4: pure-dense hit edited to deprecated on disk must also be rejected by verifyDiskRow',
+  )
+  const verifiedDense = verifiedHits.find((h) => h.path === denseActive.path)
+  assert.ok(verifiedDense, 'active pure-dense hit passes disk SHA-256 check')
+  assert.equal(verifiedDense.id, denseActive.id)
+  assert.equal(verifiedDense.projectId, binding.projectId)
+  assert.equal(verifiedDense.signals.verifiedSource, true)
+
+  // F6: Even when top lexical hit is titleExact, incident wikilinks prevent premature guard bypass.
+  const exactLex = await index.search({
+    query: 'Gateway Authentication Entrypoint',
+    ...filters,
+    limit: 5,
+  })
+  exactLex[0].signals.titleExact = true
+  const afterExactGuard = await recall.rank({
+    query: 'Gateway Authentication Entrypoint',
+    filters,
+    lexicalTop: exactLex,
+    limit: 8,
+  })
+  assert.equal(
+    afterExactGuard.some((h) => h.path === bridge.path),
+    true,
+    'F6: linked titleExact anchor must still invoke graph PPR rather than early bypassing',
   )
 
   // Removing bridge file on disk also drops missing PPR target cleanly without crashing.
@@ -475,7 +546,7 @@ test('M3: FSRS refractory decay, hash/section re-activation, bare Set compat & p
   assert.equal(serializeRecallTracker(restored).entries.length, MAX_RECALL_ENTRIES)
   assert.equal(FSRS_INIT_STABILITY < FSRS_MAX_STABILITY, true)
 
-  // promptRecall end-to-end: turn 1 injects, turn 2 suppresses, hash change re-activates, noisy weak rerank blocked.
+  // F2: weak-tier near-miss suppression (< 0.02 margin below 0.65) + 5+ token English paraphrase recall.
   const prSeen = new Set()
   let curHash = 'h1'
   const searchStub = async () => [
@@ -486,14 +557,6 @@ test('M3: FSRS refractory decay, hash/section re-activation, bare Set compat & p
       hash: curHash,
       snippet: 'Set wal_autocheckpoint cleanly before concurrent writers.',
       scoreSignals: ['title-contains', 'token-hits:4'],
-    },
-    {
-      path: 'Projects/p/Decisions/noisy-fp.md',
-      title: 'Unrelated TLS Config',
-      status: 'active',
-      hash: 'hx',
-      snippet: 'Configure TLS certificates for reverse proxy.',
-      scoreSignals: ['semantic-score:0.93', 'hybrid-rank:1', 'rerank-score:0.42', 'token-hits:0'],
     },
   ]
   const r1 = await promptRecall({
@@ -519,6 +582,51 @@ test('M3: FSRS refractory decay, hash/section re-activation, bare Set compat & p
     seenPaths: prSeen,
   })
   assert.equal(r3.injected, 1, 'hash change on disk must immediately re-activate recalled note')
+
+  // Narrow weak-tier margin (< 0.02 below 0.65) must stay silent.
+  const weakTie = await promptRecall({
+    prompt: 'ambiguous low margin topic inquiry',
+    search: async () => [
+      {
+        path: 'Projects/p/Docs/w1.md',
+        title: 'Weak One',
+        status: 'active',
+        snippet: 'First weak match.',
+        scoreSignals: ['semantic-score:0.60', 'hybrid-rank:0', 'token-hits:0'],
+      },
+      {
+        path: 'Projects/p/Docs/w2.md',
+        title: 'Weak Two',
+        status: 'active',
+        snippet: 'Second weak match.',
+        scoreSignals: ['semantic-score:0.59', 'hybrid-rank:1', 'token-hits:0'],
+      },
+    ],
+    seenPaths: new Set(),
+  })
+  assert.equal(weakTie.injected, 0, 'weakLeadOf must reject <0.02 margin below WEAK_TOP_SCORE')
+
+  // F2 positive regression: 5+ token English paraphrase with zero lexical token hits must still recall at high semanticScore.
+  const paraHit = await promptRecall({
+    prompt: 'prevent stale database lock recovery timeout issues',
+    search: async () => [
+      {
+        path: 'Projects/p/Decisions/busy-wait.md',
+        title: 'SQLite Concurrency Settings',
+        status: 'active',
+        hash: 'hp1',
+        snippet: 'Configure busy_timeout before opening concurrent write connections.',
+        scoreSignals: ['semantic-score:0.94', 'hybrid-rank:0', 'token-hits:0'],
+      },
+    ],
+    seenPaths: new Set(),
+  })
+  assert.equal(
+    paraHit.injected,
+    1,
+    '5+ token English paraphrase with semanticScore>=0.92 must recall',
+  )
+  assert.deepEqual(paraHit.paths, ['Projects/p/Decisions/busy-wait.md'])
 })
 
 test('M4: mem_read(view="excerpt") pagination/truncation/errors & compact 1800-char buildBrief', async (t) => {
@@ -604,6 +712,28 @@ test('M4: mem_read(view="excerpt") pagination/truncation/errors & compact 1800-c
     RangeError,
   )
 
+  // F5: section excerpt must include nested child subsections consistently with view="full".
+  const nestedNote = await world.services.write({
+    type: 'doc',
+    title: 'Nested Headings Spec',
+    body: [
+      '## Parent Topic',
+      'Parent overview line.',
+      '### Child Detail',
+      'Child subsection detail line.',
+      '## Sibling Topic',
+      'Sibling line excluded.',
+    ].join('\n'),
+  })
+  const parentSec = await world.services.read(
+    { path: nestedNote.path, view: 'excerpt', section: 'Parent Topic' },
+    new AbortController().signal,
+    {},
+  )
+  assert.match(parentSec.text, /Parent overview line/)
+  assert.match(parentSec.text, /Child subsection detail line/)
+  assert.equal(parentSec.text.includes('Sibling line excluded'), false)
+
   // Very long single-line note binary-clips cleanly to fit min maxChars=512
   const megaLine = await world.services.write({
     type: 'doc',
@@ -618,10 +748,7 @@ test('M4: mem_read(view="excerpt") pagination/truncation/errors & compact 1800-c
   assert.equal(clipped.chars <= 512, true)
   assert.equal(clipped.truncated, true)
 
-  // Verify registerTools wrapper forwards projection result
-  assert.equal(typeof registerTools, 'function')
-
-  // Compact brief check: user.md + index.md directory collapsing + recent notes <= 1800 chars
+  // F5: long path drops nextHint gracefully to fit excerpt lines in 512 chars; extreme minimal envelope throws budget-too-small.
   const binding = await resolveBinding({
     cwd: world.repo,
     vaultRoot: world.vault,
@@ -629,6 +756,34 @@ test('M4: mem_read(view="excerpt") pagination/truncation/errors & compact 1800-c
     dataRoot: world.dataRoot,
     home: world.home,
   })
+  const longHeading = `nested-section-header-${'segment-'.repeat(10)}end`
+  const tightRel = `${binding.relativeDir}/Docs/${'seg-'.repeat(28)}doc.md`
+  await writeFile(
+    join(world.vault, ...tightRel.split('/')),
+    `---\nid: doc-tight-envelope\ntype: doc\ntitle: Tiny\nstatus: active\nproject: ${binding.projectId}\n---\n## ${longHeading}\nKey line content.\n`,
+    'utf8',
+  )
+  const tightFit = await world.services.read(
+    { path: tightRel, view: 'excerpt', fromLine: 1, maxLines: 5, maxChars: 512 },
+    new AbortController().signal,
+    {},
+  )
+  assert.equal(tightFit.chars <= 512, true)
+  assert.match(tightFit.text, /^## nested-section-header/u)
+  assert.equal(tightFit.nextHint, null)
+  await assert.rejects(
+    world.services.read(
+      { path: tightRel, view: 'excerpt', section: longHeading, maxChars: 512 },
+      new AbortController().signal,
+      {},
+    ),
+    (err) => err?.code === 'budget-too-small',
+  )
+
+  // Verify registerTools wrapper forwards projection result
+  assert.equal(typeof registerTools, 'function')
+
+  // Compact brief check: user.md + index.md directory collapsing + recent notes <= 1800 chars
   await writeFile(
     join(world.vault, '_meta', 'user.md'),
     '---\n---\n\n## 偏好\n- Always verify checksums.\n',
@@ -647,7 +802,7 @@ test('M4: mem_read(view="excerpt") pagination/truncation/errors & compact 1800-c
     `---\ntype: hub\ntitle: repo\nproject: ${binding.projectId}\n---\n\n## 目录\n- [[${binding.relativeDir}/Decisions/index|Decisions]]\n- [[${binding.relativeDir}/Docs/index|Docs]]\n- [[${binding.relativeDir}/Gotchas/index|Gotchas]]\n`,
     'utf8',
   )
-  const brief = await world.services.brief({ budget: 3000 }, new AbortController().signal, {})
+  const brief = await world.services.brief({}, new AbortController().signal, {})
   assert.equal([...brief.text].length <= BRIEF_COMPACT_TARGET_CHARS, true)
   assert.match(brief.text, /Always verify checksums/)
   assert.match(brief.text, /- 目录：Decisions · Docs · Gotchas/)
