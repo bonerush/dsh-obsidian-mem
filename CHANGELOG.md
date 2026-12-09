@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 3.1.0 — 2026-12-10
+
 ### Added
 
 - Add `lib/markdown-sections.js` (`L0`, `// @ts-check`) with ATX heading-aware markdown section splitting (`extractMarkdownSections`) and contextual section chunking (`chunkNoteSections`) for section-level dense recall.
