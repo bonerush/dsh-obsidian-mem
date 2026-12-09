@@ -806,4 +806,43 @@ test('M4: mem_read(view="excerpt") pagination/truncation/errors & compact 1800-c
   assert.equal([...brief.text].length <= BRIEF_COMPACT_TARGET_CHARS, true)
   assert.match(brief.text, /Always verify checksums/)
   assert.match(brief.text, /- 目录：Decisions · Docs · Gotchas/)
+
+  // D5-F5-EDGE: sweep path lengths around exact 512-char boundary; non-empty slices must never return text === ''
+  for (const extra of [96, 98, 99, 100, 102]) {
+    const edgeRel = `${binding.relativeDir}/Docs/${'x'.repeat(extra)}.md`
+    await writeFile(
+      join(world.vault, ...edgeRel.split('/')),
+      `---\nid: doc-edge-${extra}\ntype: doc\ntitle: Edge\nstatus: active\nproject: ${binding.projectId}\n---\nBoundary body line.\n`,
+      'utf8',
+    )
+    try {
+      const r = await world.services.read(
+        { path: edgeRel, view: 'excerpt', fromLine: 1, maxLines: 5, maxChars: 512 },
+        new AbortController().signal,
+        {},
+      )
+      assert.equal(r.text.length > 0, true, `extra=${extra} must not return empty text`)
+    } catch (err) {
+      assert.equal(
+        err?.code,
+        'budget-too-small',
+        `extra=${extra} unexpected error: ${err?.message}`,
+      )
+    }
+  }
+
+  // D5-F3-EDGE: large Tier-1 preferences (>1650 chars) with overflowing Tier-2 must survive with coverageNote headroom
+  const prefRules = Array.from(
+    { length: 22 },
+    (_, i) => `- PREF_RULE_${i + 1}: Enforce deterministic verification rule number ${i + 1}.`,
+  )
+  await writeFile(
+    join(world.vault, '_meta', 'user.md'),
+    `---\n---\n\n## 偏好\n${prefRules.join('\n')}\n`,
+    'utf8',
+  )
+  const largeBrief = await world.services.brief({}, new AbortController().signal, {})
+  assert.equal([...largeBrief.text].length <= 6000, true)
+  assert.match(largeBrief.text, /PREF_RULE_1:/)
+  assert.match(largeBrief.text, /PREF_RULE_22:/, 'all 22 Tier-1 preferences must survive')
 })
