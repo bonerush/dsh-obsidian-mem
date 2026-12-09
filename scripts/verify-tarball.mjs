@@ -53,6 +53,10 @@ export const REQUIRED_ENTRIES = [
  */
 export const FORBIDDEN_PREFIXES = [
   'package/test/',
+  'package/adapters/',
+  'package/codex/',
+  'package/antigravity/',
+  'package/tools/',
   'package/client/',
   'package/.github/',
   'package/docs/',

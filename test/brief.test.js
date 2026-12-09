@@ -518,10 +518,10 @@ test('under truncation the budget goes to higher-priority blocks first', async (
 
   const order = [
     '优先级-强约束',
+    '优先级-偏好',
     '优先级-进行中',
     '优先级-hub',
     '优先级-约定',
-    '优先级-偏好',
     '优先级-决策',
   ]
 
@@ -539,48 +539,57 @@ test('under truncation the budget goes to higher-priority blocks first', async (
     }
   }
 
-  // The direction is real, not just self-consistent: each tier only starts to
-  // appear once every higher tier already fits.
+  // The direction is real, not just self-consistent: Tier-1 (强约束 -> 偏好) survives
+  // ahead of Tier-2 (进行中 -> hub -> 约定 -> 决策).
   const tiny = await brief(env, { budget: 420 })
   assert.ok(tiny.text.includes('优先级-强约束'), 'hard constraints survive the smallest budget')
-  assert.ok(!tiny.text.includes('优先级-hub'), 'the hub outline yields to hot memory')
-  assert.ok(
-    !tiny.text.includes('优先级-偏好'),
-    'the user habits are a budgeted block like any other',
-  )
+  assert.ok(!tiny.text.includes('优先级-进行中'), 'Tier-2 hot-active yields behind Tier-1')
+  assert.ok(!tiny.text.includes('优先级-hub'), 'the hub outline yields behind hot memory')
 
-  const hubOnly = await brief(env, { budget: 1300 })
-  assert.ok(hubOnly.text.includes('优先级-hub'), 'the hub outline arrives before the conventions')
-  assert.ok(!hubOnly.text.includes('优先级-约定'))
-  assert.ok(!hubOnly.text.includes('优先级-偏好'))
+  // Oversized 1400+ char preferences blocks Tier-2 below it (whole-block monotonic cut).
+  const blocked = await brief(env, { budget: 1300 })
+  assert.ok(blocked.text.includes('优先级-强约束'))
+  assert.ok(!blocked.text.includes('优先级-偏好'))
+  assert.ok(!blocked.text.includes('优先级-进行中'))
+  assert.ok(!blocked.text.includes('优先级-hub'))
 
-  const withNotes = await brief(env, { budget: 3000 })
-  assert.ok(withNotes.text.includes('优先级-约定'))
-  // The fixture habit is deliberately oversized (1400+ code points), so it is the
-  // block that does not fit — and because the fill stops at the first block it
-  // cannot carry, the lower tier behind it is dropped too. That is the same
-  // whole-block rule every section obeys; the *order* is what changed here.
-  assert.ok(!withNotes.text.includes('优先级-偏好'))
-  assert.ok(!withNotes.text.includes('优先级-决策'))
-
-  // And the order itself is asserted, not just the cut: with a realistic habits
-  // file the user's standing habits arrive before the recent navigation they
-  // used to sit behind.
+  // With realistic preferences, preferences precedes hot-active, hub, conventions, and recent decisions.
   await writeUserMemory(env, '- 优先级-短偏好：改动前先跑测试\n')
   const withHabits = await brief(env, { budget: 3000 })
-  assert.ok(withHabits.text.includes('优先级-短偏好'), 'a short habit fits')
-  assert.ok(withHabits.text.includes('优先级-决策'), 'the recent list still fits behind it')
+  assert.ok(withHabits.text.includes('优先级-短偏好'), 'a short habit fits in Tier-1')
+  assert.ok(withHabits.text.includes('优先级-进行中'), 'Tier-2 hot-active follows Tier-1')
+  assert.ok(withHabits.text.includes('优先级-决策'), 'the recent list fits within 3000')
+  assert.ok(
+    withHabits.text.indexOf('优先级-短偏好') < withHabits.text.indexOf('优先级-进行中'),
+    'Tier-1 user preferences strictly precede Tier-2 hot-active',
+  )
   assert.ok(
     withHabits.text.indexOf('优先级-短偏好') < withHabits.text.indexOf('优先级-决策'),
-    'the user habits section precedes the recent decisions',
+    'Tier-1 user preferences strictly precede recent decisions',
   )
 
-  // The oversized fixture goes back before the default-budget assertion, so the
-  // "everything fits at 6000" claim is made about the block this test is about.
+  // Tier-1 preferences survive when Tier-2 exceeds the 1800-char compact target at budget=6000.
+  await writeUserMemory(env, '- Tier1-偏好-必须保留规则\n')
+  for (let i = 0; i < 4; i += 1) await addHot(env, '进行中', `长进行中-${i}-${'工作'.repeat(80)}`)
+  const compactTier1 = await brief(env, { budget: 6000 })
+  assert.ok(
+    compactTier1.text.includes('Tier1-偏好-必须保留规则'),
+    'Tier-1 preferences must never be evicted by overflowing Tier-2 under compact target',
+  )
+  assert.ok(compactTier1.omitted > 0, 'excess Tier-2 blocks are deferred via mem_brief paging')
+
+  // At default budget (6000) with oversized preferences, Tier-1 constraints survive and
+  // oversized preferences + trailing Tier-2 are deferred via mem_brief(section=...) paging.
   await writeUserMemory(env, `- 优先级-偏好-${'内容'.repeat(700)}\n`)
   const full = await brief(env, { budget: 6000 })
-  for (const marker of order)
-    assert.ok(full.text.includes(marker), `${marker} fits at the default budget`)
+  assert.ok(full.omitted > 0, 'oversized block defers tail via coverage paging at default budget')
+  assert.match(full.text, /mem_brief\(section=/)
+  const present = order.map((marker) => full.text.includes(marker))
+  const firstMissing = present.indexOf(false)
+  assert.ok(
+    firstMissing === -1 || present.slice(firstMissing).every((value) => value === false),
+    'priority order stays strictly monotonic at default budget',
+  )
 })
 
 test('truncation drops whole blocks: no half link and no half fact ever reaches the brief', async (t) => {

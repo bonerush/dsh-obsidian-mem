@@ -360,7 +360,7 @@ original result instead of a duplicate note.
 | Tool | Arguments | What it does |
 |---|---|---|
 | `mem_search` | `query` (required), `scope` (`project`\|`global`\|`all`, default `project`), `type`, `projectId`, `includeHistory` (default false), `limit` (default 8) | Searches the vault. `scope=project` only ever searches the bound project — passing another `projectId` is refused, never silently crossed. `global` covers `Methods/` and `_meta/user.md`. `all` crosses projects. Superseded/archived notes are excluded unless `includeHistory` is set. |
-| `mem_read` | `path` (required, vault-relative), `section` (optional ATX heading) | Reads a retrievable `.md` note and returns body, frontmatter and content hash. Absolute paths, `..`, symlinks and internal paths (`_meta/.history/`, generated reports) are refused. |
+| `mem_read` | `path` (required, vault-relative), `section`, `view` (`full`\|`excerpt`), `fromLine`, `maxLines`, `maxChars` | Reads a retrievable `.md` note. Prefer `view="excerpt"` (with `section` or `fromLine`/`maxLines`) for bounded low-token inspection + `toc`; use `view="full"` (default) when full body, frontmatter and content hash are required. Absolute paths, `..`, symlinks and internal paths (`_meta/.history/`, generated reports) are refused. |
 | `mem_write` | `type`, `title`, `body` (all required), `tags`, `status`, `confidence`, `assertion`, `supersedes`, `id`, `idempotencyKey` | Creates a note at the routed destination and updates the MOC, receipts and index transactionally. **Without `id` it always creates a new note; to update, you must pass the existing `id`.** `supersedes` is validated against the old note's id. |
 | `mem_log` | `text` (required), `session`, `section`, `idempotencyKey` | Appends one entry to today's log, idempotently per session. `section: hot` (or 强约束/进行中/已完成) updates that controlled hot zone instead; if it would exceed the hot capacity it archives first, and refuses with `hot-over-capacity` when nothing archivable is left — recover with `mem_admin(action="hot", operation="compact")`. |
 | `mem_brief` | optional `section`, `offset`, `limit`, `cursor` | Returns the current brief (the same text injected at session start), or one page of a section (`hot`, `hot-constraints`, `hot-active`, `hub`, `conventions`, `preferences`, `view`, `recent`), 1–50 lines and at most 8,000 code points. `cursor` replaces `offset` for `section="hot"`: it is the bounded continuation handle a cut brief printed; a source that moved underneath it answers `stale-continuation` with a fresh handle. |
@@ -381,8 +381,7 @@ Working rules:
   searchable words, pass `context` with the earlier request (dense retrieval reads
   it; the lexical channel ignores it). If the search returns nothing, say memory
   has no record of it instead of answering from a hunch. A one-line
-  `[弱匹配·需核实]` hit is a semantic lead only — open it with `mem_read` before
-  relying on it, and never present it as a verified fact.
+  `[弱匹配·需核实]` hit is a semantic lead only — open it with `mem_read(path, view="excerpt", section=...)` (or `view="full"` when needed) before relying on it, and never present it as a verified fact.
 - When a plugin tool refuses a write (human-owned file, no ownership record, a
   file changed since the last plugin write), do **not** work around it with a
   direct file edit or a shell command. Write the finding to `Inbox/` instead and

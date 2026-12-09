@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /** Directories whose JSDoc is read by tooling rather than only by people. */
-const SCANNED_DIRECTORIES = ['lib', 'scripts', 'codex', 'antigravity']
+const SCANNED_DIRECTORIES = ['lib', 'adapters', 'scripts', 'codex', 'antigravity']
 /** A Closure-style function type inside a JSDoc type expression. */
 const CLOSURE_FUNCTION_TYPE = /\{function\s*\(/
 

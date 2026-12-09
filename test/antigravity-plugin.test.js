@@ -46,21 +46,39 @@ test('plugin bundle manifest and schemas adhere strictly to Antigravity specs', 
 })
 
 test('prepareCheckout and installPlugin write runnable plugin bundles passing --check', async () => {
-  await prepareCheckout()
-  assert.deepEqual(await problems(), [])
-
-  const checkOut = execFileSync(
-    process.execPath,
-    [join(REPO, 'antigravity', 'prepare.mjs'), '--check'],
-    {
-      cwd: REPO,
-      encoding: 'utf8',
-    },
+  const checkoutTargets = [
+    join(PLUGIN_SOURCE_DIR, 'mcp_config.json'),
+    join(PLUGIN_SOURCE_DIR, 'hooks.json'),
+    join(PLUGIN_SOURCE_DIR, 'sidecars', 'memory-panel', 'main.mjs'),
+    join(PLUGIN_SOURCE_DIR, 'skills', 'obsidian-mem', 'SKILL.md'),
+  ]
+  const snapshots = await Promise.all(
+    checkoutTargets.map(async (target) => {
+      try {
+        return { target, existed: true, bytes: await fs.readFile(target) }
+      } catch (error) {
+        if (error?.code === 'ENOENT') return { target, existed: false, bytes: null }
+        throw error
+      }
+    }),
   )
-  assert.match(checkOut, /ok/i)
 
-  const tempRoot = await fs.mkdtemp(join(tmpdir(), 'ag-install-test-'))
+  let tempRoot = null
   try {
+    await prepareCheckout()
+    assert.deepEqual(await problems(), [])
+
+    const checkOut = execFileSync(
+      process.execPath,
+      [join(REPO, 'antigravity', 'prepare.mjs'), '--check'],
+      {
+        cwd: REPO,
+        encoding: 'utf8',
+      },
+    )
+    assert.match(checkOut, /ok/i)
+
+    tempRoot = await fs.mkdtemp(join(tmpdir(), 'ag-install-test-'))
     const targetDir = join(tempRoot, 'plugins', 'obsidian-mem')
     await installPlugin({ targetDir })
     assert.deepEqual(await problems({ targetDir }), [])
@@ -101,6 +119,16 @@ test('prepareCheckout and installPlugin write runnable plugin bundles passing --
     assert.match(installedRules, /习惯：/)
     assert.match(installedRules, /ask the user whether to bind/i)
   } finally {
-    await fs.rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    if (tempRoot !== null) {
+      await fs.rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    }
+    for (const entry of snapshots) {
+      if (entry.existed) {
+        await fs.mkdir(dirname(entry.target), { recursive: true })
+        await fs.writeFile(entry.target, entry.bytes)
+      } else {
+        await fs.rm(entry.target, { force: true, maxRetries: 10, retryDelay: 100 })
+      }
+    }
   }
 })

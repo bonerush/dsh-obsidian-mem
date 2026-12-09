@@ -17,8 +17,8 @@ function hit(path, signals = {}) {
 test('the lexical guard fires on a literal anchor and on enough token hits', () => {
   assert.equal(LEXICAL_GUARD_TOKEN_HITS, 8)
   assert.equal(shouldKeepLexical([hit('a.md', { titleExact: true })]), true)
-  assert.equal(shouldKeepLexical([hit('a.md', { titleContains: true })]), true)
-  assert.equal(shouldKeepLexical([hit('a.md', { phraseContains: true })]), true)
+  assert.equal(shouldKeepLexical([hit('a.md', { titleContains: true })]), false)
+  assert.equal(shouldKeepLexical([hit('a.md', { phraseContains: true })]), false)
   assert.equal(shouldKeepLexical([hit('a.md', { tokenHits: 8 })]), true)
   assert.equal(shouldKeepLexical([hit('a.md', { tokenHits: 7 })]), false)
   assert.equal(shouldKeepLexical([hit('a.md', {})]), false)

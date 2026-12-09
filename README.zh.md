@@ -227,9 +227,9 @@ sequenceDiagram
 
 | 路径 | 何时 | 预算 / 约束 | 失败方式 |
 |---|---|---|---|
-| 会话简报 | 会话开始，hot 变化时最多一次 delta | 6,000 码点；装不下给 `mem_brief` 分页 | fail-open，不阻塞回合 |
-| 每轮提示召回 | 每次 `agent/pre-step`，查询取真实用户消息 | ≤3 条、900 码点、摘要 ≤200 | 无内容 → 每会话最多一条弃权提示 |
-| 六个工具 | 模型主动调用 | 封闭契约：`mem_search / mem_read / mem_write / mem_log / mem_brief / mem_admin` | 返回结构化错误，不抛给宿主 |
+| 会话简报 | 会话开始，hot 变化时最多一次 delta | 6,000 码点上限（Tier-2 默认紧凑目标 1,800）；装不下给 `mem_brief` 分页 | fail-open，不阻塞回合 |
+| 每轮提示召回 | 每次 `agent/pre-step`，查询取真实用户消息 | ≤3 条、900 码点、摘要 ≤140；ACT-R/FSRS 会话衰减与哈希变更重激活 | 无内容 → 每会话最多一条弃权提示 |
+| 六个工具 | 模型主动调用 | 封闭契约：`mem_search / mem_read（view="full"\|"excerpt"） / mem_write / mem_log / mem_brief / mem_admin` | 返回结构化错误，不抛给宿主 |
 | 自动蒸馏 | `turn/end` 后进入队列 | 一次无工具调用；strict JSON + evidence seq；maxItems 12 | 无路由 → deferred；失败 → 终态保留原始输出 |
 | 事务写入 | 候选通过校验后 | 整库锁、暂存 + fsync、发布、收据 | 冲突 → 保留现状并停止自动写 |
 
