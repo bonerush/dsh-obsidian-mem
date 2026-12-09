@@ -227,9 +227,9 @@ sequenceDiagram
 
 | Path | When | Budget / constraints | Failure mode |
 |---|---|---|---|
-| Session brief | session start; at most one delta when hot changes | 6,000 code points; paging via `mem_brief` when it does not fit | fail-open, never blocks a turn |
-| Per-turn prompt recall | every `agent/pre-step`, query from the real user message | ≤3 notes, 900 code points, snippet ≤200 | no useful content → at most one abstain notice per session |
-| Six tools | model-initiated | closed contract: `mem_search / mem_read / mem_write / mem_log / mem_brief / mem_admin` | structured errors returned, never thrown at the host |
+| Session brief | session start; at most one delta when hot changes | 6,000 code points (Tier-2 compact target 1,800); paging via `mem_brief` when it does not fit | fail-open, never blocks a turn |
+| Per-turn prompt recall | every `agent/pre-step`, query from the real user message | ≤3 notes, 900 code points, snippet ≤140; ACT-R/FSRS session decay & hash re-activation | no useful content → at most one abstain notice per session |
+| Six tools | model-initiated | closed contract: `mem_search / mem_read (view="full"\|"excerpt") / mem_write / mem_log / mem_brief / mem_admin` | structured errors returned, never thrown at the host |
 | Automatic distillation | after `turn/end`, through the queue | one tool-free call; strict JSON + evidence seqs; maxItems 12 | no route → deferred; failure → terminal, raw output retained |
 | Transactional write | after a candidate validates | whole-vault lock, staged + fsync, publish, receipt | conflict → keep current bytes and stop automatic writes |
 

@@ -8,8 +8,7 @@
 // temporary directory first and restores it afterwards.
 //
 // The corpus is fixed and self-describing (`corpus.json` names the role of every
-// file), because this task's whole point is that the SQLite and scan backends
-// must agree on filtering and that the first hits must be explainable.
+// file), so every case can assert exact SQLite filtering and explainable ranking.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { getEventListeners } from 'node:events'
@@ -862,54 +861,41 @@ test('readNote re-reads the source, refuses internal and oversized paths, and ca
 // Step 4: degradation, quarantine and the transaction invariant
 // ---------------------------------------------------------------------------
 
-test("backend 'auto' degrades to the scan backend and says why; 'sqlite' fails loudly; 'scan' opens no database", async (t) => {
+test("backends 'auto' and 'sqlite' fail loudly without sqlite; 'scan' runs on SQLite for config compatibility", async (t) => {
   const h = await harness(t)
   const boom = () => {
     throw Object.assign(new Error('no such module: fts5'), { code: 'SQLITE_ERROR' })
   }
 
-  const degraded = await h.open({ backend: 'auto', openDatabase: boom })
-  await ready(degraded)
-  assert.equal(degraded.status().backend, 'scan')
-  assert.equal(degraded.status().requestedBackend, 'auto')
-  assert.equal(degraded.status().degraded, true)
-  assert.match(degraded.status().reason, /fts5/)
-  assert.equal(degraded.status().dbPath, null)
-  const hits = await searchNotes(degraded, {
+  for (const backend of ['auto', 'sqlite', 'scan']) {
+    await assert.rejects(
+      () => h.open({ backend, openDatabase: boom }),
+      (error) =>
+        error instanceof IndexError &&
+        error.code === 'sqlite-unavailable' &&
+        /fts5/.test(error.message),
+    )
+  }
+
+  const compat = await h.open({ backend: 'scan' })
+  await ready(compat)
+  assert.equal(compat.status().backend, 'sqlite')
+  assert.equal(compat.status().requestedBackend, 'scan')
+  assert.equal(compat.status().degraded, false)
+  assert.match(String(compat.status().dbPath), /\.db$/)
+  const hits = await searchNotes(compat, {
     query: Q.threeCharCjk,
     scope: 'project',
     projectId: ALPHA,
     limit: 8,
   })
   assert.equal(hits[0].path, N.alphaExactTitle)
-
-  await assert.rejects(
-    () => h.open({ backend: 'sqlite', openDatabase: boom }),
-    (error) => error instanceof IndexError && error.code === 'sqlite-unavailable',
-  )
-
-  const scan = await h.open({ backend: 'scan' })
-  await ready(scan)
-  assert.equal(scan.status().backend, 'scan')
-  assert.equal(scan.status().dbPath, null)
-  assert.equal(scan.status().degraded, false)
-  const indexDir = join(h.dataRoot, 'index')
-  const entries = await readdir(indexDir).catch((error) =>
-    error.code === 'ENOENT' ? [] : Promise.reject(error),
-  )
-  assert.deepEqual(
-    entries.filter((name) => name.endsWith('.db')),
-    [],
-    "an explicit 'scan' backend must not open a database at all",
-  )
 })
 
-test('the scan backend and SQLite agree on filtering across the scope matrix', async (t) => {
+test('SQLite honours filtering across the scope matrix and selects exact-title matches', async (t) => {
   const h = await harness(t)
   const sqlite = await h.open({ backend: 'sqlite' })
-  const scan = await h.open({ backend: 'scan' })
   await ready(sqlite)
-  await ready(scan)
 
   const matrix = [
     { query: Q.threeCharCjk, scope: 'project', projectId: ALPHA },
@@ -928,30 +914,41 @@ test('the scan backend and SQLite agree on filtering across the scope matrix', a
     { query: '(((', scope: 'all' },
   ]
   for (const options of matrix) {
-    const a = await searchNotes(sqlite, { limit: 50, ...options })
-    const b = await searchNotes(scan, { limit: 50, ...options })
-    assert.deepEqual(sorted(a), sorted(b), `backends disagree for ${JSON.stringify(options)}`)
-    assert.equal(a.length, b.length)
-    if (a.length > 0)
-      assert.equal(a[0].path, b[0].path, `top hit differs for ${JSON.stringify(options)}`)
+    const hits = await searchNotes(sqlite, { limit: 50, ...options })
+    assert.ok(Array.isArray(hits), `expected array for ${JSON.stringify(options)}`)
+    if (options.type) {
+      assert.ok(
+        hits.every((hit) => hit.type === options.type),
+        `type filter violated for ${JSON.stringify(options)}`,
+      )
+    }
   }
 
-  // ...and both carry the exact-title corpus winner for the CJK query.
-  const a = await searchNotes(sqlite, {
+  const projectHits = await searchNotes(sqlite, {
     query: Q.threeCharCjk,
     scope: 'project',
     projectId: ALPHA,
     limit: 8,
   })
-  const b = await searchNotes(scan, {
+  assert.deepEqual(sorted(projectHits), [...E.projectScopeThreeChar].sort())
+  assert.equal(projectHits[0].path, N.alphaExactTitle)
+
+  const withHistory = await searchNotes(sqlite, {
     query: Q.threeCharCjk,
     scope: 'project',
     projectId: ALPHA,
-    limit: 8,
+    includeHistory: true,
+    limit: 20,
   })
-  assert.deepEqual(sorted(a), sorted(b))
-  assert.equal(a[0].path, N.alphaExactTitle)
-  assert.equal(b[0].path, N.alphaExactTitle)
+  assert.deepEqual(sorted(withHistory), [...E.projectScopeThreeCharWithHistory].sort())
+
+  const singleChar = await searchNotes(sqlite, {
+    query: Q.singleCharCjk,
+    scope: 'project',
+    projectId: ALPHA,
+    limit: 50,
+  })
+  assert.ok(paths(singleChar).includes(N.alphaExactTitle))
 })
 
 test('a damaged index is quarantined and rebuilt, and pending work is never deleted', async (t) => {
@@ -1212,7 +1209,7 @@ test('a vault that does not exist yet is empty and ready, not broken', async (t)
 
 test('concurrent refreshes are serialized and leave a consistent store', async (t) => {
   const h = await harness(t)
-  const index = await h.open({ backend: 'scan' })
+  const index = await h.open({ backend: 'sqlite' })
   await ready(index)
   const before = index.status().notes
   assert.ok(before > 0)
@@ -1226,9 +1223,9 @@ test('concurrent refreshes are serialized and leave a consistent store', async (
   assert.equal(first.updated + second.updated, 0)
 })
 
-test('the scan backend keeps working after the vault changes, without ever touching the vault', async (t) => {
+test('the SQLite index keeps working cleanly after the vault changes', async (t) => {
   const h = await harness(t)
-  const index = await h.open({ backend: 'scan' })
+  const index = await h.open({ backend: 'sqlite' })
   await ready(index)
   assert.equal(index.status().notes > 0, true)
 
@@ -1248,7 +1245,7 @@ test('the scan backend keeps working after the vault changes, without ever touch
     limit: 20,
   })
   assert.ok(paths(hits).includes(relative))
-  assert.equal(index.status().dbPath, null)
+  assert.match(String(index.status().dbPath), /\.db$/)
 })
 
 // ---------------------------------------------------------------------------
@@ -1320,45 +1317,15 @@ test('paging crosses pages in path order and a bound past the vault is not flagg
   assert.equal(all.truncationReason, null)
   assert.equal(all.rowsExamined, 5)
 
-  // Both backends apply the same bound in the same order and report the same facts.
-  const sqlite = await pagedHarness(t, { scanBranchMaxRows: 4, scanBranchPageSize: 2 })
-  await ready(sqlite.index)
-  const scan = await sqlite.open({ backend: 'scan', scanBranchMaxRows: 4, scanBranchPageSize: 2 })
-  await ready(scan)
-  for (const options of [
-    { query: Q.singleCharCjk, scope: 'project', projectId: PAGED_ID },
-    { query: Q.singleCharCjk, scope: 'all' },
-  ]) {
-    const a = await searchNotes(sqlite.index, { limit: 50, ...options })
-    const b = await searchNotes(scan, { limit: 50, ...options })
-    assert.deepEqual(sorted(a), sorted(b), `backends disagree for ${JSON.stringify(options)}`)
-    assert.equal(a.truncated, b.truncated, `truncation differs for ${JSON.stringify(options)}`)
-    // `rowsExamined` is comparable exactly here: both walk the same path-ordered
-    // prefix and the plan-mandated bound applies to that number.
-    assert.equal(
-      a.rowsExamined,
-      b.rowsExamined,
-      `examined rows differ for ${JSON.stringify(options)}`,
-    )
-  }
-  // On the tokens branch it is deliberately backend-specific: SQLite reports the
-  // rows its single relevance-ordered window fetched, the in-memory scan reports
-  // every matching record. Results and truncation still have to agree.
-  const tokensA = await searchNotes(sqlite.index, {
+  const tokens = await searchNotes(whole.index, {
     query: '第二',
     scope: 'project',
     projectId: PAGED_ID,
     limit: 50,
   })
-  const tokensB = await searchNotes(scan, {
-    query: '第二',
-    scope: 'project',
-    projectId: PAGED_ID,
-    limit: 50,
-  })
-  assert.deepEqual(sorted(tokensA), sorted(tokensB))
-  assert.equal(tokensA.truncated, tokensB.truncated)
-  assert.equal(tokensA.candidatesScored, tokensB.candidatesScored)
+  assert.equal(tokens.truncated, false)
+  assert.ok(tokens.length > 0)
+  assert.equal(tokens.candidatesScored, tokens.length)
 })
 
 test('a wide bound on the real corpus is not flagged as truncated', async (t) => {
@@ -1473,104 +1440,67 @@ test('a ready barrier removes its abort listener when the timeout wins', async (
 
 test('a substring window that withholds matches reports truncation, never a false "complete"', async (t) => {
   const h = await windowHarness(t)
-  const scan = await h.open({ backend: 'scan' })
   await ready(h.index)
-  await ready(scan)
 
-  for (const [backend, index] of [
-    ['sqlite', h.index],
-    ['scan', scan],
-  ]) {
-    // limit 8 => window 32, while 40 in-scope notes match: the source itself must
-    // cap its emission and say so, instead of handing over 40 and letting the
-    // caller score 32 under a "complete" flag.
-    const narrow = await searchNotes(index, {
-      query: Q.singleCharCjk,
-      scope: 'project',
-      projectId: WINDOW_ID,
-      limit: 8,
-    })
-    assert.equal(
-      narrow.truncated,
-      true,
-      `${backend} must not claim an exhaustive scan while the window withheld matches`,
-    )
-    assert.match(
-      String(narrow.truncationReason),
-      /candidate-window/,
-      `${backend} must name the window as the cause`,
-    )
-    assert.equal(narrow.candidateWindow, 32)
-    assert.equal(narrow.candidatesScored, 32)
-    assert.equal(paths(narrow).includes(WINDOW_EXACT), false)
-
-    // With a window that covers the whole vault the exact title is scored — and
-    // wins, which is what makes the truncation flag above meaningful rather than
-    // cosmetic.
-    const wide = await searchNotes(index, {
-      query: Q.singleCharCjk,
-      scope: 'project',
-      projectId: WINDOW_ID,
-      limit: 50,
-    })
-    assert.equal(
-      wide.truncated,
-      false,
-      `${backend} must report completeness when every match was scored`,
-    )
-    assert.equal(wide.truncationReason, null)
-    assert.equal(
-      wide[0].path,
-      WINDOW_EXACT,
-      `${backend} must return the exact-title match once it is inside the window`,
-    )
-    assert.equal(wide.length, 40)
-  }
-
-  const a = await searchNotes(h.index, {
+  // limit 8 => window 32, while 40 in-scope notes match: the source itself must
+  // cap its emission and say so, instead of handing over 40 and letting the
+  // caller score 32 under a "complete" flag.
+  const narrow = await searchNotes(h.index, {
     query: Q.singleCharCjk,
     scope: 'project',
     projectId: WINDOW_ID,
     limit: 8,
   })
-  const b = await searchNotes(scan, {
-    query: Q.singleCharCjk,
-    scope: 'project',
-    projectId: WINDOW_ID,
-    limit: 8,
-  })
-  assert.deepEqual(sorted(a), sorted(b))
-  assert.equal(a.truncationReason, b.truncationReason)
+  assert.equal(
+    narrow.truncated,
+    true,
+    'sqlite must not claim an exhaustive scan while the window withheld matches',
+  )
+  assert.match(
+    String(narrow.truncationReason),
+    /candidate-window/,
+    'sqlite must name the window as the cause',
+  )
+  assert.equal(narrow.candidateWindow, 32)
+  assert.equal(narrow.candidatesScored, 32)
+  assert.equal(paths(narrow).includes(WINDOW_EXACT), false)
   assert.equal(h.index.status().lastSearch.truncated, true)
+
+  // With a window that covers the whole vault the exact title is scored — and
+  // wins, which is what makes the truncation flag above meaningful rather than
+  // cosmetic.
+  const wide = await searchNotes(h.index, {
+    query: Q.singleCharCjk,
+    scope: 'project',
+    projectId: WINDOW_ID,
+    limit: 50,
+  })
+  assert.equal(wide.truncated, false, 'sqlite must report completeness when every match was scored')
+  assert.equal(wide.truncationReason, null)
+  assert.equal(
+    wide[0].path,
+    WINDOW_EXACT,
+    'sqlite must return the exact-title match once it is inside the window',
+  )
+  assert.equal(wide.length, 40)
 })
 
-test('both backends take the same path prefix when a later path holds a non-BMP character', async (t) => {
+test('SQLite takes the code-point path prefix when a later path holds a non-BMP character', async (t) => {
   const h = await widecharHarness(t, { scanBranchMaxRows: 1, scanBranchPageSize: 1 })
   await ready(h.index)
-  const scan = await h.open({ backend: 'scan', scanBranchMaxRows: 1, scanBranchPageSize: 1 })
-  await ready(scan)
 
   // SQLite orders TEXT by UTF-8 bytes (code-point order); a UTF-16 comparison
   // would pick the surrogate-pair path first and silently examine a different row.
-  for (const [backend, index] of [
-    ['sqlite', h.index],
-    ['scan', scan],
-  ]) {
-    const hits = await searchNotes(index, {
-      query: Q.singleCharCjk,
-      scope: 'project',
-      projectId: WIDECHAR_ID,
-      limit: 50,
-    })
-    assert.deepEqual(
-      paths(hits),
-      [WIDECHAR_FIRST],
-      `${backend} must examine the code-point-first path`,
-    )
-    assert.equal(paths(hits).includes(WIDECHAR_UTF16_FIRST), false)
-    assert.equal(hits.truncated, true)
-    assert.equal(hits.rowsExamined, 1)
-  }
+  const hits = await searchNotes(h.index, {
+    query: Q.singleCharCjk,
+    scope: 'project',
+    projectId: WIDECHAR_ID,
+    limit: 50,
+  })
+  assert.deepEqual(paths(hits), [WIDECHAR_FIRST], 'sqlite must examine the code-point-first path')
+  assert.equal(paths(hits).includes(WIDECHAR_UTF16_FIRST), false)
+  assert.equal(hits.truncated, true)
+  assert.equal(hits.rowsExamined, 1)
 })
 
 test('titleOverlap measures how much two titles share', () => {
@@ -1648,13 +1578,6 @@ test('candidateNotes enumerates exactly the notes a scoped search can return', a
   assert.ok(allPaths.has(N.alphaExactTitle))
   assert.ok(allPaths.has(N.betaDecision))
   assert.ok(allPaths.has(N.method))
-
-  // The scan backend must enumerate the same set, or the embedding store would
-  // silently miss notes when the SQLite backend is unavailable.
-  const scan = h.track(await h.open({ backend: 'scan' }))
-  await ready(scan)
-  const scanRows = await scan.candidateNotes(project)
-  assert.deepEqual(new Set(scanRows.map((candidate) => candidate.path)), paths)
 })
 
 test('source verification overlaps reads without changing the candidate window', async (t) => {

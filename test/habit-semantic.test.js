@@ -163,12 +163,15 @@ test('real vault write and matching replay reuse one quarantined note', async (t
     vaultRoot: f.binding.vaultRoot,
     ...f.deps,
     projectId: PROJECT_ID,
-    backend: 'scan',
+    backend: 'sqlite',
   })
-  t.after(() => index.close())
-  const context = await loadHabitContext(f.binding, index, f.deps)
-  assert.match(context, new RegExp(first.id))
-  assert.match(context, /实物和代码/)
+  try {
+    const context = await loadHabitContext(f.binding, index, f.deps)
+    assert.match(context, new RegExp(first.id))
+    assert.match(context, /实物和代码/)
+  } finally {
+    await index.close()
+  }
 })
 
 test('matching a stated habit leaves the source bytes and authority unchanged', async (t) => {

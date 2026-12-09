@@ -489,10 +489,13 @@ test('UserPromptSubmit offers a matching note with its excerpt once per session'
   const files = readdirSync(stateDir)
   assert.equal(files.length, 1)
   const saved = JSON.parse(readFileSync(join(stateDir, files[0]), 'utf8'))
-  assert.deepEqual(Object.keys(saved), ['paths'])
+  assert.deepEqual(Object.keys(saved).sort(), ['paths', 'recall', 'version'])
+  assert.equal(saved.version, 2)
   assert.deepEqual(saved.paths, [receipt.path])
-  // The excerpt reaches the model, never the state file: persistence stays
-  // paths-only, exactly as before.
+  assert.equal(saved.recall.turn, 2)
+  assert.equal(Array.isArray(saved.recall.entries), true)
+  // The excerpt reaches the model, never the state file: persistence keeps only
+  // bounded recall metadata (turn, path, hash, stability), never prompt/body text.
   assert.doesNotMatch(JSON.stringify(saved), /Codex 侧用/)
 })
 
