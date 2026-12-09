@@ -575,12 +575,18 @@ test('under truncation the budget goes to higher-priority blocks first', async (
     'the user habits section precedes the recent decisions',
   )
 
-  // The oversized fixture goes back before the default-budget assertion, so the
-  // "everything fits at 6000" claim is made about the block this test is about.
+  // At default budget (6000), Tier-2 compact target (1800) retains Tier-1 + hub/conventions
+  // and delegates oversized preferences / trailing recent decisions to mem_brief(section=...) paging.
   await writeUserMemory(env, `- 优先级-偏好-${'内容'.repeat(700)}\n`)
   const full = await brief(env, { budget: 6000 })
-  for (const marker of order)
-    assert.ok(full.text.includes(marker), `${marker} fits at the default budget`)
+  assert.ok(full.omitted > 0, 'oversized block defers tail via coverage paging at default budget')
+  assert.match(full.text, /mem_brief\(section=/)
+  const present = order.map((marker) => full.text.includes(marker))
+  const firstMissing = present.indexOf(false)
+  assert.ok(
+    firstMissing === -1 || present.slice(firstMissing).every((value) => value === false),
+    'priority order stays strictly monotonic at default budget',
+  )
 })
 
 test('truncation drops whole blocks: no half link and no half fact ever reaches the brief', async (t) => {

@@ -438,6 +438,34 @@ test('three-end tool surface and vault invariants match across DSH, Codex, and A
     assert.deepEqual(agSchemas[i].inputSchema.required, expectedReq)
   }
 
+  for (const prop of ['view', 'fromLine', 'maxLines', 'maxChars']) {
+    assert.ok(prop in dshSchemas[1].parameters.properties, `dsh mem_read missing ${prop}`)
+    assert.ok(prop in codexSchemas[1].inputSchema.properties, `codex mem_read missing ${prop}`)
+    assert.ok(prop in agSchemas[1].inputSchema.properties, `ag mem_read missing ${prop}`)
+  }
+
+  const baseSkill = readFileSync(join(REPO, 'skills', 'obsidian-mem', 'SKILL.md'), 'utf8')
+  const codexSkill = readFileSync(
+    join(
+      REPO,
+      'codex',
+      'marketplace',
+      'plugins',
+      'dsh-obsidian-mem',
+      'skills',
+      'obsidian-mem',
+      'SKILL.md',
+    ),
+    'utf8',
+  )
+  const agSkill = readFileSync(
+    join(REPO, 'antigravity', 'plugin', 'skills', 'obsidian-mem', 'SKILL.md'),
+    'utf8',
+  )
+  assert.equal(codexSkill, baseSkill, 'Codex SKILL.md must stay byte-identical to root SKILL.md')
+  assert.equal(agSkill, baseSkill, 'Antigravity SKILL.md must stay byte-identical to root SKILL.md')
+  assert.match(baseSkill, /view="excerpt"/)
+
   const dshUnknown = await dshCtx.tools.execute({
     callId: 'parity-unknown-arg',
     name: 'mem_search',
@@ -495,6 +523,28 @@ test('three-end tool surface and vault invariants match across DSH, Codex, and A
     assert.match(readRes.value.body, new RegExp(`decision body for ${endName}`))
     assert.equal(readRes.value.frontmatter.trust, 'agent')
     assert.equal(readRes.value.frontmatter.harness, 'dsh')
+
+    const excerptRes = await call(
+      'mem_read',
+      { path: written.value.path, view: 'excerpt', fromLine: 1, maxLines: 5, maxChars: 600 },
+      world.repo,
+    )
+    assert.equal(
+      excerptRes.ok,
+      true,
+      `${endName} mem_read(view="excerpt") failed: ${excerptRes.error}`,
+    )
+    assert.equal(excerptRes.value.view, 'excerpt')
+    assert.equal(excerptRes.value.path, written.value.path)
+    assert.ok(typeof excerptRes.value.chars === 'number' && excerptRes.value.chars <= 600)
+    assert.equal(Array.isArray(excerptRes.value.toc), true)
+
+    const invalidFullRes = await call(
+      'mem_read',
+      { path: written.value.path, view: 'full', fromLine: 1 },
+      world.repo,
+    )
+    assert.equal(invalidFullRes.ok, false, `${endName} view="full" with fromLine must reject`)
 
     const searchRes = await call(
       'mem_search',
@@ -869,6 +919,24 @@ test('session and hook lifecycle works end-to-end across DSH, Codex, and Antigra
       /SQLite WAL checkpoint codex parity/,
     )
 
+    const promptRes2 = spawnNodeJson(
+      CODEX_PROMPT_SUBMIT,
+      JSON.stringify({
+        session_id: 'codex-hook-parity-1',
+        cwd: world.repo,
+        hook_event_name: 'UserPromptSubmit',
+        prompt: 'Fix SQLite WAL checkpoint codex parity busy_timeout',
+      }),
+      world.childEnv,
+    )
+    assert.equal(
+      /SQLite WAL checkpoint codex parity/.test(
+        promptRes2.json.hookSpecificOutput?.additionalContext ?? '',
+      ),
+      false,
+      'Codex consecutive UserPromptSubmit turn must suppress recently injected note',
+    )
+
     const stopRes = spawnNodeJson(
       CODEX_STOP,
       JSON.stringify({
@@ -970,6 +1038,29 @@ test('session and hook lifecycle works end-to-end across DSH, Codex, and Antigra
       .map((step) => step.systemMessage?.systemMessage ?? '')
       .join('\n')
     assert.match(preText, /SQLite WAL checkpoint antigravity parity/)
+
+    const agPre2 = spawnNodeJson(
+      AG_HOOKS,
+      JSON.stringify({
+        hookEventName: 'PreInvocation',
+        conversationId: 'ag-hook-parity-1',
+        workspacePaths: [world.repo],
+        cwd: world.repo,
+        transcriptPath,
+        lastUserInput:
+          'Fix SQLite WAL checkpoint antigravity parity busy_timeout before WAL writes',
+        invocationNum: 2,
+      }),
+      world.childEnv,
+    )
+    const preText2 = (agPre2.json?.injectSteps ?? [])
+      .map((step) => step.systemMessage?.systemMessage ?? '')
+      .join('\n')
+    assert.equal(
+      /SQLite WAL checkpoint antigravity parity/.test(preText2),
+      false,
+      'Antigravity consecutive PreInvocation turn must suppress recently injected note',
+    )
 
     const agStop = spawnNodeJson(
       AG_HOOKS,

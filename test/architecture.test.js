@@ -200,6 +200,7 @@ const LAYERS = {
   // moves nothing else.
   'retrieval-provider': 1,
   'prompt-recall': 3,
+  'read-projection': 3,
   transaction: 3,
   vault: 4,
   // The curation scanner's private state (cursor, per-path records, changed-path
@@ -439,6 +440,7 @@ const BUDGETS = {
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
   'lib/prompt-recall.js': 250,
+  'lib/read-projection.js': 150,
   'lib/recall-state.js': 175,
   'lib/tools.js': 25,
   'lib/tool-schema.js': 550,

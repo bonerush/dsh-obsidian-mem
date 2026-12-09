@@ -11,7 +11,8 @@ export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '3
 export const TOOL_DESCRIPTIONS = Object.freeze({
   mem_search:
     'Search project memory and return ranked notes with their vault-relative paths. Defaults to the project bound to the current working directory; scope "global" covers Methods/ and _meta/user.md, "all" crosses projects.',
-  mem_read: 'Read one note by its vault-relative path, optionally a single ATX section of it.',
+  mem_read:
+    'Read one note by its vault-relative path, preferring view="excerpt" (with section or fromLine/maxLines) for targeted low-token reads and view="full" when full body verification is needed.',
   mem_write:
     'Create or update one memory note and index it. Omitting "id" always creates a new note; pass an existing "id" to update it. Nothing is ever deleted — to correct a fact, write the new note with "supersedes".',
   mem_log:
