@@ -13,6 +13,7 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Fixed
 
+- Handle SQLite contention during parallel hook startup. Retry transient busy opens, avoid quarantining a locked index and commit each note together with its full-text and derived rows.
 - Preserve newly available weak hints after a previous empty search.
 
 ### Added
