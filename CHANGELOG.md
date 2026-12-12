@@ -15,6 +15,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 - Add a paired recall benchmark for 32 synthetic prompts. Lexical runs and replay of saved Qwen embeddings were checked on the same fixtures. The benchmark does not measure success on real user tasks.
 
+### Fixed
+
+- Handle HTTP 504 as a timeout so passage batches can split and retry. A loopback test recovered from a 16-text timeout. Tests also cover a single timeout and HTTP 429 and 500. Cold-start latency depends on the provider.
+
 ## 3.1.0 — 2026-12-10
 
 ### Added

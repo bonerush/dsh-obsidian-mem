@@ -11,6 +11,7 @@ import {
   nextBatchSize,
   openEmbeddingStore,
 } from '../lib/embedding-store.js'
+import { createRetrievalProvider } from '../lib/retrieval-provider.js'
 
 /**
  * Build one candidate note shaped like index.candidateNotes output. The store
@@ -458,4 +459,69 @@ test('embeddingText puts the retrieval surface between title and body', () => {
 test('the embedding text still stops at the 1200-code-point cap', () => {
   const text = embeddingText({ title: 't', body: '记'.repeat(2000) })
   assert.equal([...text].length, 1200)
+})
+
+test('HTTP 504 splits a passage batch, preserves order and reuses the result', async (t) => {
+  const { store } = await makeStore(t)
+  const calls = []
+  const notes = Array.from({ length: 16 }, (_, i) =>
+    note('Projects/p/' + i + '.md', 'h' + i, 'title' + i, 'body' + i),
+  )
+  const config = {
+    enabled: true,
+    endpoint: 'http://127.0.0.1:8790',
+    model: 'fake-model',
+    dimensions: 4,
+    timeoutMs: 5000,
+  }
+  const base = fakeEmbed()
+  const provider = createRetrievalProvider(config, {
+    transport: async ({ body }) => {
+      const arg = JSON.parse(body)
+      calls.push(arg.texts.length)
+      if (arg.texts.length > 4) return { status: 504, body: 'upstream timeout' }
+      return { status: 200, body: JSON.stringify(await base(arg)) }
+    },
+  })
+  await store.sync(notes, (req) => provider.embed(req))
+  assert.deepEqual(calls, [16, 8, 4, 4, 8, 4, 4])
+  const result = await store.snapshot()
+  const expected = await fakeEmbed()({ texts: notes.map(embeddingText), kind: 'passage' })
+  for (const [i, n] of notes.entries())
+    assert.deepEqual([...result.vectors.get(n.path)], expected.vectors[i])
+  assert.equal((await store.sync(notes, (req) => provider.embed(req))).reused, 16)
+  assert.equal(calls.length, 7)
+})
+test('HTTP 504 for one passage and non-timeout responses do not loop', async (t) => {
+  const { store } = await makeStore(t)
+  for (const [status, n, code] of [
+    [504, 1, 'provider-timeout'],
+    [500, 4, 'provider-response'],
+    [429, 4, 'provider-response'],
+  ]) {
+    let count = 0
+    const provider = createRetrievalProvider(
+      {
+        enabled: true,
+        endpoint: 'http://127.0.0.1:8790',
+        model: 'fake-model',
+        dimensions: 4,
+        timeoutMs: 5000,
+      },
+      {
+        transport: async () => {
+          count++
+          return { status, body: 'error' }
+        },
+      },
+    )
+    const notes = Array.from({ length: n }, (_, i) =>
+      note('Projects/p/' + i + '.md', 'h' + i, 'title' + i, 'body' + i),
+    )
+    await assert.rejects(
+      store.sync(notes, (req) => provider.embed(req)),
+      { code },
+    )
+    assert.equal(count, 1)
+  }
 })
