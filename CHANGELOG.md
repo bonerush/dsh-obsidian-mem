@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 3.2.0 — 2026-12-12
+
 ### Added
 
 - Add a paired recall benchmark for 32 synthetic prompts. Lexical runs and replay of saved Qwen embeddings were checked on the same fixtures. The benchmark does not measure success on real user tasks.
