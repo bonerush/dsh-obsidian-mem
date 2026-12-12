@@ -99,8 +99,8 @@ function itemFixture(overrides = {}) {
 }
 
 /** Park one executable `supersede` proposal about the seed note. */
-async function parkSupersede(made, { now = NOW } = {}) {
-  const item = itemFixture({ supersedesId: made.seed.id })
+async function parkSupersede(made, { now = NOW, candidate = {} } = {}) {
+  const item = itemFixture({ supersedesId: made.seed.id, ...candidate })
   const proposal = await saveCurationProposal({
     dataRoot: made.dataRoot,
     now,
@@ -333,6 +333,61 @@ test('buildAutoReviewRequest is pure and bounded by the judge input ceiling', ()
 // ---------------------------------------------------------------------------
 // The pass
 // ---------------------------------------------------------------------------
+
+test('the judge sees provenance but never receives unrelated event text', () => {
+  const target = { title: 'Old', body: 'existing' }
+  const request = (assertion, evidenceSeqs) =>
+    buildAutoReviewRequest({
+      proposal: {
+        operation: { kind: 'supersede', item: itemFixture({ assertion, evidenceSeqs }) },
+        evidence: evidenceSeqs,
+        raw: 'PRIVATE_UNRELATED_TURN',
+      },
+      target,
+    })
+  const inferred = request('inferred', [1])
+  const stated = request('stated', [22, 24, 24])
+  assert.match(inferred.user, /inferred/)
+  assert.match(stated.user, /stated/)
+  assert.match(stated.user, /22,24/)
+  assert.doesNotMatch(stated.user, /24,24|PRIVATE_UNRELATED_TURN/)
+  assert.match(stated.system, /not independent evidence/i)
+})
+
+test('inferences, unsupported claims and provisional notes cannot auto-supersede a fact', async (t) => {
+  const made = await world(t)
+  const ids = []
+  for (const candidate of [
+    { assertion: 'inferred' },
+    { evidenceSeqs: [] },
+    { status: 'provisional' },
+  ]) {
+    const { proposal } = await parkSupersede(made, { candidate })
+    ids.push(proposal.proposalId)
+  }
+  const llm = fakeLlm(textAndFinish(ANSWER('apply', 1)))
+  const summary = await autoReviewPendingProposals({
+    binding: made.binding,
+    dataRoot: made.dataRoot,
+    home: made.home,
+    config: routed(made),
+    llm,
+    now: NOW,
+  })
+  assert.equal(llm.calls.length, 0)
+  assert.deepEqual(summary.deferred.sort(), ids.sort())
+  for (const proposalId of ids)
+    assert.equal(
+      (
+        await readCurationProposal({
+          dataRoot: made.dataRoot,
+          projectId: made.binding.projectId,
+          proposalId,
+        })
+      ).state,
+      'pending',
+    )
+})
 
 test('a confident apply decides the proposal through the one write path, with provenance', async (t) => {
   const made = await world(t)
@@ -953,9 +1008,7 @@ test('M4: a moved-evidence row with a committed application is left pending for 
 
 test('M5: the auto pass surfaces the 200-row listing cap as truncated', async (t) => {
   const made = await world(t)
-  // 201 pending executable rows: the newest-200 listing is exactly the batch a pass
-  // reads, so the oldest row is invisible — the summary must say so rather than
-  // presenting a starvation as a clean pass.
+  // The pending pool exceeds the human listing cap. Rotation still reaches the oldest row.
   for (let index = 0; index < 201; index += 1) {
     await parkSupersede(made, { now: new Date(NOW.getTime() + index) })
   }
@@ -1062,4 +1115,45 @@ test('M7: the 45 s clock composes with the pass signal through AbortSignal.any',
   const summary = await running
   assert.equal(summary.status, 'reviewed', JSON.stringify(summary))
   assert.deepEqual(summary.deferred, [proposal.proposalId])
+})
+
+test('three indefinitely deferred replacements do not starve a fourth candidate', async (t) => {
+  const made = await world(t)
+  for (let i = 0; i < 3; i++) await parkSupersede(made, { candidate: { assertion: 'inferred' } })
+  const { proposal } = await parkCreateSeparate(made, { now: new Date(NOW.getTime() + 1) })
+  const llm = fakeLlm(textAndFinish(ANSWER('defer')))
+  const run = () =>
+    autoReviewPendingProposals({
+      binding: made.binding,
+      dataRoot: made.dataRoot,
+      home: made.home,
+      config: routed(made),
+      llm,
+      now: NOW,
+    })
+  assert.equal((await run()).inspected, 3)
+  assert.equal(llm.calls.length, 0)
+  assert.ok((await run()).deferred.includes(proposal.proposalId))
+  assert.equal(llm.calls.length, 1)
+})
+test('a supersede proposal against an already superseded target cannot rewrite the chain', async (t) => {
+  const made = await world(t)
+  const dest = join(made.vault, made.seed.path)
+  const raw = await readFile(dest, 'utf8')
+  const old = raw.replace(/^status:.*$/m, 'status: superseded')
+  assert.notEqual(raw, old)
+  await writeFile(dest, old)
+  const { proposal } = await parkSupersede(made)
+  const llm = fakeLlm(textAndFinish(ANSWER('apply')))
+  const r = await autoReviewPendingProposals({
+    binding: made.binding,
+    dataRoot: made.dataRoot,
+    home: made.home,
+    config: routed(made),
+    llm,
+    now: NOW,
+  })
+  assert.deepEqual(r.deferred, [proposal.proposalId])
+  assert.equal(llm.calls.length, 0)
+  assert.equal(await readFile(dest, 'utf8'), old)
 })

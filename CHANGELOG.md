@@ -18,6 +18,7 @@ release artifact. The versioning policy is in the README, under Development.
 ### Changed
 
 - Recognize verified titles within questions and let path hints turn into excerpts. Collapse identical copies and flag same-title variants and overdue reviews. A synthetic Codex session verified the hint, first excerpt and repeat suppression. Pure paraphrases can still yield only a path.
+- Check evidence before replacing a note and rotate pending reviews. Tests with a simulated reviewer cover missing user evidence, incomplete targets and repeatedly deferred candidates. Event numbers alone cannot verify the claim.
 
 ### Fixed
 
