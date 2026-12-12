@@ -342,3 +342,27 @@ test('hybrid search never attributes an old lexical cue to the new body', async 
   })
   assert.equal(hits.length, 0)
 })
+
+test('a follow-up prioritizes the relevant part of a long verified source', async (t) => {
+  const { w, add, ask } = await setup(t)
+  const context = 'Review Orchid export'
+  await add(
+    'guide',
+    'Orchid export',
+    'How the export job runs weekly. ' +
+      'The files are stored locally. '.repeat(12) +
+      '\nRetry failures use a 45-second delay before sending a new request.',
+  )
+  const seenPaths = new Set()
+  const first = await ask(context, seenPaths)
+  assert.doesNotMatch(first.text, /45-second/)
+  const r = await promptRecall({
+    prompt: 'How does it delay retries after failures?',
+    context,
+    seenPaths,
+    search: w.services.search,
+  })
+  assert.match(r.text, /45-second delay/)
+  assert.doesNotMatch(r.text, /runs weekly/)
+  assert.ok(r.chars <= 900)
+})

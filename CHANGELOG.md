@@ -11,6 +11,28 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Handle SQLite contention during parallel hook startup. Retry transient busy opens, avoid quarantining a locked index and commit each note together with its full-text and derived rows.
+- Preserve newly available weak hints after a previous empty search.
+
+### Added
+
+- Resolve paraphrased returns among recent verified notes, re-read an explicitly requested excerpt and compare the two most recent sources when both remain usable. Mark changed bodies for review.
+- Withhold disputed content for this session, including exact copies and retitled notes in the same project. Keep at most eight fingerprints. Exclude retired, withdrawn, revoked and retracted notes from automatic recall.
+- Extend the bilingual five-turn benchmark with independent fixtures E–I and add regression tests for objections, revisions, ambiguous matches and opt-outs.
+
+- Keep bounded session references to verified sources across follow-ups and explicit topic returns. Recheck current content, identity, status and same-title conflicts before quoting. Corrections can interrupt automatic recall without editing notes.
+- Add `node scripts/bench-continuity.mjs` to replay five-turn sessions with isolated SQLite indexes, note revisions and tracker reloads. Pass a checkout, fixture and `--without-focus` to measure the effect of removing session references.
+
+- Add an offline paired conversation benchmark. Run `node scripts/bench-context.mjs` to check the default synthetic set, or pass a checkout, `sqlite` and a fixture path. The score checks delivery of an excerpt from the intended path, not whether an assistant acted correctly.
+
+### Changed
+
+- Choose previous-turn context jointly for keyword and vector search. Recheck a single previously quoted source on an explicit follow-up, and allow current-only retrieval to match distinctive details in the same source. Keep a weak lead, a repeated question and a disputed note from becoming fresh evidence merely through repetition.
+- Prefer a passage with multiple current terms on long lexical hits and reserve room for independent subjects before filling spare slots with same-title variants. Keep the existing three-path and 900-character defaults.
+- Filter acknowledgements, code blocks, quoted examples and explicit exclusions in automatic recall. These Chinese and English heuristics can miss indirect references or misclassify examples.
+
 ## 3.2.0 — 2026-12-12
 
 ### Added

@@ -1,0 +1,438 @@
+{
+  "notes": [
+    {
+      "id": "jade",
+      "title": "青玉离线账本",
+      "body": "弱网时变更先写入 SQLite，重连后每批上传 80 条。冲突记录保留两份，由值班会计手工合并。",
+      "status": "active"
+    },
+    {
+      "id": "dawn",
+      "title": "晨星发布列车",
+      "body": "每周二和周四北京时间 15 点发版，其他日期只放行紧急修复。灰度先覆盖杭州机房，观察 25 分钟后再扩容。",
+      "status": "active"
+    },
+    {
+      "id": "beluga",
+      "title": "白鲸图片网关",
+      "body": "透明图片统一转成 WebP，普通照片输出 AVIF。原图超过 12 MB 时直接返回 HTTP 413，不进入转码队列。",
+      "status": "active"
+    },
+    {
+      "id": "grain",
+      "title": "稻谷账期校验",
+      "body": "每月最后一个工作日视为月末，按深圳办公日历判定。补录只允许回溯两个账期，超限请求转给财务主管。",
+      "status": "active"
+    },
+    {
+      "id": "beacon",
+      "title": "灯塔日志采样",
+      "body": "成功请求随机保留 3%，错误请求全量保留。每天凌晨两点压缩前一天的日志，压缩包存放在冷存储 45 天。",
+      "status": "active"
+    },
+    {
+      "id": "chime",
+      "title": "风铃主题切换",
+      "body": "首次启动跟随系统外观，按 Alt+J 可在亮色与暗色之间切换。用户手动选择后只在当前浏览器保存偏好。",
+      "status": "active"
+    },
+    {
+      "id": "cedar",
+      "title": "Cedar Exporter",
+      "body": "Exports use UTF-16LE and a tab delimiter. Files roll over at 60,000 rows, with headers in each.",
+      "status": "active"
+    },
+    {
+      "id": "finch",
+      "title": "Finch Scheduler",
+      "body": "Runs at 04:15 UTC on weekdays. A missed run gets one retry after 18 minutes, then pages Data Ops.",
+      "status": "active"
+    },
+    {
+      "id": "pebble",
+      "title": "Pebble Shortlinks",
+      "body": "Keys are nine base32 characters. Links expire after 21 days and expired visits show a static page.",
+      "status": "active"
+    },
+    {
+      "id": "orbit",
+      "title": "Orbit Inspector",
+      "body": "Only dark mode ships in v1. Press F6 to pin a trace. Pinned traces live in RAM until exit.",
+      "status": "active"
+    },
+    {
+      "id": "sable",
+      "title": "Sable Renderer",
+      "body": "Fonts come from the app bundle. Missing glyphs use Noto Sans. Previews render at 144 dpi.",
+      "status": "active"
+    },
+    {
+      "id": "willow",
+      "title": "Willow Importer",
+      "body": "Duplicate IDs keep the first row. Rejected rows go to skips.csv. A blank date means Jan 1, 2001.",
+      "status": "active"
+    }
+  ],
+  "pairs": [
+    {
+      "kind": "follow",
+      "previous": "青玉离线账本断网了还能录数据吗？",
+      "prompt": "这个恢复联网后一次传多少？",
+      "expected": "jade"
+    },
+    {
+      "kind": "follow",
+      "previous": "青玉离线账本断网了还能录数据吗？",
+      "prompt": "两头都改了同一笔，最后谁来合并？",
+      "expected": "jade"
+    },
+    {
+      "kind": "switch",
+      "previous": "青玉离线账本断网了还能录数据吗？",
+      "prompt": "还有，晨星发布列车周五能发普通版本吗？",
+      "expected": "dawn"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "青玉离线账本断网了还能录数据吗？",
+      "prompt": "SQLite 里怎么查出某张表的全部索引？",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "青玉离线账本断网了还能录数据吗？",
+      "prompt": "把「灯塔日志采样」这六个字放到一个 h2 标签里。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "我想确认晨星发布列车的常规发版窗口。",
+      "prompt": "它第一站落在哪个机房？",
+      "expected": "dawn"
+    },
+    {
+      "kind": "follow",
+      "previous": "我想确认晨星发布列车的常规发版窗口。",
+      "prompt": "灰度要看多久才能往下走呀？",
+      "expected": "dawn"
+    },
+    {
+      "kind": "switch",
+      "previous": "我想确认晨星发布列车的常规发版窗口。",
+      "prompt": "回到白鲸图片网关，透明图到底转成什么格式？",
+      "expected": "beluga"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "我想确认晨星发布列车的常规发版窗口。",
+      "prompt": "杭州机房的机柜租期还有几个月？",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "我想确认晨星发布列车的常规发版窗口。",
+      "prompt": "我想确认晨星发布列车的常规发版窗口。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "白鲸图片网关会把照片转成哪种格式来着？",
+      "prompt": "那它碰到透明背景也一样处理吗？",
+      "expected": "beluga"
+    },
+    {
+      "kind": "follow",
+      "previous": "白鲸图片网关会把照片转成哪种格式来着？",
+      "prompt": "多大的原图会被拒收，报什么码？",
+      "expected": "beluga"
+    },
+    {
+      "kind": "switch",
+      "previous": "白鲸图片网关会把照片转成哪种格式来着？",
+      "prompt": "别管图片了，稻谷账期校验把几号算作月末？",
+      "expected": "grain"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "白鲸图片网关会把照片转成哪种格式来着？",
+      "prompt": "WebP 里的动图用什么桌面软件预览比较方便？",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "白鲸图片网关会把照片转成哪种格式来着？",
+      "prompt": "写个正则，要求整行恰好是“青玉离线账本”。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "稻谷账期校验是按哪儿的日历判断工作日的？",
+      "prompt": "这条规则里月末怎么定？",
+      "expected": "grain"
+    },
+    {
+      "kind": "follow",
+      "previous": "稻谷账期校验是按哪儿的日历判断工作日的？",
+      "prompt": "最多能补几期，再往前找谁？",
+      "expected": "grain"
+    },
+    {
+      "kind": "switch",
+      "previous": "稻谷账期校验是按哪儿的日历判断工作日的？",
+      "prompt": "另外问下灯塔日志采样，成功的请求会留下多少？",
+      "expected": "beacon"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "稻谷账期校验是按哪儿的日历判断工作日的？",
+      "prompt": "深圳办公室工作日的班车几点发车？",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "稻谷账期校验是按哪儿的日历判断工作日的？",
+      "prompt": "稻谷账期校验是按哪儿的日历判断工作日的？",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "灯塔日志采样对正常和异常请求有区别吗？",
+      "prompt": "它每天什么时间跑压缩？",
+      "expected": "beacon"
+    },
+    {
+      "kind": "follow",
+      "previous": "灯塔日志采样对正常和异常请求有区别吗？",
+      "prompt": "压好后能留多少天？",
+      "expected": "beacon"
+    },
+    {
+      "kind": "switch",
+      "previous": "灯塔日志采样对正常和异常请求有区别吗？",
+      "prompt": "我还得跟前端说一声，风铃主题切换的快捷键定了吗？",
+      "expected": "chime"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "灯塔日志采样对正常和异常请求有区别吗？",
+      "prompt": "我自己电脑上怎么解开一个带密码的压缩包？",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "灯塔日志采样对正常和异常请求有区别吗？",
+      "prompt": "排除风铃主题切换，给我起三个新的界面模块名字。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "风铃主题切换第一次打开默认是什么样的？",
+      "prompt": "那个切换动作能用什么快捷键触发？",
+      "expected": "chime"
+    },
+    {
+      "kind": "follow",
+      "previous": "风铃主题切换第一次打开默认是什么样的？",
+      "prompt": "换台电脑打开还能记住我的选择吗？",
+      "expected": "chime"
+    },
+    {
+      "kind": "switch",
+      "previous": "风铃主题切换第一次打开默认是什么样的？",
+      "prompt": "对了，我漏了青玉离线账本的本地存储选型，帮我补一下。",
+      "expected": "jade"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "风铃主题切换第一次打开默认是什么样的？",
+      "prompt": "明白了，今天先聊到这儿。",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "风铃主题切换第一次打开默认是什么样的？",
+      "prompt": "风铃主题切换第一次打开默认是什么样的？",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "What encoding did we settle on for Cedar Exporter?",
+      "prompt": "Does it put a header in every part?",
+      "expected": "cedar"
+    },
+    {
+      "kind": "follow",
+      "previous": "What encoding did we settle on for Cedar Exporter?",
+      "prompt": "How many rows before we split the file?",
+      "expected": "cedar"
+    },
+    {
+      "kind": "switch",
+      "previous": "What encoding did we settle on for Cedar Exporter?",
+      "prompt": "Moving on, what time does Finch Scheduler run?",
+      "expected": "finch"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "What encoding did we settle on for Cedar Exporter?",
+      "prompt": "Can you show me how to change the tab width in Vim?",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "What encoding did we settle on for Cedar Exporter?",
+      "prompt": "Use “Orbit Inspector” as the dummy value in a JSON string array.",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "Remind me when Finch Scheduler kicks off.",
+      "prompt": "What does it do if a run is missed?",
+      "expected": "finch"
+    },
+    {
+      "kind": "follow",
+      "previous": "Remind me when Finch Scheduler kicks off.",
+      "prompt": "Who gets paged after the retry fails?",
+      "expected": "finch"
+    },
+    {
+      "kind": "switch",
+      "previous": "Remind me when Finch Scheduler kicks off.",
+      "prompt": "Actually I need the key length for Pebble Shortlinks.",
+      "expected": "pebble"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "Remind me when Finch Scheduler kicks off.",
+      "prompt": "How do I display UTC timestamps in a React table?",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "Remind me when Finch Scheduler kicks off.",
+      "prompt": "Remind me when Finch Scheduler kicks off.",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "How does Pebble Shortlinks generate its keys?",
+      "prompt": "Do those links ever expire, and when?",
+      "expected": "pebble"
+    },
+    {
+      "kind": "follow",
+      "previous": "How does Pebble Shortlinks generate its keys?",
+      "prompt": "What will a visitor see past the cutoff?",
+      "expected": "pebble"
+    },
+    {
+      "kind": "switch",
+      "previous": "How does Pebble Shortlinks generate its keys?",
+      "prompt": "Before I go, can you check whether Orbit Inspector supports a dark theme?",
+      "expected": "orbit"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "How does Pebble Shortlinks generate its keys?",
+      "prompt": "Is there a built-in base32 decoder in Python?",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "How does Pebble Shortlinks generate its keys?",
+      "prompt": "How many letters are in 'Cedar Exporter' if we ignore the space?",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "Did Orbit Inspector ship with both themes in v1?",
+      "prompt": "How do I pin a trace in it?",
+      "expected": "orbit"
+    },
+    {
+      "kind": "follow",
+      "previous": "Did Orbit Inspector ship with both themes in v1?",
+      "prompt": "Will the pins survive a restart?",
+      "expected": "orbit"
+    },
+    {
+      "kind": "switch",
+      "previous": "Did Orbit Inspector ship with both themes in v1?",
+      "prompt": "Different issue. Where does Sable Renderer get its fonts?",
+      "expected": "sable"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "Did Orbit Inspector ship with both themes in v1?",
+      "prompt": "My laptop treats F6 as volume down. How can I change that?",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "Did Orbit Inspector ship with both themes in v1?",
+      "prompt": "Did Orbit Inspector ship with both themes in v1?",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "Does Sable Renderer download fonts on demand?",
+      "prompt": "Which font does it fall back to for a missing glyph?",
+      "expected": "sable"
+    },
+    {
+      "kind": "follow",
+      "previous": "Does Sable Renderer download fonts on demand?",
+      "prompt": "What resolution do we use for previews?",
+      "expected": "sable"
+    },
+    {
+      "kind": "switch",
+      "previous": "Does Sable Renderer download fonts on demand?",
+      "prompt": "Has Willow Importer got a policy for duplicate IDs?",
+      "expected": "willow"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "Does Sable Renderer download fonts on demand?",
+      "prompt": "Can I use a custom font for the terminal in VS Code?",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "Does Sable Renderer download fonts on demand?",
+      "prompt": "Suggest a name for a birdwatching app. Avoid the name Finch Scheduler.",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "What happens to duplicate IDs in Willow Importer?",
+      "prompt": "Where does it write the rejected rows?",
+      "expected": "willow"
+    },
+    {
+      "kind": "follow",
+      "previous": "What happens to duplicate IDs in Willow Importer?",
+      "prompt": "And what date gets filled in if I leave it blank?",
+      "expected": "willow"
+    },
+    {
+      "kind": "switch",
+      "previous": "What happens to duplicate IDs in Willow Importer?",
+      "prompt": "One more thing about Cedar Exporter — commas or tabs?",
+      "expected": "cedar"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "What happens to duplicate IDs in Willow Importer?",
+      "prompt": "Thanks, that covers everything.",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "What happens to duplicate IDs in Willow Importer?",
+      "prompt": "What happens to duplicate IDs in Willow Importer?",
+      "expected": null
+    }
+  ]
+}

@@ -1715,3 +1715,88 @@ test('a retrieval: frontmatter block is indexed as a query surface, not as note 
   const note = await readNote(h.vault, relative)
   assert.equal(note.frontmatter.retrieval.keys_zh[0], '混合召回')
 })
+
+test('a busy SQLite probe must not quarantine, delete or rebuild a live index', async (t) => {
+  const h = await harness(t)
+  const first = await h.open()
+  await ready(first)
+  const dbPath = first.status().dbPath
+  await first.close()
+  const before = sha256(await readFile(dbPath))
+  for (const errcode of [5, 6, 517]) {
+    await assert.rejects(
+      () =>
+        h.open({
+          openDatabase: () => {
+            throw Object.assign(new Error('database is locked'), {
+              code: 'ERR_SQLITE_ERROR',
+              errcode,
+            })
+          },
+        }),
+      (error) => error.code === 'sqlite-unavailable',
+    )
+    assert.equal(sha256(await readFile(dbPath)), before)
+    assert.deepEqual(
+      (await readdir(dirname(dbPath))).filter((name) => name.includes('.corrupt-')),
+      [],
+    )
+  }
+})
+test('overlapping cold scans keep a single FTS row for each note', async (t) => {
+  const h = await harness(t)
+  const indexes = await Promise.all([h.open(), h.open(), h.open()])
+  await Promise.all(indexes.map((i) => ready(i)))
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(indexes[0].status().dbPath)
+  try {
+    assert.equal(
+      db.prepare('SELECT count(*) AS n FROM notes').get().n,
+      db.prepare('SELECT count(*) AS n FROM notes_fts').get().n,
+    )
+    assert.equal(
+      db
+        .prepare(
+          'SELECT count(*) AS n FROM notes LEFT JOIN notes_fts f ON notes.rowid=f.rowid WHERE f.rowid IS NULL',
+        )
+        .get().n,
+      0,
+    )
+    for (const i of indexes) assert.equal(i.status().quarantined.length, 0)
+  } finally {
+    db.close()
+  }
+})
+test('a failed derived write rolls back both the note hash and its FTS update', async (t) => {
+  const h = await harness(t)
+  const index = await h.open()
+  await ready(index)
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    const read = () =>
+      db
+        .prepare(
+          'SELECT n.hash,f.body FROM notes n JOIN notes_fts f ON n.rowid=f.rowid WHERE n.path=?',
+        )
+        .get(N.alphaGotcha)
+    const old = read()
+    assert.ok(old)
+    db.exec(
+      "CREATE TRIGGER reject_test_fm BEFORE INSERT ON fm_kv BEGIN SELECT RAISE(ABORT,'test failure'); END;",
+    )
+    await writeFile(
+      at(h.vault, N.alphaGotcha),
+      '---\ntitle: Revised heading\nproject: ' +
+        ALPHA +
+        '\nstatus: active\n---\nChanged for test.\n',
+    )
+    await assert.rejects(() => index.refresh({ full: true }), /test failure/u)
+    assert.deepEqual(read(), old)
+    db.exec('DROP TRIGGER reject_test_fm')
+    await index.refresh({ full: true })
+    assert.match(read().body, /Changed for test/u)
+  } finally {
+    db.close()
+  }
+})

@@ -1,0 +1,306 @@
+{
+  "notes": [
+    {
+      "id": "paper",
+      "title": "纸鸢印样",
+      "body": "封面改用米白色棉纸，打样费是每份 18 元。周五由小冬到厂里取件。",
+      "status": "active"
+    },
+    {
+      "id": "ferry",
+      "title": "白鹭渡船",
+      "body": "拍摄组早上六点在北栈桥碰头，船上只留了四个器材箱的位置。",
+      "status": "active"
+    },
+    {
+      "id": "mint",
+      "title": "薄荷花房",
+      "body": "周三下午两点开放参观，只接待十二人。讲解员是阿晴。",
+      "status": "active"
+    },
+    {
+      "id": "ink",
+      "title": "墨池装裱",
+      "body": "每幅画四周留白三厘米。师傅要求用榉木框，尾款在验收后七天内结清。",
+      "status": "active"
+    },
+    {
+      "id": "bell",
+      "title": "风铃夜市",
+      "body": "我们分到东区十七号摊位，押金两百元。收摊前要把折叠桌交给林叔。",
+      "status": "active"
+    },
+    {
+      "id": "coral",
+      "title": "Coral Arcade",
+      "body": "Booth 8 gets two stools. Mira brings the sign on Monday.",
+      "status": "active"
+    },
+    {
+      "id": "ember",
+      "title": "Ember Atlas",
+      "body": "Niko drew the maps. The first run is 350 copies at €6 each.",
+      "status": "active"
+    },
+    {
+      "id": "willow",
+      "title": "Willow Choir",
+      "body": "Rehearsal starts at noon in Studio B. Jules has the key.",
+      "status": "active"
+    },
+    {
+      "id": "linen",
+      "title": "Linen Parade",
+      "body": "The route ends at Oak Pier. Each float needs three guides.",
+      "status": "active"
+    },
+    {
+      "id": "fog",
+      "title": "Fog Lantern",
+      "body": "The film runs 23 minutes. Dana recorded the score in Oslo.",
+      "status": "active"
+    }
+  ],
+  "pairs": [
+    {
+      "previous": "纸鸢印样最后选了什么纸做封面？",
+      "prompt": "那打一份样要多少钱？",
+      "kind": "follow",
+      "expected": "paper"
+    },
+    {
+      "previous": "白鹭渡船那天，拍摄组在哪儿集合？",
+      "prompt": "那天船上能放下几个器材箱来着？",
+      "kind": "follow",
+      "expected": "ferry"
+    },
+    {
+      "previous": "薄荷花房这场参观最多能报几个人？",
+      "prompt": "那场是谁负责讲解呀？",
+      "kind": "follow",
+      "expected": "mint"
+    },
+    {
+      "previous": "墨池装裱的画框定了哪种木料？",
+      "prompt": "师傅说每幅画四周要留多少白？",
+      "kind": "follow",
+      "expected": "ink"
+    },
+    {
+      "previous": "风铃夜市给咱们安排的摊位在哪儿？",
+      "prompt": "收摊之前，咱们得把桌子还给谁？",
+      "kind": "follow",
+      "expected": "bell"
+    },
+    {
+      "previous": "How many stools do we get at Coral Arcade?",
+      "prompt": "Who's bringing our sign?",
+      "kind": "follow",
+      "expected": "coral"
+    },
+    {
+      "previous": "Who drew the maps for Ember Atlas?",
+      "prompt": "And how many copies are we printing in that first run?",
+      "kind": "follow",
+      "expected": "ember"
+    },
+    {
+      "previous": "Which room did we book for Willow Choir rehearsal?",
+      "prompt": "Who's got the key to that room?",
+      "kind": "follow",
+      "expected": "willow"
+    },
+    {
+      "previous": "Where does Linen Parade finish?",
+      "prompt": "How many guides do we need per float for that one?",
+      "kind": "follow",
+      "expected": "linen"
+    },
+    {
+      "previous": "How long is Fog Lantern?",
+      "prompt": "Where did they record its score?",
+      "kind": "follow",
+      "expected": "fog"
+    },
+    {
+      "previous": "纸鸢印样最后选了什么纸做封面？",
+      "prompt": "到时候谁去厂里取样？",
+      "kind": "follow",
+      "expected": "paper"
+    },
+    {
+      "previous": "Which room did we book for Willow Choir rehearsal?",
+      "prompt": "And what time are we due to start rehearsing there?",
+      "kind": "follow",
+      "expected": "willow"
+    },
+    {
+      "previous": "薄荷花房这场参观最多能报几个人？",
+      "prompt": "换件事，风铃夜市的押金咱们交了多少？",
+      "kind": "switch",
+      "expected": "bell"
+    },
+    {
+      "previous": "风铃夜市给咱们安排的摊位在哪儿？",
+      "prompt": "帮我看下墨池装裱的尾款最迟什么时候付。",
+      "kind": "switch",
+      "expected": "ink"
+    },
+    {
+      "previous": "墨池装裱的画框定了哪种木料？",
+      "prompt": "还有白鹭渡船，早上几点碰头？",
+      "kind": "switch",
+      "expected": "ferry"
+    },
+    {
+      "previous": "白鹭渡船那天，拍摄组在哪儿集合？",
+      "prompt": "先确认一下纸鸢印样是周几去取。",
+      "kind": "switch",
+      "expected": "paper"
+    },
+    {
+      "previous": "Who drew the maps for Ember Atlas?",
+      "prompt": "Did we get a booth number for Coral Arcade yet?",
+      "kind": "switch",
+      "expected": "coral"
+    },
+    {
+      "previous": "How many stools do we get at Coral Arcade?",
+      "prompt": "Switching gears, who recorded the music for Fog Lantern?",
+      "kind": "switch",
+      "expected": "fog"
+    },
+    {
+      "previous": "How long is Fog Lantern?",
+      "prompt": "I need the last stop for Linen Parade for a flyer. Where is it?",
+      "kind": "switch",
+      "expected": "linen"
+    },
+    {
+      "previous": "Where does Linen Parade finish?",
+      "prompt": "Back to Ember Atlas for a second. How much is each copy?",
+      "kind": "switch",
+      "expected": "ember"
+    },
+    {
+      "previous": "纸鸢印样最后选了什么纸做封面？",
+      "prompt": "好，谢啦。",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "墨池装裱的画框定了哪种木料？",
+      "prompt": "十六进制的 FF 等于十进制的多少？",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "风铃夜市给咱们安排的摊位在哪儿？",
+      "prompt": "帮我写一句简短的乔迁祝福，别太正式。",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "薄荷花房这场参观最多能报几个人？",
+      "prompt": "为什么下雨前燕子会飞得比较低？",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "Which room did we book for Willow Choir rehearsal?",
+      "prompt": "That's everything for today.",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "How many stools do we get at Coral Arcade?",
+      "prompt": "What rhymes with moon?",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "Where does Linen Parade finish?",
+      "prompt": "Could you give me a quick way to remember which months have 30 days?",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "Who drew the maps for Ember Atlas?",
+      "prompt": "Please turn “Send me the invoice” into a polite request.",
+      "kind": "unrelated",
+      "expected": null
+    },
+    {
+      "previous": "白鹭渡船那天，拍摄组在哪儿集合？",
+      "prompt": "“薄荷花房”这四个字里，哪几个带草字头？只看字形。",
+      "kind": "quote",
+      "expected": null
+    },
+    {
+      "previous": "薄荷花房这场参观最多能报几个人？",
+      "prompt": "不用查纸鸢印样了。帮我算一下八乘九。",
+      "kind": "quote",
+      "expected": null
+    },
+    {
+      "previous": "纸鸢印样最后选了什么纸做封面？",
+      "prompt": "拿“墨池装裱”当例子，演示一下怎么用书名号括住一个标题。",
+      "kind": "quote",
+      "expected": null
+    },
+    {
+      "previous": "How long is Fog Lantern?",
+      "prompt": "Using “Willow Choir” as sample text, show me how to make a bold label in Markdown.",
+      "kind": "quote",
+      "expected": null
+    },
+    {
+      "previous": "Which room did we book for Willow Choir rehearsal?",
+      "prompt": "Leave Coral Arcade out of this. Can you suggest a name for a new bakery?",
+      "kind": "quote",
+      "expected": null
+    },
+    {
+      "previous": "Where does Linen Parade finish?",
+      "prompt": "How many vowels are in the phrase “Ember Atlas”?",
+      "kind": "quote",
+      "expected": null
+    },
+    {
+      "previous": "白鹭渡船那天，拍摄组在哪儿集合？",
+      "prompt": "白鹭渡船那天，拍摄组在哪儿集合？",
+      "kind": "repeat",
+      "expected": null
+    },
+    {
+      "previous": "墨池装裱的画框定了哪种木料？",
+      "prompt": "墨池装裱的画框定了哪种木料？",
+      "kind": "repeat",
+      "expected": null
+    },
+    {
+      "previous": "风铃夜市给咱们安排的摊位在哪儿？",
+      "prompt": "风铃夜市给咱们安排的摊位在哪儿？",
+      "kind": "repeat",
+      "expected": null
+    },
+    {
+      "previous": "How many stools do we get at Coral Arcade?",
+      "prompt": "How many stools do we get at Coral Arcade?",
+      "kind": "repeat",
+      "expected": null
+    },
+    {
+      "previous": "Which room did we book for Willow Choir rehearsal?",
+      "prompt": "Which room did we book for Willow Choir rehearsal?",
+      "kind": "repeat",
+      "expected": null
+    },
+    {
+      "previous": "How long is Fog Lantern?",
+      "prompt": "How long is Fog Lantern?",
+      "kind": "repeat",
+      "expected": null
+    }
+  ]
+}

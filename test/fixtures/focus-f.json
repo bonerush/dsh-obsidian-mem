@@ -1,0 +1,874 @@
+{
+  "notes": [
+    {
+      "id": "f-zh-1a",
+      "title": "阳台薄荷浇水",
+      "body": "表土干到一指深再浇，浇到盆底滴水。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-1b",
+      "title": "餐巾折法",
+      "body": "沿对角线折成三角，再把两边向中间卷。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-2a",
+      "title": "展板装箱",
+      "body": "泡沫角套放在最外层，封箱前拍一张全景。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-2b",
+      "title": "茶歇摆台",
+      "body": "热饮靠墙放，杯子摆在桌子两端。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-3a",
+      "title": "露营晾晒",
+      "body": "收帐前把地布翻过来，搭在折叠椅背上晾。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-3b",
+      "title": "冷泡乌龙",
+      "body": "茶叶装滤袋，加冷水后放冰箱六小时。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-4a",
+      "title": "读书会轮值",
+      "body": "每次由上次的记录员主持，散会前选下次记录员。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-4b",
+      "title": "照片归档",
+      "body": "按拍摄月份建文件夹，精选照单独加星。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-5a",
+      "title": "陶杯上釉",
+      "body": "杯底留出五毫米不刷釉，最后用湿布擦一圈。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-5b",
+      "title": "缝纫余料",
+      "body": "碎布按色系放透明袋，布条绕在纸板上。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-6a",
+      "title": "排练签到",
+      "body": "进场先在白板打勾，休息时由领队核对。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-6b",
+      "title": "道具借还",
+      "body": "出库挂蓝牌，归还时把蓝牌翻到白面。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-7a",
+      "title": "面包分装",
+      "body": "切片后每两片隔一张烘焙纸，密封冷冻。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-7b",
+      "title": "花瓶清洗",
+      "body": "倒入粗盐和温水，盖住瓶口轻轻摇。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-8a",
+      "title": "周报校对",
+      "body": "先核对图表单位，再看页脚的统计日期。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-8b",
+      "title": "会议室复位",
+      "body": "椅子推回桌下，遥控器放回门边挂袋。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-9a",
+      "title": "拼图收纳",
+      "body": "边角块放铁盒，其他块按图案分托盘。",
+      "status": "active"
+    },
+    {
+      "id": "f-zh-10a",
+      "title": "摄影棚背景布",
+      "body": "浅色布挂左边，收工后用宽纸筒卷起。",
+      "status": "active"
+    },
+    {
+      "id": "f-en-1a",
+      "title": "Market Stall Setup",
+      "body": "Clip the price cards to the front edge before putting out the baskets.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-1b",
+      "title": "Bike Basket Liner",
+      "body": "Fold the corners under and tie the straps through the back mesh.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-2a",
+      "title": "Choir Folder Order",
+      "body": "Put warmups first, then the set list, then the music in show order.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-2b",
+      "title": "Lobby Lights",
+      "body": "Use the wall switch by the stairs and leave the desk lamp on.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-3a",
+      "title": "Seed Swap Labels",
+      "body": "Write the variety in green ink and the harvest year below it.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-3b",
+      "title": "Window Display",
+      "body": "Stand the tall books at the back and prop the postcards in front.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-4a",
+      "title": "Podcast Outro",
+      "body": "Thank the guests before the music fades, then read the credits.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-4b",
+      "title": "Studio Cable Storage",
+      "body": "Coil long leads loosely and hang them on the lower hooks.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-5a",
+      "title": "Picnic Blanket Care",
+      "body": "Shake out the sand and brush the seams before rolling it up.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-5b",
+      "title": "Potluck Serving Spoons",
+      "body": "Put a wooden spoon beside each salad bowl and a ladle by the soup.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-6a",
+      "title": "Library Cart Route",
+      "body": "Start at the map shelves and finish by the magazine rack.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-6b",
+      "title": "Poster Print Settings",
+      "body": "Use matte paper and leave a white border on all sides.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-7a",
+      "title": "Gallery Guestbook",
+      "body": "Set the book on the oak stand with two pencils in the brass cup.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-7b",
+      "title": "Clay Tool Cleanup",
+      "body": "Wipe the ribs with a sponge and dry them flat on a towel.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-8a",
+      "title": "Lunchbox Packing",
+      "body": "Tuck a folded napkin under the lid and pack the fork in the side pocket.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-8b",
+      "title": "Trail Map Symbols",
+      "body": "A dotted line marks a footpath and a blue circle marks a spring.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-9a",
+      "title": "Workshop Breaks",
+      "body": "Take a ten-minute break after the sketching exercise.",
+      "status": "active"
+    },
+    {
+      "id": "f-en-10a",
+      "title": "Mending Kit",
+      "body": "Keep the spare buttons in a mint tin and the thread in a cloth pouch.",
+      "status": "active"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "f-zh-1",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "帮我找出《阳台薄荷浇水》里的做法。",
+          "expected": "f-zh-1a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "接着查一下《餐巾折法》。",
+          "expected": "f-zh-1b"
+        },
+        {
+          "kind": "negative",
+          "prompt": "薄荷绿和浅灰搭配好看吗？",
+          "expected": null
+        },
+        {
+          "kind": "return",
+          "prompt": "回到阳台上那盆薄荷，怎么判断土够不够干？",
+          "expected": "f-zh-1a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "把这条原文再贴一遍，我想照着做。",
+          "expected": "f-zh-1a"
+        }
+      ]
+    },
+    {
+      "id": "f-zh-2",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "《展板装箱》记了什么步骤？",
+          "expected": "f-zh-2a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "再帮我看看《茶歇摆台》的安排。",
+          "expected": "f-zh-2b"
+        },
+        {
+          "kind": "return",
+          "prompt": "说回装展板的事，之前写的是封箱前要拍什么？",
+          "expected": "f-zh-2a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "《展板装箱》的原文再给我一次。",
+          "expected": "f-zh-2a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "这次换个话题，展板标题怎么写比较吸引人？",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-zh-3",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "想看一下《露营晾晒》那条记录。",
+          "expected": "f-zh-3a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "《冷泡乌龙》里写的时间是多久？",
+          "expected": "f-zh-3b"
+        },
+        {
+          "kind": "return",
+          "prompt": "回到露营，地布要放哪儿晾来着？",
+          "expected": "f-zh-3a"
+        },
+        {
+          "kind": "edit",
+          "prompt": "露营晾晒那条原文改了晾的位置，帮我查一下现在写的是哪儿。",
+          "expected": "f-zh-3a",
+          "update": {
+            "id": "f-zh-3a",
+            "body": "收帐前把地布翻过来，搭在晾衣绳上晾。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "我已经收好了，别再提示露营的事。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-zh-4",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "能调出《读书会轮值》这条笔记吗？",
+          "expected": "f-zh-4a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "新建一个读书会群，帮我想句欢迎语，不引用以前的规则。",
+          "expected": null
+        },
+        {
+          "kind": "switch",
+          "prompt": "那《照片归档》的规则呢？",
+          "expected": "f-zh-4b"
+        },
+        {
+          "kind": "return",
+          "prompt": "再说说读书会，下一场谁来带讨论是怎么定的？",
+          "expected": "f-zh-4a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "刚才那段再贴一下原文。",
+          "expected": "f-zh-4a"
+        }
+      ]
+    },
+    {
+      "id": "f-zh-5",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "查下《陶杯上釉》写的注意事项。",
+          "expected": "f-zh-5a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "换到《缝纫余料》，之前怎么收的？",
+          "expected": "f-zh-5b"
+        },
+        {
+          "kind": "return",
+          "prompt": "回头看陶杯，杯底得空多少出来？",
+          "expected": "f-zh-5a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "请再发一遍《陶杯上釉》的原文。",
+          "expected": "f-zh-5a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "请再发一遍《陶杯上釉》的原文。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-zh-6",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "帮我翻下《排练签到》的流程。",
+          "expected": "f-zh-6a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "顺便找一下《道具借还》。",
+          "expected": "f-zh-6b"
+        },
+        {
+          "kind": "return",
+          "prompt": "刚刚排练进场要在白板上做什么？",
+          "expected": "f-zh-6a"
+        },
+        {
+          "kind": "edit",
+          "prompt": "我改过《排练签到》原文里的核对时间了，现在是什么时候？",
+          "expected": "f-zh-6a",
+          "update": {
+            "id": "f-zh-6a",
+            "body": "进场先在白板打勾，散场时由领队核对。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "排练结束想吃点东西，有什么简单的宵夜？",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-zh-7",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "我想确认《面包分装》里的办法。",
+          "expected": "f-zh-7a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "还有《花瓶清洗》那条，帮我找出来。",
+          "expected": "f-zh-7b"
+        },
+        {
+          "kind": "negative",
+          "prompt": "今天我只想聊聊面包店的橱窗设计。",
+          "expected": null
+        },
+        {
+          "kind": "return",
+          "prompt": "回到冻面包，两片之间垫的是什么纸？",
+          "expected": "f-zh-7a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "这条能再照原文贴一遍吗？",
+          "expected": "f-zh-7a"
+        }
+      ]
+    },
+    {
+      "id": "f-zh-8",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "查一下《周报校对》这条备忘。",
+          "expected": "f-zh-8a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "现在看一下《会议室复位》。",
+          "expected": "f-zh-8b"
+        },
+        {
+          "kind": "return",
+          "prompt": "回到周报，之前列的检查顺序是什么？",
+          "expected": "f-zh-8a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "把《周报校对》原话再贴一次吧。",
+          "expected": "f-zh-8a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "不用再提醒我校对，我已经交了。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-zh-9",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "《拼图收纳》里是怎么分的？",
+          "expected": "f-zh-9a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "再给我看一遍这条原文。",
+          "expected": "f-zh-9a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "托盘用英语怎么说？",
+          "expected": null
+        },
+        {
+          "kind": "edit",
+          "prompt": "我把拼图收纳原文里装边角块的容器改了，帮我看看最新用什么。",
+          "expected": "f-zh-9a",
+          "update": {
+            "id": "f-zh-9a",
+            "body": "边角块放拉链袋，其他块按图案分托盘。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "收到，先不用再提拼图了。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-zh-10",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "看看《摄影棚背景布》之前写的是什么。",
+          "expected": "f-zh-10a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "把《摄影棚背景布》原文再发我一下。",
+          "expected": "f-zh-10a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "把《摄影棚背景布》原文再发我一下。",
+          "expected": null
+        },
+        {
+          "kind": "edit",
+          "prompt": "我刚改了那条背景布原文中浅色布的挂放方向，能查到现在挂哪边吗？",
+          "expected": "f-zh-10a",
+          "update": {
+            "id": "f-zh-10a",
+            "body": "浅色布挂右边，收工后用宽纸筒卷起。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "给我写一句关于浅色系的广告语，跟摄影棚无关。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-en-1",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What did I write in Market Stall Setup?",
+          "expected": "f-en-1a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Can you pull up Bike Basket Liner too?",
+          "expected": "f-en-1b"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Give me a new idea for a market stall logo.",
+          "expected": null
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to setting up the stall, where do the price cards go?",
+          "expected": "f-en-1a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Paste that note again word for word, please.",
+          "expected": "f-en-1a"
+        }
+      ]
+    },
+    {
+      "id": "f-en-2",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Look up Choir Folder Order for me.",
+          "expected": "f-en-2a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "What does Lobby Lights say?",
+          "expected": "f-en-2b"
+        },
+        {
+          "kind": "return",
+          "prompt": "Going back to the choir binder, what comes right after warmups?",
+          "expected": "f-en-2a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Show me the exact text of Choir Folder Order again.",
+          "expected": "f-en-2a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "I already sorted the folders. No more reminders, thanks.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-en-3",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Find my note called Seed Swap Labels.",
+          "expected": "f-en-3a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Now bring up Window Display.",
+          "expected": "f-en-3b"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Write a two-line poem about a seed in spring.",
+          "expected": null
+        },
+        {
+          "kind": "return",
+          "prompt": "Returning to the seed swap, what color did we pick for variety names?",
+          "expected": "f-en-3a"
+        },
+        {
+          "kind": "edit",
+          "prompt": "I changed the ink color in the original seed label note. What's there now?",
+          "expected": "f-en-3a",
+          "update": {
+            "id": "f-en-3a",
+            "body": "Write the variety in purple ink and the harvest year below it."
+          }
+        }
+      ]
+    },
+    {
+      "id": "f-en-4",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Remind me what's in Podcast Outro.",
+          "expected": "f-en-4a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Check Studio Cable Storage next.",
+          "expected": "f-en-4b"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to the end of the podcast, when do we thank the guests?",
+          "expected": "f-en-4a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Could you quote that whole note again?",
+          "expected": "f-en-4a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Could you quote that whole note again?",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-en-5",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Can I see Picnic Blanket Care?",
+          "expected": "f-en-5a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "What's a good board game for a picnic?",
+          "expected": null
+        },
+        {
+          "kind": "switch",
+          "prompt": "Read me Potluck Serving Spoons as well.",
+          "expected": "f-en-5b"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to packing the picnic blanket, what was the bit about the seams?",
+          "expected": "f-en-5a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Paste Picnic Blanket Care again exactly as written.",
+          "expected": "f-en-5a"
+        }
+      ]
+    },
+    {
+      "id": "f-en-6",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What route is saved under Library Cart Route?",
+          "expected": "f-en-6a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Let's check Poster Print Settings instead.",
+          "expected": "f-en-6b"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to shelving books, where does the cart route finish?",
+          "expected": "f-en-6a"
+        },
+        {
+          "kind": "edit",
+          "prompt": "I edited the last stop in the original Library Cart Route note. Where does it end now?",
+          "expected": "f-en-6a",
+          "update": {
+            "id": "f-en-6a",
+            "body": "Start at the map shelves and finish by the reading nook."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "I'm all set. Don't bring up the cart again.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-en-7",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Pull up Gallery Guestbook.",
+          "expected": "f-en-7a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Can you also find Clay Tool Cleanup?",
+          "expected": "f-en-7b"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Suggest a title for a gallery of cloud photos.",
+          "expected": null
+        },
+        {
+          "kind": "return",
+          "prompt": "Let's return to the gallery. What goes in the brass cup by the book?",
+          "expected": "f-en-7a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Repeat the original wording of Gallery Guestbook for me.",
+          "expected": "f-en-7a"
+        }
+      ]
+    },
+    {
+      "id": "f-en-8",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What was in Lunchbox Packing?",
+          "expected": "f-en-8a"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Switch to Trail Map Symbols for a minute.",
+          "expected": "f-en-8b"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to packing lunch, where does the fork belong?",
+          "expected": "f-en-8a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Show that exact passage one more time.",
+          "expected": "f-en-8a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Show that exact passage one more time.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-en-9",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Check the note Workshop Breaks.",
+          "expected": "f-en-9a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Could you paste Workshop Breaks verbatim again?",
+          "expected": "f-en-9a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Let's skip the break reminders for now.",
+          "expected": null
+        },
+        {
+          "kind": "edit",
+          "prompt": "I changed the duration in the original Workshop Breaks note. How long is it now?",
+          "expected": "f-en-9a",
+          "update": {
+            "id": "f-en-9a",
+            "body": "Take a fifteen-minute break after the sketching exercise."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "Help me brainstorm a name for a bicycle repair workshop.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "f-en-10",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Please find Mending Kit in my notes.",
+          "expected": "f-en-10a"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Can I have the original text again?",
+          "expected": "f-en-10a"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Can I have the original text again?",
+          "expected": null
+        },
+        {
+          "kind": "edit",
+          "prompt": "I revised the button container in the original Mending Kit note. What does it say to use now?",
+          "expected": "f-en-10a",
+          "update": {
+            "id": "f-en-10a",
+            "body": "Keep the spare buttons in a glass jar and the thread in a cloth pouch."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "Thanks, no need to remind me again.",
+          "expected": null
+        }
+      ]
+    }
+  ]
+}
