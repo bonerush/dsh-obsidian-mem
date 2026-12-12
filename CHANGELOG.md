@@ -23,6 +23,7 @@ release artifact. The versioning policy is in the README, under Development.
 
 - Handle HTTP 504 as a timeout so passage batches can split and retry. A loopback test recovered from a 16-text timeout. Tests also cover a single timeout and HTTP 429 and 500. Cold-start latency depends on the provider.
 - Reject stale dense matches and keep ineligible notes and navigation pages out of automatic recall slots. Explicit search still finds navigation pages. Regression tests cover both index configurations. Variants outside the candidate window cannot be compared.
+- Refresh due reminders and recheck cached notes across bounded scans. Tests cover date changes, in-place edits, legacy records and interruption. An edit preserving both timestamps and file size can still evade a metadata check.
 
 ## 3.1.0 — 2026-12-10
 
