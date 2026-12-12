@@ -1,0 +1,838 @@
+{
+  "notes": [
+    {
+      "id": "harbor",
+      "title": "港湾日志归档",
+      "body": "周二凌晨两点由洪敏打包。先验行数再压缩，压缩包留存45天，缺行时通知值班台。",
+      "status": "active"
+    },
+    {
+      "id": "cedar",
+      "title": "杉林缓存切换",
+      "body": "陆遥周五21点开始。先预热西区再导流一成，连续三分钟延迟超过80毫秒就回切。",
+      "status": "active"
+    },
+    {
+      "id": "tide",
+      "title": "潮汐报表交接",
+      "body": "何琳每月三号导出明细。财务复核后发给片区经理，差额超过500元要补签。",
+      "status": "active"
+    },
+    {
+      "id": "kite",
+      "title": "纸鸢字体发布",
+      "body": "范琪周四午后上传字体。先测繁体字，再验小屏换行，旧包留在蓝色存储桶七天。",
+      "status": "active"
+    },
+    {
+      "id": "moon",
+      "title": "月桥巡检排班",
+      "body": "宋波每周一早八点查北站，再到南站测电压。低于十伏就换电池，工单交给赵莉。",
+      "status": "active"
+    },
+    {
+      "id": "mist",
+      "title": "雾谷录音清洗",
+      "body": "韩笑每天十六点收音轨。先去静音再分段，每段不超过九十秒，废片留三天。",
+      "status": "active"
+    },
+    {
+      "id": "fern",
+      "title": "Fern Backup Rotation",
+      "body": "Ivy runs it Sundays at 4 am. Verify hashes before copying to Oslo. Keep six copies.",
+      "status": "active"
+    },
+    {
+      "id": "iris",
+      "title": "Iris Queue Drain",
+      "body": "Max pauses writers at noon Friday. Drain VIP jobs first. Resume below 20 waiting jobs.",
+      "status": "active"
+    },
+    {
+      "id": "pine",
+      "title": "Pine Sensor Audit",
+      "body": "Zo checks pier 8 on Mondays. Test heat before pressure. File anomalies with Mel.",
+      "status": "active"
+    },
+    {
+      "id": "ruby",
+      "title": "Ruby Badge Rollout",
+      "body": "Kai ships 40 badges on May 9. Try the west door first. Return rejects to Jen.",
+      "status": "active"
+    },
+    {
+      "id": "elm",
+      "title": "Elm Index Rebuild",
+      "body": "Ari starts June 7 at dusk. Rebuild authors before titles. Abort above 75% CPU.",
+      "status": "active"
+    },
+    {
+      "id": "dune",
+      "title": "Dune Audio Export",
+      "body": "Jo runs exports at 6 pm. Trim clips before encoding to FLAC. Send copies to Bo.",
+      "status": "active"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "dialog-1",
+      "turns": [
+        {
+          "prompt": "帮我查一下港湾日志归档。",
+          "kind": "start",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "这项任务谁负责打包？",
+          "kind": "chain",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "具体哪天几点动手？",
+          "kind": "chain",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "如果少了几行该找谁？",
+          "kind": "chain",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "如果少了几行该找谁？",
+          "kind": "repeat",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-2",
+      "turns": [
+        {
+          "prompt": "杉林缓存切换的安排发我看看。",
+          "kind": "start",
+          "expected": "cedar"
+        },
+        {
+          "prompt": "里面说先预热哪个区？",
+          "kind": "chain",
+          "expected": "cedar"
+        },
+        {
+          "prompt": "第一批要切多少流量过去？",
+          "kind": "chain",
+          "expected": "cedar"
+        },
+        {
+          "prompt": "达到什么条件就得切回来？",
+          "kind": "chain",
+          "expected": "cedar"
+        },
+        {
+          "prompt": "可以了，不用继续查。",
+          "kind": "stop",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-3",
+      "turns": [
+        {
+          "prompt": "我想了解潮汐报表交接。",
+          "kind": "start",
+          "expected": "tide"
+        },
+        {
+          "prompt": "按这份安排，每月几号出明细？",
+          "kind": "chain",
+          "expected": "tide"
+        },
+        {
+          "prompt": "谁来复核？",
+          "kind": "chain",
+          "expected": "tide"
+        },
+        {
+          "prompt": "复核完给谁看？",
+          "kind": "chain",
+          "expected": "tide"
+        },
+        {
+          "prompt": "复核完给谁看？",
+          "kind": "repeat",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-4",
+      "turns": [
+        {
+          "prompt": "找找纸鸢字体发布的记录。",
+          "kind": "start",
+          "expected": "kite"
+        },
+        {
+          "prompt": "按原计划是谁上传？",
+          "kind": "chain",
+          "expected": "kite"
+        },
+        {
+          "prompt": "上传之后先测什么？",
+          "kind": "chain",
+          "expected": "kite"
+        },
+        {
+          "prompt": "旧包能保留多久？",
+          "kind": "chain",
+          "expected": "kite"
+        },
+        {
+          "prompt": "先停在这儿吧。",
+          "kind": "stop",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-5",
+      "turns": [
+        {
+          "prompt": "Pull up Fern Backup Rotation.",
+          "kind": "start",
+          "expected": "fern"
+        },
+        {
+          "prompt": "Who runs that job?",
+          "kind": "chain",
+          "expected": "fern"
+        },
+        {
+          "prompt": "What time does it kick off?",
+          "kind": "chain",
+          "expected": "fern"
+        },
+        {
+          "prompt": "Where do the copies go?",
+          "kind": "chain",
+          "expected": "fern"
+        },
+        {
+          "prompt": "Where do the copies go?",
+          "kind": "repeat",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-6",
+      "turns": [
+        {
+          "prompt": "Can we review Iris Queue Drain?",
+          "kind": "start",
+          "expected": "iris"
+        },
+        {
+          "prompt": "When does that pause start?",
+          "kind": "chain",
+          "expected": "iris"
+        },
+        {
+          "prompt": "Which jobs get priority?",
+          "kind": "chain",
+          "expected": "iris"
+        },
+        {
+          "prompt": "How low does the count need to go before resuming?",
+          "kind": "chain",
+          "expected": "iris"
+        },
+        {
+          "prompt": "That's enough, let's stop.",
+          "kind": "stop",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-7",
+      "turns": [
+        {
+          "prompt": "Show me Pine Sensor Audit.",
+          "kind": "start",
+          "expected": "pine"
+        },
+        {
+          "prompt": "Which pier does it cover?",
+          "kind": "chain",
+          "expected": "pine"
+        },
+        {
+          "prompt": "What gets tested before pressure?",
+          "kind": "chain",
+          "expected": "pine"
+        },
+        {
+          "prompt": "Who should get the anomaly report?",
+          "kind": "chain",
+          "expected": "pine"
+        },
+        {
+          "prompt": "Who should get the anomaly report?",
+          "kind": "repeat",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-8",
+      "turns": [
+        {
+          "prompt": "Find the plan for Ruby Badge Rollout.",
+          "kind": "start",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "How many are in that shipment?",
+          "kind": "chain",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "Which door should we try first?",
+          "kind": "chain",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "Where do rejects go?",
+          "kind": "chain",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "Close the topic here.",
+          "kind": "stop",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-9",
+      "turns": [
+        {
+          "prompt": "月桥巡检排班里谁先去北站？",
+          "kind": "start",
+          "expected": "moon"
+        },
+        {
+          "prompt": "那趟巡检几点开始？",
+          "kind": "chain",
+          "expected": "moon"
+        },
+        {
+          "prompt": "换个事，雾谷录音清洗是谁在做？",
+          "kind": "switch",
+          "expected": "mist"
+        },
+        {
+          "prompt": "一段最长能有多长？",
+          "kind": "chain",
+          "expected": "mist"
+        },
+        {
+          "prompt": "回到最开始的那条，工单最终交给谁？",
+          "kind": "return",
+          "expected": "moon"
+        }
+      ]
+    },
+    {
+      "id": "dialog-10",
+      "turns": [
+        {
+          "prompt": "雾谷录音清洗是几点收音轨？",
+          "kind": "start",
+          "expected": "mist"
+        },
+        {
+          "prompt": "那份流程先做哪一步？",
+          "kind": "chain",
+          "expected": "mist"
+        },
+        {
+          "prompt": "再看看港湾日志归档，包留多少天？",
+          "kind": "switch",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "打包之前有什么检查？",
+          "kind": "chain",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "说回录音那条，废片留几天？",
+          "kind": "return",
+          "expected": "mist"
+        }
+      ]
+    },
+    {
+      "id": "dialog-11",
+      "turns": [
+        {
+          "prompt": "杉林缓存切换在哪天进行？",
+          "kind": "start",
+          "expected": "cedar"
+        },
+        {
+          "prompt": "这次切换谁操作？",
+          "kind": "chain",
+          "expected": "cedar"
+        },
+        {
+          "prompt": "我还想看纸鸢字体发布的时间。",
+          "kind": "switch",
+          "expected": "kite"
+        },
+        {
+          "prompt": "测完繁体后还得验什么？",
+          "kind": "chain",
+          "expected": "kite"
+        },
+        {
+          "prompt": "回到杉林缓存切换，延迟得持续超标多久才回切？",
+          "kind": "return",
+          "expected": "cedar"
+        }
+      ]
+    },
+    {
+      "id": "dialog-12",
+      "turns": [
+        {
+          "prompt": "潮汐报表交接由谁导出明细？",
+          "kind": "start",
+          "expected": "tide"
+        },
+        {
+          "prompt": "其中差额多大需要补签？",
+          "kind": "chain",
+          "expected": "tide"
+        },
+        {
+          "prompt": "现在看月桥巡检排班，先去哪站？",
+          "kind": "switch",
+          "expected": "moon"
+        },
+        {
+          "prompt": "到下一站要测什么？",
+          "kind": "chain",
+          "expected": "moon"
+        },
+        {
+          "prompt": "再说最初那个报表，每月哪天导出？",
+          "kind": "return",
+          "expected": "tide"
+        }
+      ]
+    },
+    {
+      "id": "dialog-13",
+      "turns": [
+        {
+          "prompt": "When is Elm Index Rebuild scheduled?",
+          "kind": "start",
+          "expected": "elm"
+        },
+        {
+          "prompt": "What comes first in that rebuild?",
+          "kind": "chain",
+          "expected": "elm"
+        },
+        {
+          "prompt": "Switch to Dune Audio Export. Who runs it?",
+          "kind": "switch",
+          "expected": "dune"
+        },
+        {
+          "prompt": "What format do we encode to?",
+          "kind": "chain",
+          "expected": "dune"
+        },
+        {
+          "prompt": "Back to the first plan, what CPU level triggers an abort?",
+          "kind": "return",
+          "expected": "elm"
+        }
+      ]
+    },
+    {
+      "id": "dialog-14",
+      "turns": [
+        {
+          "prompt": "What time is Dune Audio Export?",
+          "kind": "start",
+          "expected": "dune"
+        },
+        {
+          "prompt": "Who gets those copies?",
+          "kind": "chain",
+          "expected": "dune"
+        },
+        {
+          "prompt": "Now pull up Ruby Badge Rollout. When do they ship?",
+          "kind": "switch",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "Who's sending them out?",
+          "kind": "chain",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "Going back to the audio job, what happens before encoding?",
+          "kind": "return",
+          "expected": "dune"
+        }
+      ]
+    },
+    {
+      "id": "dialog-15",
+      "turns": [
+        {
+          "prompt": "Who's on point for Iris Queue Drain?",
+          "kind": "start",
+          "expected": "iris"
+        },
+        {
+          "prompt": "Which jobs go first in that queue?",
+          "kind": "chain",
+          "expected": "iris"
+        },
+        {
+          "prompt": "Let's look at Pine Sensor Audit instead. What day is it?",
+          "kind": "switch",
+          "expected": "pine"
+        },
+        {
+          "prompt": "Who visits the pier?",
+          "kind": "chain",
+          "expected": "pine"
+        },
+        {
+          "prompt": "Back to the queue, when do writers pause?",
+          "kind": "return",
+          "expected": "iris"
+        }
+      ]
+    },
+    {
+      "id": "dialog-16",
+      "turns": [
+        {
+          "prompt": "How many copies do we keep under Fern Backup Rotation?",
+          "kind": "start",
+          "expected": "fern"
+        },
+        {
+          "prompt": "Where are those backups sent?",
+          "kind": "chain",
+          "expected": "fern"
+        },
+        {
+          "prompt": "Moving on to Elm Index Rebuild, who's running it?",
+          "kind": "switch",
+          "expected": "elm"
+        },
+        {
+          "prompt": "Which entries get rebuilt last?",
+          "kind": "chain",
+          "expected": "elm"
+        },
+        {
+          "prompt": "Return to the first topic. What needs checking before copying?",
+          "kind": "return",
+          "expected": "fern"
+        }
+      ]
+    },
+    {
+      "id": "dialog-17",
+      "turns": [
+        {
+          "prompt": "月桥巡检排班是哪天去巡检？",
+          "kind": "start",
+          "expected": "moon"
+        },
+        {
+          "prompt": "原定的第一站在哪儿？",
+          "kind": "chain",
+          "expected": "moon"
+        },
+        {
+          "prompt": "刚改过排班，现在先去哪一站？",
+          "kind": "edit",
+          "expected": "moon",
+          "update": {
+            "id": "moon",
+            "body": "刘宇每周三下午两点先查东站，再去西站。低于九伏换电池，工单交给马超。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "现在还能按这份记录确认谁巡检吗？",
+          "kind": "retire",
+          "expected": null,
+          "update": {
+            "id": "moon",
+            "body": "刘宇每周三下午两点先查东站，再去西站。低于九伏换电池，工单交给马超。",
+            "status": "contested"
+          }
+        },
+        {
+          "prompt": "那几点出发？",
+          "kind": "ambiguous",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-18",
+      "turns": [
+        {
+          "prompt": "雾谷录音清洗是谁收音轨？",
+          "kind": "start",
+          "expected": "mist"
+        },
+        {
+          "prompt": "按那条记录，废片留多久？",
+          "kind": "chain",
+          "expected": "mist"
+        },
+        {
+          "prompt": "再读一下刚更新的版本，废片改留几天了？",
+          "kind": "edit",
+          "expected": "mist",
+          "update": {
+            "id": "mist",
+            "body": "黄平每天上午十点收音轨。先降噪再分段，每段不超过六十秒，废片留五天。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "这份流程有争议，还能确认分段上限吗？",
+          "kind": "retire",
+          "expected": null,
+          "update": {
+            "id": "mist",
+            "body": "黄平每天上午十点收音轨。先降噪再分段，每段不超过六十秒，废片留五天。",
+            "status": "contested"
+          }
+        },
+        {
+          "prompt": "那由谁收呢？",
+          "kind": "ambiguous",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-19",
+      "turns": [
+        {
+          "prompt": "Who's handling Elm Index Rebuild?",
+          "kind": "start",
+          "expected": "elm"
+        },
+        {
+          "prompt": "When does that work start?",
+          "kind": "chain",
+          "expected": "elm"
+        },
+        {
+          "prompt": "Check the latest revision. When does it start now?",
+          "kind": "edit",
+          "expected": "elm",
+          "update": {
+            "id": "elm",
+            "body": "Bea starts July 2 at dawn. Rebuild titles before tags. Abort above 60% CPU.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "Is there still an agreed CPU cutoff for it?",
+          "kind": "retire",
+          "expected": null,
+          "update": {
+            "id": "elm",
+            "body": "Bea starts July 2 at dawn. Rebuild titles before tags. Abort above 60% CPU.",
+            "status": "contested"
+          }
+        },
+        {
+          "prompt": "And who's running it?",
+          "kind": "ambiguous",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-20",
+      "turns": [
+        {
+          "prompt": "Who gets files from Dune Audio Export?",
+          "kind": "start",
+          "expected": "dune"
+        },
+        {
+          "prompt": "What format does that job use?",
+          "kind": "chain",
+          "expected": "dune"
+        },
+        {
+          "prompt": "I changed the spec. What format is listed now?",
+          "kind": "edit",
+          "expected": "dune",
+          "update": {
+            "id": "dune",
+            "body": "Al runs exports at noon. Normalize clips before encoding to WAV. Send files to Liv.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "Can we still confirm the recipient from that disputed spec?",
+          "kind": "retire",
+          "expected": null,
+          "update": {
+            "id": "dune",
+            "body": "Al runs exports at noon. Normalize clips before encoding to WAV. Send files to Liv.",
+            "status": "contested"
+          }
+        },
+        {
+          "prompt": "What about the time?",
+          "kind": "ambiguous",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "dialog-21",
+      "turns": [
+        {
+          "prompt": "港湾日志归档安排在哪天？",
+          "kind": "start",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "那批压缩包留多久？",
+          "kind": "chain",
+          "expected": "harbor"
+        },
+        {
+          "prompt": "换个话题，帮我想两个猫咪的名字。",
+          "kind": "unrelated",
+          "expected": null
+        },
+        {
+          "prompt": "那个是谁定的？",
+          "kind": "ambiguous",
+          "expected": null
+        },
+        {
+          "prompt": "查一下潮汐报表交接，谁复核？",
+          "kind": "switch",
+          "expected": "tide"
+        }
+      ]
+    },
+    {
+      "id": "dialog-22",
+      "turns": [
+        {
+          "prompt": "纸鸢字体发布安排在什么时候？",
+          "kind": "start",
+          "expected": "kite"
+        },
+        {
+          "prompt": "那份发布计划里旧包放哪？",
+          "kind": "chain",
+          "expected": "kite"
+        },
+        {
+          "prompt": "先聊点别的，给我写一句生日祝福。",
+          "kind": "unrelated",
+          "expected": null
+        },
+        {
+          "prompt": "它是哪天的？",
+          "kind": "ambiguous",
+          "expected": null
+        },
+        {
+          "prompt": "帮我看看杉林缓存切换先预热哪边。",
+          "kind": "switch",
+          "expected": "cedar"
+        }
+      ]
+    },
+    {
+      "id": "dialog-23",
+      "turns": [
+        {
+          "prompt": "Who carries out Pine Sensor Audit?",
+          "kind": "start",
+          "expected": "pine"
+        },
+        {
+          "prompt": "What day is that inspection?",
+          "kind": "chain",
+          "expected": "pine"
+        },
+        {
+          "prompt": "New question. How many inches are in a yard?",
+          "kind": "unrelated",
+          "expected": null
+        },
+        {
+          "prompt": "And when is that due?",
+          "kind": "ambiguous",
+          "expected": null
+        },
+        {
+          "prompt": "What's the destination in Fern Backup Rotation?",
+          "kind": "switch",
+          "expected": "fern"
+        }
+      ]
+    },
+    {
+      "id": "dialog-24",
+      "turns": [
+        {
+          "prompt": "Which door is first for Ruby Badge Rollout?",
+          "kind": "start",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "What date is that shipment due out?",
+          "kind": "chain",
+          "expected": "ruby"
+        },
+        {
+          "prompt": "Let's drop this. Suggest a title for a poem about rain.",
+          "kind": "unrelated",
+          "expected": null
+        },
+        {
+          "prompt": "Who picked that?",
+          "kind": "ambiguous",
+          "expected": null
+        },
+        {
+          "prompt": "Check Iris Queue Drain for the restart threshold.",
+          "kind": "switch",
+          "expected": "iris"
+        }
+      ]
+    }
+  ]
+}

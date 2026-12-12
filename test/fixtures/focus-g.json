@@ -1,0 +1,818 @@
+{
+  "sessions": [
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g01",
+          "prompt": "帮我找一下「直播回放入口」的约定。"
+        },
+        {
+          "kind": "switch",
+          "expected": "g01-b",
+          "prompt": "换个事，收藏夹排序之前怎么定的？"
+        },
+        {
+          "kind": "return",
+          "expected": "g01",
+          "prompt": "回到刚才直播结束后看录像的事，具体放哪儿了？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g01",
+          "prompt": "再把原文贴一遍吧。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "回放视频怎么压缩？这次就讲通用方法。"
+        }
+      ],
+      "id": "session-g01",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g02",
+          "prompt": "「搜索空页文案」那条还在吗，写的什么？"
+        },
+        {
+          "kind": "switch",
+          "expected": "g02-b",
+          "prompt": "先看一下商品卡角标的位置约定。"
+        },
+        {
+          "kind": "return",
+          "expected": "g02",
+          "prompt": "说回那个“更短的关键词”，当时是在哪个场景用的？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g02",
+          "prompt": "把「搜索空页文案」原文再发我一次。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "这句我不同意，别引用旧文案，重新想三种说法。"
+        }
+      ],
+      "id": "session-g02",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g03",
+          "prompt": "咱们的周报归档规则怎么写的来着？"
+        },
+        {
+          "kind": "switch",
+          "expected": "g03-b",
+          "prompt": "对了，灰度观察指标当时选了哪个？"
+        },
+        {
+          "kind": "return",
+          "expected": "g03",
+          "prompt": "说回周报归档，文件夹该叫什么？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g03",
+          "prompt": "直接重贴那段原话就行。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "我刚才点了两遍发送，不用再贴了。"
+        }
+      ],
+      "id": "session-g03",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g04",
+          "prompt": "翻下「设计稿交接清单」，交付前要补什么？"
+        },
+        {
+          "kind": "switch",
+          "expected": "g04-b",
+          "prompt": "再查个别的，帮助中心配图用什么主题？"
+        },
+        {
+          "kind": "return",
+          "expected": "g04",
+          "prompt": "回到给开发交稿那块，按钮有哪些状态不能漏？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g04",
+          "prompt": "请再贴一次设计稿交接清单的原文。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "先别翻之前的记录了，就说说按钮动画怎么做比较顺。"
+        }
+      ],
+      "id": "session-g04",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g05",
+          "prompt": "查下评论折叠阈值，咱上次定了几行？"
+        },
+        {
+          "kind": "edit",
+          "expected": "g05",
+          "update": {
+            "id": "g05",
+            "body": "评论正文超过四行时，默认收起多余内容。"
+          },
+          "prompt": "评论折叠阈值那条原文刚改过，帮我确认最新行数。"
+        },
+        {
+          "kind": "follow",
+          "expected": "g05",
+          "prompt": "那刚好到这个行数会收起来吗？"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "这个阈值还在吵，先别拿记录里的数当依据了。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "换个问题，代码编辑器里的折叠快捷键一般是什么？"
+        }
+      ],
+      "id": "session-g05",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g06",
+          "prompt": "看下接口评审时间，排在什么时候？"
+        },
+        {
+          "kind": "edit",
+          "expected": "g06",
+          "update": {
+            "id": "g06",
+            "body": "接口评审安排在每周五下午。"
+          },
+          "prompt": "接口评审时间的原文更新了，现在是哪天下午？"
+        },
+        {
+          "kind": "follow",
+          "expected": "g06",
+          "prompt": "那我给日历建每周重复，应该勾哪天？"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "刚才日历那条是重复提交，忽略就好。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "另外想了解下日历订阅的通用格式。"
+        }
+      ],
+      "id": "session-g06",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g07",
+          "prompt": "术语表导出格式之前约定的是什么？"
+        },
+        {
+          "kind": "edit",
+          "expected": "g07",
+          "update": {
+            "id": "g07",
+            "body": "给翻译团队的术语表统一导出为 XLSX。"
+          },
+          "prompt": "我把术语表导出格式的原文改了，帮我读一下现在的格式。"
+        },
+        {
+          "kind": "follow",
+          "expected": "g07",
+          "prompt": "按它来，文件名最后要加什么后缀？"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "翻译团队对这个格式有异议，先不要沿用那条要求。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "撇开项目约定，简单说说什么叫术语库。"
+        }
+      ],
+      "id": "session-g07",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g08",
+          "prompt": "订单页刷新方式这条，之前怎么说的？"
+        },
+        {
+          "kind": "follow",
+          "expected": "g08",
+          "prompt": "从详情退出来呢？"
+        },
+        {
+          "kind": "follow",
+          "expected": "g08",
+          "prompt": "那要是在详情里想手动更新一下呢？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g08",
+          "prompt": "能把刚才依据的那段原文再贴下吗？"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "不看项目记录，讲讲浏览器强制刷新和普通刷新的区别。"
+        }
+      ],
+      "id": "session-g08",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g09",
+          "prompt": "帮我回忆一下合并前检查项。"
+        },
+        {
+          "kind": "follow",
+          "expected": "g09",
+          "prompt": "光跑完测试够了吗？"
+        },
+        {
+          "kind": "follow",
+          "expected": "g09",
+          "prompt": "还得附哪一端的图来着？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g09",
+          "prompt": "再给我一遍「合并前检查项」原话，我粘到群里。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "这条我发重了，不用处理。"
+        }
+      ],
+      "id": "session-g09",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g10",
+          "prompt": "手册插图编号那条规范怎么定的？"
+        },
+        {
+          "kind": "follow",
+          "expected": "g10",
+          "prompt": "换到下一章还接着排吗？"
+        },
+        {
+          "kind": "follow",
+          "expected": "g10",
+          "prompt": "它是标在图上面还是下面？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g10",
+          "prompt": "劳驾再贴下完整原文。"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "编号规范还没达成一致，接下来先不要引用它。"
+        }
+      ],
+      "id": "session-g10",
+      "lang": "zh"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g11",
+          "prompt": "Can you look up Trial Banner Placement for me?"
+        },
+        {
+          "kind": "switch",
+          "expected": "g11-b",
+          "prompt": "Quick detour, what did we put in Release Note Owners?"
+        },
+        {
+          "kind": "return",
+          "expected": "g11",
+          "prompt": "Back to billing, where did we want the free trial message to sit?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g11",
+          "prompt": "Paste the exact wording again, please."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Separate question, how does usage based pricing usually work?"
+        }
+      ],
+      "id": "session-g11",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g12",
+          "prompt": "What does Bug Triage Labels say?"
+        },
+        {
+          "kind": "switch",
+          "expected": "g12-b",
+          "prompt": "Switching gears, can you check Guide Review Cadence?"
+        },
+        {
+          "kind": "return",
+          "expected": "g12",
+          "prompt": "Going back to the red cart label, which bugs get it?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g12",
+          "prompt": "Could you quote Bug Triage Labels again in full?"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "That label is disputed now. Leave the old guidance out of the discussion."
+        }
+      ],
+      "id": "session-g12",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g13",
+          "prompt": "Remind me what we wrote in Podcast Resume Behavior."
+        },
+        {
+          "kind": "switch",
+          "expected": "g13-b",
+          "prompt": "While I remember, what was our rule in Invoice Download Names?"
+        },
+        {
+          "kind": "return",
+          "expected": "g13",
+          "prompt": "Back to podcast resume behavior, how far do we rewind?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g13",
+          "prompt": "Send me that original line again verbatim."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "I hit send twice. No need to resend anything."
+        }
+      ],
+      "id": "session-g13",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g14",
+          "prompt": "Pull up Draft Preview Links for me, would you?"
+        },
+        {
+          "kind": "switch",
+          "expected": "g14-b",
+          "prompt": "One other thing, what does Dashboard Date Range say?"
+        },
+        {
+          "kind": "return",
+          "expected": "g14",
+          "prompt": "Back to sharing an article before it goes live, who can view the preview?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g14",
+          "prompt": "Can I get the exact text of Draft Preview Links again?"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Skip our notes for this one. How do link previews in chat apps work generally?"
+        }
+      ],
+      "id": "session-g14",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g15",
+          "prompt": "What did we agree on for Export Queue Limit?"
+        },
+        {
+          "kind": "edit",
+          "expected": "g15",
+          "update": {
+            "id": "g15",
+            "body": "Each workspace can queue up to five exports at once."
+          },
+          "prompt": "The original Export Queue Limit note just changed. What's the new cap?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g15",
+          "prompt": "Is that per workspace or per user?"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "The team is challenging that cap. Don't use it for estimates yet."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Unrelated, explain a priority queue in plain English."
+        }
+      ],
+      "id": "session-g15",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g16",
+          "prompt": "Can you check Docs Freeze Day before I plan the release?"
+        },
+        {
+          "kind": "edit",
+          "expected": "g16",
+          "update": {
+            "id": "g16",
+            "body": "The docs freeze starts on Monday of release week."
+          },
+          "prompt": "I edited the original Docs Freeze Day entry. Which day is it now?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g16",
+          "prompt": "And which week does that fall in?"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Ignore the duplicate calendar request I just sent."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Without consulting our project notes, what is a code freeze?"
+        }
+      ],
+      "id": "session-g16",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g17",
+          "prompt": "What was the Onboarding Tooltip Delay again?"
+        },
+        {
+          "kind": "edit",
+          "expected": "g17",
+          "update": {
+            "id": "g17",
+            "body": "The first tooltip appears after six seconds of inactivity."
+          },
+          "prompt": "We've revised the source text for Onboarding Tooltip Delay. Check the latest timing."
+        },
+        {
+          "kind": "follow",
+          "expected": "g17",
+          "prompt": "Does that count from page load or from when I stop interacting?"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "That timing is still under debate. Please set the recorded value aside."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "New topic, what's the difference between a tooltip and a popover in general?"
+        }
+      ],
+      "id": "session-g17",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g18",
+          "prompt": "Look up Archive Search Scope for me."
+        },
+        {
+          "kind": "follow",
+          "expected": "g18",
+          "prompt": "So do those show up by default?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g18",
+          "prompt": "How do I get them included then?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g18",
+          "prompt": "Please paste the original wording one more time."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Never mind the project history. How do I search inside a zip file?"
+        }
+      ],
+      "id": "session-g18",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g19",
+          "prompt": "What does our Newsletter Signoff note say?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g19",
+          "prompt": "Who gives the final okay again?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g19",
+          "prompt": "And does that happen before it reaches subscribers?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g19",
+          "prompt": "Quote Newsletter Signoff again exactly as written, please."
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Oops, duplicate submission. You can ignore that."
+        }
+      ],
+      "id": "session-g19",
+      "lang": "en"
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "g20",
+          "prompt": "Could you find Mobile Table Layout and remind me of the decision?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g20",
+          "prompt": "Which part stays put?"
+        },
+        {
+          "kind": "follow",
+          "expected": "g20",
+          "prompt": "And what happens to the rest when I swipe across?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "g20",
+          "prompt": "Can you drop the exact original sentence here again?"
+        },
+        {
+          "kind": "negative",
+          "expected": null,
+          "prompt": "Design pushed back on that decision. Don't rely on the old note for now."
+        }
+      ],
+      "id": "session-g20",
+      "lang": "en"
+    }
+  ],
+  "notes": [
+    {
+      "body": "直播结束后，回放卡片放在活动页的讲师介绍下面。",
+      "id": "g01",
+      "status": "active",
+      "title": "直播回放入口"
+    },
+    {
+      "body": "收藏夹置顶内容按最近收藏时间倒序排。",
+      "id": "g01-b",
+      "status": "active",
+      "title": "收藏夹排序"
+    },
+    {
+      "body": "没有结果时，提示用户试试更短的关键词。",
+      "id": "g02",
+      "status": "active",
+      "title": "搜索空页文案"
+    },
+    {
+      "body": "预售商品的角标固定在图片左上角。",
+      "id": "g02-b",
+      "status": "active",
+      "title": "商品卡角标"
+    },
+    {
+      "body": "周报按自然周归档，目录名用周一的日期。",
+      "id": "g03",
+      "status": "active",
+      "title": "周报归档规则"
+    },
+    {
+      "body": "灰度上线后先盯购物车接口的超时率。",
+      "id": "g03-b",
+      "status": "active",
+      "title": "灰度观察指标"
+    },
+    {
+      "body": "交给前端之前，要补齐按钮的加载态和禁用态。",
+      "id": "g04",
+      "status": "active",
+      "title": "设计稿交接清单"
+    },
+    {
+      "body": "帮助中心的操作截图统一用浅色主题。",
+      "id": "g04-b",
+      "status": "active",
+      "title": "帮助中心配图"
+    },
+    {
+      "body": "评论正文超过六行时，默认收起多余内容。",
+      "id": "g05",
+      "status": "active",
+      "title": "评论折叠阈值"
+    },
+    {
+      "body": "接口评审安排在每周三下午。",
+      "id": "g06",
+      "status": "active",
+      "title": "接口评审时间"
+    },
+    {
+      "body": "给翻译团队的术语表统一导出为 CSV。",
+      "id": "g07",
+      "status": "active",
+      "title": "术语表导出格式"
+    },
+    {
+      "body": "订单详情页支持下拉刷新，返回列表时不自动刷新。",
+      "id": "g08",
+      "status": "active",
+      "title": "订单页刷新方式"
+    },
+    {
+      "body": "合并前要跑完单元测试，并附上移动端截图。",
+      "id": "g09",
+      "status": "active",
+      "title": "合并前检查项"
+    },
+    {
+      "body": "每章的插图从一开始编号，图号放在图下方。",
+      "id": "g10",
+      "status": "active",
+      "title": "手册插图编号"
+    },
+    {
+      "body": "The trial banner sits above the usage chart on the billing page.",
+      "id": "g11",
+      "status": "active",
+      "title": "Trial Banner Placement"
+    },
+    {
+      "body": "The team that shipped the change writes its release note.",
+      "id": "g11-b",
+      "status": "active",
+      "title": "Release Note Owners"
+    },
+    {
+      "body": "Mark bugs that block checkout with the red cart label.",
+      "id": "g12",
+      "status": "active",
+      "title": "Bug Triage Labels"
+    },
+    {
+      "body": "Editors revisit the setup guide every other Tuesday.",
+      "id": "g12-b",
+      "status": "active",
+      "title": "Guide Review Cadence"
+    },
+    {
+      "body": "Playback resumes ten seconds before the last saved position.",
+      "id": "g13",
+      "status": "active",
+      "title": "Podcast Resume Behavior"
+    },
+    {
+      "body": "Downloaded invoices use the invoice number as the filename.",
+      "id": "g13-b",
+      "status": "active",
+      "title": "Invoice Download Names"
+    },
+    {
+      "body": "Only workspace editors can open preview links for unpublished posts.",
+      "id": "g14",
+      "status": "active",
+      "title": "Draft Preview Links"
+    },
+    {
+      "body": "The dashboard opens on the previous full calendar month.",
+      "id": "g14-b",
+      "status": "active",
+      "title": "Dashboard Date Range"
+    },
+    {
+      "body": "Each workspace can queue up to eight exports at once.",
+      "id": "g15",
+      "status": "active",
+      "title": "Export Queue Limit"
+    },
+    {
+      "body": "The docs freeze starts on Thursday of release week.",
+      "id": "g16",
+      "status": "active",
+      "title": "Docs Freeze Day"
+    },
+    {
+      "body": "The first tooltip appears after three seconds of inactivity.",
+      "id": "g17",
+      "status": "active",
+      "title": "Onboarding Tooltip Delay"
+    },
+    {
+      "body": "Search includes archived channels only when the archive filter is on.",
+      "id": "g18",
+      "status": "active",
+      "title": "Archive Search Scope"
+    },
+    {
+      "body": "The content lead approves the newsletter before it goes to subscribers.",
+      "id": "g19",
+      "status": "active",
+      "title": "Newsletter Signoff"
+    },
+    {
+      "body": "On phones, the first column stays fixed as the other columns scroll.",
+      "id": "g20",
+      "status": "active",
+      "title": "Mobile Table Layout"
+    }
+  ]
+}

@@ -1,0 +1,856 @@
+{
+  "notes": [
+    {
+      "id": "desk",
+      "title": "展厅借用登记",
+      "body": "借展厅要在白板写上占用时段，结束后擦掉。",
+      "status": "active"
+    },
+    {
+      "id": "stall",
+      "title": "市集摊位报到",
+      "body": "摊主先到蓝帐篷领号码牌。",
+      "status": "active"
+    },
+    {
+      "id": "zine",
+      "title": "内刊配图规范",
+      "body": "每篇只放一张横图，图注写在下方。",
+      "status": "active"
+    },
+    {
+      "id": "seat",
+      "title": "例会座位安排",
+      "body": "靠窗一排留给做演示的同事。",
+      "status": "active"
+    },
+    {
+      "id": "crate",
+      "title": "样品箱归位",
+      "body": "空箱叠在后门右边，最多三层。",
+      "status": "active"
+    },
+    {
+      "id": "lamp",
+      "title": "摄影灯外借",
+      "body": "借灯时要连同脚架一起带走。",
+      "status": "active"
+    },
+    {
+      "id": "kite",
+      "title": "风筝图案草稿",
+      "body": "燕子尾巴描银边，翅膀留白。",
+      "status": "active"
+    },
+    {
+      "id": "shell",
+      "title": "贝壳拼画",
+      "body": "用浅色扇贝排成一圈小花。",
+      "status": "active"
+    },
+    {
+      "id": "loaf",
+      "title": "面包印章设计",
+      "body": "圆框里刻麦穗，底下留一条弧线。",
+      "status": "active"
+    },
+    {
+      "id": "track",
+      "title": "骑行赏景路线",
+      "body": "沿河骑到旧水塔再折返。",
+      "status": "active"
+    },
+    {
+      "id": "rack",
+      "title": "Brochure Rack Setup",
+      "body": "Put trail maps on the top shelf and event flyers below.",
+      "status": "active"
+    },
+    {
+      "id": "host",
+      "title": "Open House Greeting",
+      "body": "Welcome visitors at the garden gate with a paper badge.",
+      "status": "active"
+    },
+    {
+      "id": "clock",
+      "title": "Studio Closing List",
+      "body": "Roll up the backdrop before putting away the stools.",
+      "status": "active"
+    },
+    {
+      "id": "roster",
+      "title": "Demo Rotation",
+      "body": "The design team goes first, then the writers.",
+      "status": "active"
+    },
+    {
+      "id": "tiles",
+      "title": "Mosaic Border",
+      "body": "Alternate cobalt triangles with white squares.",
+      "status": "active"
+    },
+    {
+      "id": "duet",
+      "title": "Piano Duet Practice",
+      "body": "Play the last four bars slowly with hands apart.",
+      "status": "active"
+    },
+    {
+      "id": "fern",
+      "title": "Fern Sketch",
+      "body": "Draw the curled tip in pencil and ink the stem.",
+      "status": "active"
+    },
+    {
+      "id": "drum",
+      "title": "Drum Loop",
+      "body": "Drop the kick on the final beat.",
+      "status": "active"
+    },
+    {
+      "id": "deck",
+      "title": "Card Trick Finale",
+      "body": "Turn over the red queen and bow twice.",
+      "status": "active"
+    },
+    {
+      "id": "felt",
+      "title": "Felt Owl Pattern",
+      "body": "Cut two circles for the eyes and a diamond for the beak.",
+      "status": "active"
+    },
+    {
+      "id": "stamp",
+      "title": "收件盖章位置",
+      "body": "收件章盖在封面左下角。",
+      "status": "active"
+    },
+    {
+      "id": "snack",
+      "title": "茶歇补货",
+      "body": "每次补货留两盒燕麦饼干在茶水间。",
+      "status": "active"
+    },
+    {
+      "id": "folder",
+      "title": "周报存放规则",
+      "body": "周报放进共享盘的蓝色文件夹。",
+      "status": "active"
+    },
+    {
+      "id": "bead",
+      "title": "手串配色",
+      "body": "每五颗木珠中间穿一颗绿珠。",
+      "status": "active"
+    },
+    {
+      "id": "print",
+      "title": "版画试印",
+      "body": "先用米色纸试印三张。",
+      "status": "active"
+    },
+    {
+      "id": "slip",
+      "title": "Return Slip Filing",
+      "body": "File the slips in drawer seven at reception.",
+      "status": "active"
+    },
+    {
+      "id": "tea",
+      "title": "Workshop Break",
+      "body": "Take a fifteen minute break after the group exercise.",
+      "status": "active"
+    },
+    {
+      "id": "board",
+      "title": "Lobby Board Refresh",
+      "body": "Replace the lobby posters every Tuesday.",
+      "status": "active"
+    },
+    {
+      "id": "wool",
+      "title": "Scarf Fringe",
+      "body": "Cut eight strands of wool for each tassel.",
+      "status": "active"
+    },
+    {
+      "id": "clay",
+      "title": "Clay Fox Plan",
+      "body": "Paint the tail tip gold after the first coat dries.",
+      "status": "active"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "case-desk",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "展厅借用登记是怎么规定的？",
+          "expected": "desk"
+        },
+        {
+          "kind": "switch",
+          "prompt": "顺便看一下市集摊位报到的说明。",
+          "expected": "stall"
+        },
+        {
+          "kind": "return",
+          "prompt": "回到刚才借展厅的事，用完白板怎么办？",
+          "expected": "desk"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "能把那条原文再贴一次吗？",
+          "expected": "desk"
+        },
+        {
+          "kind": "negative",
+          "prompt": "帮我想几个白板画的主题，直接发挥就行。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-zine",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "查下内刊配图规范。",
+          "expected": "zine"
+        },
+        {
+          "kind": "switch",
+          "prompt": "还有例会座位安排，窗边谁坐？",
+          "expected": "seat"
+        },
+        {
+          "kind": "return",
+          "prompt": "说回咱们内部刊物选照片的要求，要什么方向的？",
+          "expected": "zine"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "内刊配图规范的原文再发一遍吧。",
+          "expected": "zine"
+        },
+        {
+          "kind": "negative",
+          "prompt": "今天编辑说这条有争议，先别引用了，我去核对。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-crate",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "帮忙翻一下样品箱归位。",
+          "expected": "crate"
+        },
+        {
+          "kind": "switch",
+          "prompt": "摄影灯外借有什么讲究？",
+          "expected": "lamp"
+        },
+        {
+          "kind": "return",
+          "prompt": "之前说的后门右边堆空箱，能叠几层来着？",
+          "expected": "crate"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "那条请再贴一下原文。",
+          "expected": "crate"
+        },
+        {
+          "kind": "negative",
+          "prompt": "那条请再贴一下原文。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-kite",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "风筝图案草稿里我怎么画的？",
+          "expected": "kite"
+        },
+        {
+          "kind": "switch",
+          "prompt": "贝壳拼画打算怎么拼？",
+          "expected": "shell"
+        },
+        {
+          "kind": "return",
+          "prompt": "还是聊风筝吧，燕子的翅膀怎么处理？",
+          "expected": "kite"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "把风筝图案草稿原文再贴来看看。",
+          "expected": "kite"
+        },
+        {
+          "kind": "negative",
+          "prompt": "我现在想学燕子叫，不用翻笔记，拟个声吧。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-loaf",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "找找我的面包印章设计。",
+          "expected": "loaf"
+        },
+        {
+          "kind": "switch",
+          "prompt": "骑行赏景路线的折返点在哪儿？",
+          "expected": "track"
+        },
+        {
+          "kind": "return",
+          "prompt": "再说回刻章，麦穗下面原先想加什么？",
+          "expected": "loaf"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "再发一遍刚才那段原文好吗？",
+          "expected": "loaf"
+        },
+        {
+          "kind": "negative",
+          "prompt": "换个事，麦穗这个词用英语怎么说？",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-rack",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Can you check Brochure Rack Setup for me?",
+          "expected": "rack"
+        },
+        {
+          "kind": "switch",
+          "prompt": "What's in Open House Greeting?",
+          "expected": "host"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to the leaflet stand, where do the trail maps go?",
+          "expected": "rack"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Please paste the original wording again.",
+          "expected": "rack"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Let's skip the notes now. Give me a pun about maps.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-clock",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What did we put in Studio Closing List?",
+          "expected": "clock"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Who goes first in Demo Rotation?",
+          "expected": "roster"
+        },
+        {
+          "kind": "return",
+          "prompt": "Going back to packing up the studio, what comes before the stools?",
+          "expected": "clock"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Could you quote Studio Closing List again in full?",
+          "expected": "clock"
+        },
+        {
+          "kind": "negative",
+          "prompt": "We're disputing that order. Leave the old list out until we agree.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-tiles",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Pull up Mosaic Border, please.",
+          "expected": "tiles"
+        },
+        {
+          "kind": "switch",
+          "prompt": "Remind me of Piano Duet Practice too.",
+          "expected": "duet"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to the tile edging. What shape were the blue pieces?",
+          "expected": "tiles"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Can I see the exact text again?",
+          "expected": "tiles"
+        },
+        {
+          "kind": "negative",
+          "prompt": "Can I see the exact text again?",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-fern",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What was my plan in Fern Sketch?",
+          "expected": "fern"
+        },
+        {
+          "kind": "switch",
+          "prompt": "What did I jot down in Drum Loop?",
+          "expected": "drum"
+        },
+        {
+          "kind": "return",
+          "prompt": "Back to drawing that plant, which bit gets ink?",
+          "expected": "fern"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Paste Fern Sketch verbatim again, please.",
+          "expected": "fern"
+        },
+        {
+          "kind": "negative",
+          "prompt": "New topic. Make up a name for a band with Fern in it.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-deck",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Can you remind me about Card Trick Finale?",
+          "expected": "deck"
+        },
+        {
+          "kind": "switch",
+          "prompt": "What's the Felt Owl Pattern again?",
+          "expected": "felt"
+        },
+        {
+          "kind": "return",
+          "prompt": "Let's go back to the magic act. After the red queen, how many bows?",
+          "expected": "deck"
+        },
+        {
+          "kind": "repeat",
+          "prompt": "Could you repost that note word for word?",
+          "expected": "deck"
+        },
+        {
+          "kind": "negative",
+          "prompt": "I'm dropping that ending. Don't bring it up again.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-stamp",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "收件盖章位置写的是哪儿？",
+          "expected": "stamp"
+        },
+        {
+          "kind": "follow",
+          "prompt": "是封面上哪个角来着？",
+          "expected": "stamp"
+        },
+        {
+          "kind": "edit",
+          "prompt": "原笔记里盖章的角落改了，帮我看下现在盖在哪儿。",
+          "expected": "stamp",
+          "update": {
+            "id": "stamp",
+            "status": "active",
+            "body": "收件章盖在封面右上角。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "先别再引这条了，办公室还没确认。",
+          "expected": null
+        },
+        {
+          "kind": "negative",
+          "prompt": "这事还在争论，先帮我写句中性的催确认的话，别带具体位置。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-snack",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "茶歇补货要留什么？",
+          "expected": "snack"
+        },
+        {
+          "kind": "follow",
+          "prompt": "要几盒？",
+          "expected": "snack"
+        },
+        {
+          "kind": "edit",
+          "prompt": "我改过原文的数量了，再查查现在几盒。",
+          "expected": "snack",
+          "update": {
+            "id": "snack",
+            "status": "active",
+            "body": "每次补货留四盒燕麦饼干在茶水间。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "换个话题，帮我给饼干品牌起个俏皮名字。",
+          "expected": null
+        },
+        {
+          "kind": "negative",
+          "prompt": "换个话题，帮我给饼干品牌起个俏皮名字。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-folder",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "周报存放规则怎么说？",
+          "expected": "folder"
+        },
+        {
+          "kind": "follow",
+          "prompt": "那个文件夹是什么颜色的？",
+          "expected": "folder"
+        },
+        {
+          "kind": "follow",
+          "prompt": "连着问一句，在哪个盘里？",
+          "expected": "folder"
+        },
+        {
+          "kind": "edit",
+          "prompt": "原记录把文件夹颜色改掉了，现在是哪种？",
+          "expected": "folder",
+          "update": {
+            "id": "folder",
+            "status": "active",
+            "body": "周报放进共享盘的橙色文件夹。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "不用查记录了，给我写个提醒大家交周报的短句，不提存放位置。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-bead",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "帮我看看手串配色。",
+          "expected": "bead"
+        },
+        {
+          "kind": "follow",
+          "prompt": "隔几颗放一颗彩色的？",
+          "expected": "bead"
+        },
+        {
+          "kind": "edit",
+          "prompt": "我刚改了笔记里彩珠的颜色，看看换成什么了。",
+          "expected": "bead",
+          "update": {
+            "id": "bead",
+            "status": "active",
+            "body": "每五颗木珠中间穿一颗黄珠。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "之前那个方案我还没想好，别再拿它做参考。",
+          "expected": null
+        },
+        {
+          "kind": "negative",
+          "prompt": "另起个话题，珠子这个词怎么读拼音？",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-print",
+      "lang": "zh",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "版画试印准备怎么弄？",
+          "expected": "print"
+        },
+        {
+          "kind": "follow",
+          "prompt": "用什么颜色的纸？",
+          "expected": "print"
+        },
+        {
+          "kind": "follow",
+          "prompt": "印几张来着？",
+          "expected": "print"
+        },
+        {
+          "kind": "edit",
+          "prompt": "原文的试印张数更新了，再看看现在是多少。",
+          "expected": "print",
+          "update": {
+            "id": "print",
+            "status": "active",
+            "body": "先用米色纸试印六张。"
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "这回不看笔记，随便想一个版画展的名字。",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-slip",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Can you check Return Slip Filing?",
+          "expected": "slip"
+        },
+        {
+          "kind": "follow",
+          "prompt": "Which drawer was that?",
+          "expected": "slip"
+        },
+        {
+          "kind": "edit",
+          "prompt": "I changed the drawer number in the original note. What's there now?",
+          "expected": "slip",
+          "update": {
+            "id": "slip",
+            "status": "active",
+            "body": "File the slips in drawer three at reception."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "The team disagrees on that. Please set the note aside.",
+          "expected": null
+        },
+        {
+          "kind": "negative",
+          "prompt": "Still unresolved. Draft a question asking where to file them without suggesting a location.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-tea",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What does Workshop Break say?",
+          "expected": "tea"
+        },
+        {
+          "kind": "follow",
+          "prompt": "How long was it?",
+          "expected": "tea"
+        },
+        {
+          "kind": "follow",
+          "prompt": "And after which activity?",
+          "expected": "tea"
+        },
+        {
+          "kind": "edit",
+          "prompt": "The duration changed in the source note. How long do we get now?",
+          "expected": "tea",
+          "update": {
+            "id": "tea",
+            "status": "active",
+            "body": "Take a ten minute break after the group exercise."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "Forget the schedule for a minute. Write a joke about taking a break.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-board",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "Look up Lobby Board Refresh for me.",
+          "expected": "board"
+        },
+        {
+          "kind": "follow",
+          "prompt": "What day do we do that?",
+          "expected": "board"
+        },
+        {
+          "kind": "edit",
+          "prompt": "I edited the weekday in the original. Can you check the new day?",
+          "expected": "board",
+          "update": {
+            "id": "board",
+            "status": "active",
+            "body": "Replace the lobby posters every Friday."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "Skip my notes and brainstorm a slogan for a poster festival.",
+          "expected": null
+        },
+        {
+          "kind": "negative",
+          "prompt": "Skip my notes and brainstorm a slogan for a poster festival.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-wool",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What did I write in Scarf Fringe?",
+          "expected": "wool"
+        },
+        {
+          "kind": "follow",
+          "prompt": "How many per tassel?",
+          "expected": "wool"
+        },
+        {
+          "kind": "edit",
+          "prompt": "I've updated the strand count in the note. What's the latest number?",
+          "expected": "wool",
+          "update": {
+            "id": "wool",
+            "status": "active",
+            "body": "Cut twelve strands of wool for each tassel."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "That count is in doubt. Please stop referring to it.",
+          "expected": null
+        },
+        {
+          "kind": "negative",
+          "prompt": "Let's leave the count open. Just tell me how to spell tassel.",
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "case-clay",
+      "lang": "en",
+      "turns": [
+        {
+          "kind": "start",
+          "prompt": "What's in Clay Fox Plan?",
+          "expected": "clay"
+        },
+        {
+          "kind": "follow",
+          "prompt": "Which part gets painted?",
+          "expected": "clay"
+        },
+        {
+          "kind": "follow",
+          "prompt": "And what color?",
+          "expected": "clay"
+        },
+        {
+          "kind": "edit",
+          "prompt": "I changed that color in the original note. What does it say now?",
+          "expected": "clay",
+          "update": {
+            "id": "clay",
+            "status": "active",
+            "body": "Paint the tail tip silver after the first coat dries."
+          }
+        },
+        {
+          "kind": "negative",
+          "prompt": "No notes for this one. Invent a bedtime story title about a fox.",
+          "expected": null
+        }
+      ]
+    }
+  ]
+}

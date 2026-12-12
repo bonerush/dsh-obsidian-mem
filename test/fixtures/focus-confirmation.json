@@ -1,0 +1,686 @@
+{
+  "notes": [
+    {
+      "id": "reef",
+      "title": "珊瑚展厅闭馆交接",
+      "body": "十八点收回蓝色讲解器，关潮汐灯。值班员在北门签字。",
+      "status": "active"
+    },
+    {
+      "id": "ink",
+      "title": "版画工坊借用须知",
+      "body": "借滚筒需出示橙色学员卡。归还时把清洗记录交给前台。",
+      "status": "active"
+    },
+    {
+      "id": "pear",
+      "title": "雪梨果园采摘安排",
+      "body": "周日七点在石桥集合。只采红绳标记的树，每筐限六公斤。",
+      "status": "active"
+    },
+    {
+      "id": "kite",
+      "title": "风筝节失物登记",
+      "body": "拾获物品送到三号帐篷。登记时间和地点，领取人需描述物品特征。",
+      "status": "active"
+    },
+    {
+      "id": "reed",
+      "title": "芦苇湖观鸟船预约",
+      "body": "每周二中午开放下周船票。每人可订两张，雾天由码头发短信改期。",
+      "status": "active"
+    },
+    {
+      "id": "loom",
+      "title": "Willow Weaving Checklist",
+      "body": "Soak the rods for three hours. Stack damp bundles in the green tray.",
+      "status": "active"
+    },
+    {
+      "id": "piano",
+      "title": "Atrium Piano Booking",
+      "body": "Book at reception. Each pianist gets forty minutes and returns the key upstairs.",
+      "status": "active"
+    },
+    {
+      "id": "cloud",
+      "title": "Cloud Atlas Proofs",
+      "body": "Mark doubtful captions in violet. Send annotated pages to Ruth by Friday.",
+      "status": "active"
+    },
+    {
+      "id": "otter",
+      "title": "Otter Census Protocol",
+      "body": "Count from the west bank at dawn. Record pups separately on the yellow sheet.",
+      "status": "active"
+    },
+    {
+      "id": "ember",
+      "title": "Ember Kiln Roster",
+      "body": "Mira covers Tuesday evenings. Joel takes Saturdays and logs the final reading.",
+      "status": "active"
+    }
+  ],
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "请找出珊瑚展厅闭馆交接全文。",
+          "expected": "reef",
+          "kind": "start"
+        },
+        {
+          "prompt": "北门那一步怎么写的？",
+          "expected": "reef",
+          "kind": "chain"
+        },
+        {
+          "prompt": "之前要收什么？",
+          "expected": "reef",
+          "kind": "chain"
+        },
+        {
+          "prompt": "再贴一遍交接原文。",
+          "expected": "reef",
+          "kind": "repeat"
+        },
+        {
+          "prompt": "交接这份有争议，别再引用了。",
+          "expected": null,
+          "kind": "stop"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "给我看看版画工坊借用须知。",
+          "expected": "ink",
+          "kind": "start"
+        },
+        {
+          "prompt": "给我看看版画工坊借用须知。",
+          "expected": null,
+          "kind": "repeat"
+        },
+        {
+          "prompt": "换看雪梨果园采摘安排。",
+          "expected": "pear",
+          "kind": "switch"
+        },
+        {
+          "prompt": "说回工坊，借滚筒带什么？",
+          "expected": "ink",
+          "kind": "return"
+        },
+        {
+          "prompt": "怎么用滚筒给卧室刷墙？",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "调出雪梨果园采摘安排。",
+          "expected": "pear",
+          "kind": "start"
+        },
+        {
+          "prompt": "现在改到哪集合了？",
+          "expected": "pear",
+          "kind": "edit",
+          "update": {
+            "id": "pear",
+            "body": "周六八点在钟楼集合。只采黄绳标记的树，每筐最多五公斤。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "每筐呢？",
+          "expected": "pear",
+          "kind": "chain"
+        },
+        {
+          "prompt": "把最新版逐字发我。",
+          "expected": "pear",
+          "kind": "repeat"
+        },
+        {
+          "prompt": "雪梨炖银耳用什么梨比较好？",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "我想读一下风筝节失物登记。",
+          "expected": "kite",
+          "kind": "start"
+        },
+        {
+          "prompt": "现在看芦苇湖观鸟船预约。",
+          "expected": "reed",
+          "kind": "switch"
+        },
+        {
+          "prompt": "刚才那两份里，我说的到底是哪份？",
+          "expected": null,
+          "kind": "ambiguous"
+        },
+        {
+          "prompt": "回到失物那份，认领有什么要求？",
+          "expected": "kite",
+          "kind": "return"
+        },
+        {
+          "prompt": "认领办法有人质疑，先别用这份材料。",
+          "expected": null,
+          "kind": "stop"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "照录芦苇湖观鸟船预约。",
+          "expected": "reed",
+          "kind": "start"
+        },
+        {
+          "prompt": "一次能订几张？",
+          "expected": "reed",
+          "kind": "chain"
+        },
+        {
+          "prompt": "再确认一下船票什么时候开放？",
+          "expected": null,
+          "kind": "retire",
+          "update": {
+            "id": "reed",
+            "body": "每周二中午开放下周船票。每人可订两张，雾天由码头发短信改期。",
+            "status": "retired"
+          }
+        },
+        {
+          "prompt": "芦苇一般能长多高？",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "找一下风筝节失物登记。",
+          "expected": "kite",
+          "kind": "switch"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "打开珊瑚展厅闭馆交接。",
+          "expected": "reef",
+          "kind": "start"
+        },
+        {
+          "prompt": "最新的签字地点在哪？",
+          "expected": "reef",
+          "kind": "edit",
+          "update": {
+            "id": "reef",
+            "body": "十七点收齐白色耳机，关掉投影仪，值班员去南门签字。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "再打开版画工坊借用须知。",
+          "expected": "ink",
+          "kind": "switch"
+        },
+        {
+          "prompt": "回去看闭馆那份，最新要收回什么？",
+          "expected": "reef",
+          "kind": "return"
+        },
+        {
+          "prompt": "完整重发修订后的交接内容。",
+          "expected": "reef",
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "找一下版画工坊借用须知的原文。",
+          "expected": "ink",
+          "kind": "start"
+        },
+        {
+          "prompt": "还的时候呢？",
+          "expected": "ink",
+          "kind": "chain"
+        },
+        {
+          "prompt": "借用规定还在争论，后面别引用。",
+          "expected": null,
+          "kind": "stop"
+        },
+        {
+          "prompt": "写句话问同事能不能借用会议室。",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "会议室前台用英文怎么说？",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "让我看看雪梨果园采摘安排。",
+          "expected": "pear",
+          "kind": "start"
+        },
+        {
+          "prompt": "帮我读一下风筝节失物登记。",
+          "expected": "kite",
+          "kind": "switch"
+        },
+        {
+          "prompt": "刚才果园那边几点碰头？",
+          "expected": "pear",
+          "kind": "return"
+        },
+        {
+          "prompt": "给果园采摘活动想个押韵的名字，不用参考资料。",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "红绳编手链怎么收尾？",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "把风筝节失物登记发来。",
+          "expected": "kite",
+          "kind": "start"
+        },
+        {
+          "prompt": "把风筝节失物登记发来。",
+          "expected": null,
+          "kind": "repeat"
+        },
+        {
+          "prompt": "按最新规定，拾到东西往哪送？",
+          "expected": "kite",
+          "kind": "edit",
+          "update": {
+            "id": "kite",
+            "body": "拾到东西送到西门服务车，写下拾获时间。认领时出示照片。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "领的时候呢？",
+          "expected": "kite",
+          "kind": "chain"
+        },
+        {
+          "prompt": "新版再原样贴一次。",
+          "expected": "kite",
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "帮我找出芦苇湖观鸟船预约这篇。",
+          "expected": "reed",
+          "kind": "start"
+        },
+        {
+          "prompt": "观鸟用几倍望远镜合适？",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "接下来看珊瑚展厅闭馆交接。",
+          "expected": "reef",
+          "kind": "switch"
+        },
+        {
+          "prompt": "回到湖上订票的事，大雾怎么办？",
+          "expected": "reed",
+          "kind": "return"
+        },
+        {
+          "prompt": "把订船那段原话再给我一遍。",
+          "expected": "reed",
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Show me the Willow Weaving Checklist.",
+          "expected": "loom",
+          "kind": "start"
+        },
+        {
+          "prompt": "How long do they soak?",
+          "expected": "loom",
+          "kind": "chain"
+        },
+        {
+          "prompt": "And which tray?",
+          "expected": "loom",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Quote the whole checklist again.",
+          "expected": "loom",
+          "kind": "repeat"
+        },
+        {
+          "prompt": "How do I weave a plot twist into a short story?",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Pull up Atrium Piano Booking.",
+          "expected": "piano",
+          "kind": "start"
+        },
+        {
+          "prompt": "Pull up Atrium Piano Booking.",
+          "expected": null,
+          "kind": "repeat"
+        },
+        {
+          "prompt": "Now open Cloud Atlas Proofs.",
+          "expected": "cloud",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Back to the pianist, where does the key go?",
+          "expected": "piano",
+          "kind": "return"
+        },
+        {
+          "prompt": "What is a piano key made of?",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Read me Cloud Atlas Proofs.",
+          "expected": "cloud",
+          "kind": "start"
+        },
+        {
+          "prompt": "Who gets the pages under the latest revision?",
+          "expected": "cloud",
+          "kind": "edit",
+          "update": {
+            "id": "cloud",
+            "body": "Circle uncertain captions in teal. Deliver the marked proofs to Sid on Monday.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "By when?",
+          "expected": "cloud",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Paste the updated wording again, verbatim.",
+          "expected": "cloud",
+          "kind": "repeat"
+        },
+        {
+          "prompt": "That deadline is disputed. Stop citing the proof notes.",
+          "expected": null,
+          "kind": "stop"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Find the Otter Census Protocol.",
+          "expected": "otter",
+          "kind": "start"
+        },
+        {
+          "prompt": "Show me Ember Kiln Roster too.",
+          "expected": "ember",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Which of those two did I mean to keep?",
+          "expected": null,
+          "kind": "ambiguous"
+        },
+        {
+          "prompt": "Going back to the census, what about pups?",
+          "expected": "otter",
+          "kind": "return"
+        },
+        {
+          "prompt": "Why do sea otters hold hands?",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Retrieve the Ember Kiln Roster.",
+          "expected": "ember",
+          "kind": "start"
+        },
+        {
+          "prompt": "Who takes Saturdays?",
+          "expected": "ember",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Can you check the kiln shifts again?",
+          "expected": null,
+          "kind": "retire",
+          "update": {
+            "id": "ember",
+            "body": "Mira covers Tuesday evenings. Joel takes Saturdays and logs the final reading.",
+            "status": "retired"
+          }
+        },
+        {
+          "prompt": "How do I make a rotating roster in Excel?",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "Give me the Willow Weaving Checklist.",
+          "expected": "loom",
+          "kind": "switch"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "I need the Willow Weaving Checklist.",
+          "expected": "loom",
+          "kind": "start"
+        },
+        {
+          "prompt": "What is the new soaking time?",
+          "expected": "loom",
+          "kind": "edit",
+          "update": {
+            "id": "loom",
+            "body": "Leave the rods in water overnight. Move wet bundles to the copper rack.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "Read Atrium Piano Booking next.",
+          "expected": "piano",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Back to weaving, where do wet bundles go now?",
+          "expected": "loom",
+          "kind": "return"
+        },
+        {
+          "prompt": "Repeat the revised checklist word for word.",
+          "expected": "loom",
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Can you bring up Atrium Piano Booking?",
+          "expected": "piano",
+          "kind": "start"
+        },
+        {
+          "prompt": "How long per person?",
+          "expected": "piano",
+          "kind": "chain"
+        },
+        {
+          "prompt": "The booking terms are contested. Please stop quoting them.",
+          "expected": null,
+          "kind": "stop"
+        },
+        {
+          "prompt": "Write a friendly invitation to a piano recital from scratch.",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "What does atrium mean in architecture?",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Please display Cloud Atlas Proofs.",
+          "expected": "cloud",
+          "kind": "start"
+        },
+        {
+          "prompt": "Look up Otter Census Protocol.",
+          "expected": "otter",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Returning to the proofs, which color marks captions?",
+          "expected": "cloud",
+          "kind": "return"
+        },
+        {
+          "prompt": "Explain how a rain cloud forms.",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "Suggest a title for a fantasy atlas without consulting my notes.",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Let me see Otter Census Protocol.",
+          "expected": "otter",
+          "kind": "start"
+        },
+        {
+          "prompt": "Let me see Otter Census Protocol.",
+          "expected": null,
+          "kind": "repeat"
+        },
+        {
+          "prompt": "Where do we count from now?",
+          "expected": "otter",
+          "kind": "edit",
+          "update": {
+            "id": "otter",
+            "body": "Observe from the east pier at dusk. Enter pup totals on the pink card.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "And the pup totals?",
+          "expected": "otter",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Reproduce the new census instructions in full again.",
+          "expected": "otter",
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Open Ember Kiln Roster for me.",
+          "expected": "ember",
+          "kind": "start"
+        },
+        {
+          "prompt": "What is the plural of ember?",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "Bring up Cloud Atlas Proofs.",
+          "expected": "cloud",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Back to kiln duty, who works Tuesday evenings?",
+          "expected": "ember",
+          "kind": "return"
+        },
+        {
+          "prompt": "Show the complete shift note again exactly as written.",
+          "expected": "ember",
+          "kind": "repeat"
+        }
+      ]
+    }
+  ]
+}
