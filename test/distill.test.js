@@ -1893,3 +1893,16 @@ test('DistillError is the one refusal type and it carries a machine-readable cod
   assert.equal(refusal instanceof Error, true)
   assert.equal(refusal.message, 'example')
 })
+
+test('a failed tool or assistant claim cannot be the user statement that replaces an old rule', () => {
+  for (const evidenceSeqs of [[5], [6], [2, 5]]) {
+    const candidate = decisionItem({
+      status: 'active',
+      supersedesId: 'dec-' + PROJECT_ID,
+      evidenceSeqs,
+    })
+    const item = onlyItem(json([candidate]))
+    assert.equal(item.assertion, evidenceSeqs.includes(2) ? 'stated' : 'inferred')
+    assert.equal(item.supersedesId, candidate.supersedesId)
+  }
+})

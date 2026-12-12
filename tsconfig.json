@@ -35,6 +35,7 @@
     "lib/pointer.js",
     "lib/prompt-recall.js",
     "lib/read-projection.js",
+    "lib/recall-evidence.js",
     "lib/recall-state.js",
     "lib/receipts.js",
     "lib/registry.js",

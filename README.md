@@ -67,6 +67,12 @@ Rejected designs are recorded too: dense replaces lexical (exact P@1 0.531 vs 0.
 
 Explicitly unmeasured: live trigger rate, the real effect of the 900-code-point injection budget, and the parts of cross-lingual/deictic that are bounded by candidate recall (the gold note is absent from the lexical union 44% and 37.5% of the time respectively).
 
+**When automatic recall speaks up.** A distinctive full title inside a longer question can bring up a source-checked excerpt. If the previous turn showed just a path, a more specific follow-up can still surface the text. Candidates with the same project, type, title and body share a slot. Different bodies under the same title prompt a comparison of the originals. A past `review_after` date adds a reminder. Close scores without lexical support or a reranker that disagrees with a weak match can keep recall silent. Use `mem_search` for explicit searches and `mem_read` to check the original.
+
+**Keeping notes current.** An old embedding cannot support a modified file. Curation recalculates due reminders by date, checks timestamps and size in batches, and rereads changes within the existing budget. When automatic review is enabled, pending candidates take turns. A proposed replacement attributed to the user without a supporting user event becomes an inference for human review. Navigation pages and automatic summaries leave room for notes in automatic recall and remain searchable manually. Settings stay the same. An HTTP 504 now triggers the existing timeout handling for embedding batches. Retrying smaller batches can increase cold start time. A timeout on a single text stops the attempt.
+
+For an offline check, run `node scripts/bench-recall.mjs --lexical`. Only run `node scripts/bench-recall.mjs --embed sample.json` if you want to send the built-in synthetic texts to the loopback Qwen service on port 8790. Use `node scripts/bench-recall.mjs --replay sample.json [checkout]` to compare revisions on the same vectors.
+
 ### 3. Failure memory: only grows from "three hard failures in one turn plus a later success or explanation"
 
 Failures become memory, but the source is tightly controlled: only **three hard failures of the same tool in one turn** create a candidate; filing it requires the hard failures, a later verified success of the same tool, and an explanation from the user or the final answer. The note is `assertion: inferred`, `status: provisional`, and the root cause is **never** marked `observed`. Tool output, commands, paths and credentials are never copied.
@@ -96,7 +102,7 @@ Boundaries: human files (`trust: owner`, no plugin ownership record, or edited s
 - `engines.node >=22.22.2` is a measurement: SQLite 3.47.2 in Node 22.13.0 has **no FTS5**; 22.22.2 and 25.9.0 do; 22.14–22.21 are untested.
 - Architecture and size are tests: `test/architecture.test.js` reads the real import graph, requires no cycles, downward-only edges and no same-layer imports, and enforces a budget of "measured lines + 30, rounded up to 50" so no module grows silently.
 - Dogfooding really does falsify the README: the 12-item checklist passed 10, and item F1 falsified the "binding happens on first write" claim → an automatic binding path and 15 real-seam cases were added, 558/558.
-- The gate grew from 574 tests / 33 files to **1,787 tests / 1,786 pass / 0 fail / 1 skipped** on this branch, with a tarball of 98 entries / 88 lib modules; every release runs `npm run check` (lint → format:check → types → prepack → real tarball).
+- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 108 archive entries, including 98 lib modules.
 
 ---
 
