@@ -11,6 +11,23 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Preserve newly available weak hints after a previous empty search.
+
+### Added
+
+- Resolve paraphrased returns among recent verified notes, re-read an explicitly requested excerpt and compare the two most recent sources when both remain usable. Mark changed bodies for review.
+- Withhold disputed content for this session, including exact copies and retitled notes in the same project. Keep at most eight fingerprints. Exclude retired, withdrawn, revoked and retracted notes from automatic recall.
+
+- Keep bounded session references to verified sources across follow-ups and explicit topic returns. Recheck current content, identity, status and same-title conflicts before quoting. Corrections can interrupt automatic recall without editing notes.
+
+### Changed
+
+- Choose previous-turn context jointly for keyword and vector search. Recheck a single previously quoted source on an explicit follow-up, and allow current-only retrieval to match distinctive details in the same source. Keep a weak lead, a repeated question and a disputed note from becoming fresh evidence merely through repetition.
+- Prefer a passage with multiple current terms on long lexical hits and reserve room for independent subjects before filling spare slots with same-title variants. Keep the existing three-path and 900-character defaults.
+- Filter acknowledgements, code blocks, quoted examples and explicit exclusions in automatic recall. These Chinese and English heuristics can miss indirect references or misclassify examples.
+
 ## 3.2.0 — 2026-12-12
 
 ### Added

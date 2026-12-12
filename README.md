@@ -67,7 +67,11 @@ Rejected designs are recorded too: dense replaces lexical (exact P@1 0.531 vs 0.
 
 Explicitly unmeasured: live trigger rate, the real effect of the 900-code-point injection budget, and the parts of cross-lingual/deictic that are bounded by candidate recall (the gold note is absent from the lexical union 44% and 37.5% of the time respectively).
 
-**When automatic recall speaks up.** A distinctive full title inside a longer question can bring up a source-checked excerpt. If the previous turn showed just a path, a more specific follow-up can still surface the text. Candidates with the same project, type, title and body share a slot. Different bodies under the same title prompt a comparison of the originals. A past `review_after` date adds a reminder. Close scores without lexical support or a reranker that disagrees with a weak match can keep recall silent. Use `mem_search` for explicit searches and `mem_read` to check the original.
+**Following a conversation.** When a question names a note and automatic recall quotes that source alone, the session can keep a reference through several follow-ups. An explicit return such as “Back to the first topic” can recover a suspended source. Recall checks up to three recent subjects within eight recall turns. The extra state holds digests, title lengths and turn numbers. A targeted lookup runs locally within the bound project, verifies the source again and checks for conflicting copies. Revisions on disk can replace the excerpt. A correction in chat can interrupt a chain without editing the note. Short notes can use the full 140-character excerpt allowance. Ambiguous references, implicit topic changes and long interruptions can still cause misses or mistaken references. Use the full title or `mem_search` when the distinction matters.
+
+**Rechecking evidence.** Ask “Show the original again” for a fresh excerpt, or “Compare the last two notes” to bring both sources back together. The comparison requires two verified excerpts within the space limit. A repeated submission is normally suppressed. A clear objection such as “That note is wrong” can withhold the disputed body in this session, including identical copies in the project. This list holds the last eight challenged bodies. Editing the body makes it eligible for another check. For a lasting correction, update the source. When hybrid retrieval is enabled, a clear score advantage can help resolve an explicit paraphrase among recent sources. A close match can still be wrong. Check the original before acting.
+
+**When automatic recall speaks up.** A distinctive full title inside a longer question can bring up a source-checked excerpt. If the previous turn showed just a path, a more specific follow-up can still surface the text. Candidates with the same project, type, title and body share a slot. Different bodies under the same title prompt a comparison of the originals. A second subject gets space before extra variants of the first. A past `review_after` date adds a reminder. Close scores without lexical support or a reranker that disagrees with a weak match can keep recall silent. Use `mem_search` for explicit searches and `mem_read` to check the original.
 
 **Keeping notes current.** An old embedding cannot support a modified file. Curation recalculates due reminders by date, checks timestamps and size in batches, and rereads changes within the existing budget. When automatic review is enabled, pending candidates take turns. A proposed replacement attributed to the user without a supporting user event becomes an inference for human review. Navigation pages and automatic summaries leave room for notes in automatic recall and remain searchable manually. Settings stay the same. An HTTP 504 now triggers the existing timeout handling for embedding batches. Retrying smaller batches can increase cold start time. A timeout on a single text stops the attempt.
 
@@ -102,7 +106,7 @@ Boundaries: human files (`trust: owner`, no plugin ownership record, or edited s
 - `engines.node >=22.22.2` is a measurement: SQLite 3.47.2 in Node 22.13.0 has **no FTS5**; 22.22.2 and 25.9.0 do; 22.14–22.21 are untested.
 - Architecture and size are tests: `test/architecture.test.js` reads the real import graph, requires no cycles, downward-only edges and no same-layer imports, and enforces a budget of "measured lines + 30, rounded up to 50" so no module grows silently.
 - Dogfooding really does falsify the README: the 12-item checklist passed 10, and item F1 falsified the "binding happens on first write" claim → an automatic binding path and 15 real-seam cases were added, 558/558.
-- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 108 archive entries, including 98 lib modules.
+- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 113 archive entries, including 103 lib modules.
 
 ---
 
@@ -256,7 +260,7 @@ sequenceDiagram
 
 ### Layers
 
-`lib/` has 88 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
+`lib/` has 103 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
 ### Three entry points
 

@@ -15,6 +15,7 @@ import { test } from 'node:test'
 import { createHybridRecall } from '../lib/hybrid-recall.js'
 import { IndexError, openIndex } from '../lib/index-db.js'
 import { searchNotes } from '../lib/search.js'
+import { promptRecall } from '../lib/prompt-recall.js'
 
 import { registerTreeCleanup } from './platform-capabilities.js'
 
@@ -432,4 +433,24 @@ test('the dense channel embeds denseQuery when the caller has a longer prompt', 
     limit: 3,
   })
   assert.deepEqual(calls[0].texts, ['short question'], 'no denseQuery falls back to the query')
+})
+
+test('the actual embedding input carries only an intentional reference, once', async () => {
+  const calls = []
+  const runtime = createHybridRecall({
+    config: { retrievalProvider: { enabled: true, model: 'fake', dimensions: 2 } },
+    dataRoot: '/tmp/unused',
+    vaultRoot: '/tmp/unused',
+    index: fakeIndex([ROW_DENSE]),
+    provider: fakeProvider(new Float64Array([1, 0]), calls),
+    store: fakeStore(new Map([[ROW_DENSE.path, new Float64Array([1, 0])]])),
+  })
+  const context = 'Please check Orchid export'
+  const search = (args) => runtime.rank({ ...args, filters: {}, lexicalTop: [], limit: 3 })
+  for (const prompt of ['改登录页', 'How does it work?', '收到', 'Can you fix this login bug?'])
+    await promptRecall({ prompt, context, search })
+  assert.deepEqual(
+    calls.map((c) => c.texts),
+    [['改登录页'], ['How does it work?\n' + context], ['Can you fix this login bug?']],
+  )
 })
