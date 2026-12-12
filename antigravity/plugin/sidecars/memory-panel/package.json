@@ -1,6 +1,6 @@
 {
   "name": "obsidian-mem-panel",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "type": "module",
   "description": "Antigravity aux-pane UI and background distillation host for obsidian-mem"
 }

@@ -1,7 +1,7 @@
 {
   "name": "obsidian-mem",
   "displayName": "Obsidian Memory",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Local-first long-term project memory stored in a structured Obsidian Markdown vault, shared seamlessly with DeepSeek Harness (DSH).",
   "logo": "assets/logo.svg",
   "homepage": "https://github.com/bonerush/dsh-obsidian-mem#readme",
