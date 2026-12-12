@@ -1,0 +1,390 @@
+{
+  "notes": [
+    {
+      "id": "mint-lease",
+      "title": "薄荷车间 Lease 续租",
+      "body": "渲染节点每 17 秒刷新一次 lease，连续丢失两次心跳后只完成手头的帧。调度器在第 55 秒释放槽位。",
+      "status": "active"
+    },
+    {
+      "id": "mint-replay",
+      "title": "薄荷车间 Replay 去重",
+      "body": "回放服务用 clip_id 和 take_no 联合去重，缓存保留 36 小时。重剪产生的新 take 不沿用旧回放结果。",
+      "status": "active"
+    },
+    {
+      "id": "pebble-draft",
+      "title": "Pebble Loom 草稿合并",
+      "body": "离线草稿按图层 UUID 合并。同一图层若双端改动，移动端版本进入冲突抽屉，桌面端版本留在画布。",
+      "status": "active"
+    },
+    {
+      "id": "pebble-publish",
+      "title": "Pebble Loom 发布快照",
+      "body": "发布时冻结字体清单与画布比例，缩略图异步生成。preview 通道只保留最近七版。",
+      "status": "active"
+    },
+    {
+      "id": "reed-offset",
+      "title": "芦笛站 Offset 回退",
+      "body": "采样流遇到断序时回退 128 条记录，按设备编号独立计数。手工补录的记录跳过断序检查。",
+      "status": "active"
+    },
+    {
+      "id": "reed-export",
+      "title": "芦笛站 CSV 切片",
+      "body": "导出按站点当地自然日分片，超过 80 万行时追加两位分卷号。无数据的日期仅生成 manifest。",
+      "status": "active"
+    },
+    {
+      "id": "dune-clock",
+      "title": "Dune Harp 时钟校准",
+      "body": "音轨以首个有效 timecode 为基准，偏差小于 12 毫秒时忽略。超过阈值只平移旁白轨。",
+      "status": "active"
+    },
+    {
+      "id": "dune-fade",
+      "title": "Dune Harp 淡出曲线",
+      "body": "试听默认使用 240 毫秒的 cosine 淡出，母带导出使用 480 毫秒。短于半秒的片段改用线性过渡。",
+      "status": "active"
+    },
+    {
+      "id": "elm-tile",
+      "title": "榆钱地图 Tile 淘汰",
+      "body": "磁盘缓存达到 640 MiB 才开始清理，回落到 480 MiB 即停止。带 pin 标记的瓦片不计入配额。",
+      "status": "active"
+    },
+    {
+      "id": "elm-label",
+      "title": "榆钱地图 Label 避让",
+      "body": "同屏文字碰撞时渡口名称优先于步道编号。缩放等级低于 9 时仅保留主渡口，夜间主题沿用同一顺序。",
+      "status": "active"
+    },
+    {
+      "id": "plum-queue",
+      "title": "Plum Kiln Queue 排序",
+      "body": "窑炉模拟任务按预计完成时间升序排列。同一批次在等待超过 25 分钟后提升一级，每批只提升一次。",
+      "status": "active"
+    },
+    {
+      "id": "plum-color",
+      "title": "Plum Kiln 色卡采样",
+      "body": "每片釉面取中心及四角共五点，去掉亮度最高的一点后求平均。缺少任一点时保留 raw 数据并标为待补采。",
+      "status": "active"
+    }
+  ],
+  "pairs": [
+    {
+      "kind": "follow",
+      "previous": "Remind me of the reference point in Dune Harp 时钟校准.",
+      "prompt": "Which one does it actually move when over the limit?",
+      "expected": "dune-clock"
+    },
+    {
+      "kind": "quote",
+      "previous": "按 Plum Kiln 色卡采样，少了一个点还会算平均吗？",
+      "prompt": "把「Plum Kiln 色卡采样」两侧的引号换成方括号。",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "薄荷车间 Lease 续租里，节点掉线会发生什么？",
+      "prompt": "薄荷车间 Lease 续租里，节点掉线会发生什么？",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "Can you explain how 薄荷车间 Replay 去重 handles edits?",
+      "prompt": "Can you explain how 薄荷车间 Replay 去重 handles edits?",
+      "expected": null
+    },
+    {
+      "kind": "unrelated",
+      "previous": "Can you explain how 薄荷车间 Replay 去重 handles edits?",
+      "prompt": "Let's take a break.",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "芦笛站 Offset 回退 触发条件是啥？",
+      "prompt": "“芦笛站 Offset 回退”这串文本里有几个空格？",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "查下榆钱地图 Label 避让，夜间会改顺序吗？",
+      "prompt": "查下榆钱地图 Label 避让，夜间会改顺序吗？",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "How do we sort jobs under Plum Kiln Queue 排序?",
+      "prompt": "Can that bump happen more than once?",
+      "expected": "plum-queue"
+    },
+    {
+      "kind": "quote",
+      "previous": "想看看 Pebble Loom 草稿合并 的冲突策略。",
+      "prompt": "别再谈 Pebble Loom 草稿合并 了，帮我写一条生日祝福。",
+      "expected": null
+    },
+    {
+      "kind": "unrelated",
+      "previous": "我忘了 Dune Harp 淡出曲线 对试听和成品有何区别。",
+      "prompt": "帮我想个猫名。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "查下榆钱地图 Label 避让，夜间会改顺序吗？",
+      "prompt": "把刚才依据的那段原文贴一下。",
+      "expected": "elm-label"
+    },
+    {
+      "kind": "quote",
+      "previous": "Can you explain how 薄荷车间 Replay 去重 handles edits?",
+      "prompt": "Is the following valid JSON?\n```json\n{\"label\":\"薄荷车间 Replay 去重\"}\n```",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "榆钱地图 Tile 淘汰 的容量上限是多少？",
+      "prompt": "And where does it stop again?",
+      "expected": "elm-tile"
+    },
+    {
+      "kind": "follow",
+      "previous": "What gets frozen in Pebble Loom 发布快照?",
+      "prompt": "Could you show me the original wording for that?",
+      "expected": "pebble-publish"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "查下榆钱地图 Label 避让，夜间会改顺序吗？",
+      "prompt": "换个问题，八边形有几条边？",
+      "expected": null
+    },
+    {
+      "kind": "switch",
+      "previous": "芦笛站 CSV 切片对于空日期是怎么约定的？",
+      "prompt": "换到 Plum Kiln 色卡采样，我想核对取点位置。",
+      "expected": "plum-color"
+    },
+    {
+      "kind": "repeat",
+      "previous": "想看看 Pebble Loom 草稿合并 的冲突策略。",
+      "prompt": "想看看 Pebble Loom 草稿合并 的冲突策略。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "想看看 Pebble Loom 草稿合并 的冲突策略。",
+      "prompt": "刚才说的那两份最后各放在哪儿？",
+      "expected": "pebble-draft"
+    },
+    {
+      "kind": "switch",
+      "previous": "我忘了 Dune Harp 淡出曲线 对试听和成品有何区别。",
+      "prompt": "暂时不聊音频，薄荷车间 Lease 续租 多久发一次心跳？",
+      "expected": "mint-lease"
+    },
+    {
+      "kind": "switch",
+      "previous": "Remind me of the reference point in Dune Harp 时钟校准.",
+      "prompt": "One more thing, is Dune Harp 淡出曲线 always linear?",
+      "expected": "dune-fade"
+    },
+    {
+      "kind": "repeat",
+      "previous": "按 Plum Kiln 色卡采样，少了一个点还会算平均吗？",
+      "prompt": "按 Plum Kiln 色卡采样，少了一个点还会算平均吗？",
+      "expected": null
+    },
+    {
+      "kind": "switch",
+      "previous": "Can you explain how 薄荷车间 Replay 去重 handles edits?",
+      "prompt": "What's the disk budget for 榆钱地图 Tile 淘汰?",
+      "expected": "elm-tile"
+    },
+    {
+      "kind": "switch",
+      "previous": "芦笛站 Offset 回退 触发条件是啥？",
+      "prompt": "导出那边呢，芦笛站 CSV 切片 用哪个时区？",
+      "expected": "reed-export"
+    },
+    {
+      "kind": "follow",
+      "previous": "薄荷车间 Lease 续租里，节点掉线会发生什么？",
+      "prompt": "这条里具体隔多久才把位置腾出来？",
+      "expected": "mint-lease"
+    },
+    {
+      "kind": "repeat",
+      "previous": "Remind me of the reference point in Dune Harp 时钟校准.",
+      "prompt": "Remind me of the reference point in Dune Harp 时钟校准.",
+      "expected": null
+    },
+    {
+      "kind": "unrelated",
+      "previous": "按 Plum Kiln 色卡采样，少了一个点还会算平均吗？",
+      "prompt": "没别的了，谢谢。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "Can you explain how 薄荷车间 Replay 去重 handles edits?",
+      "prompt": "How long does that entry stick around?",
+      "expected": "mint-replay"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "How do we sort jobs under Plum Kiln Queue 排序?",
+      "prompt": "What rhymes with rain?",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "芦笛站 CSV 切片对于空日期是怎么约定的？",
+      "prompt": "这次排除芦笛站 CSV 切片。只讲逗号和顿号的区别。",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "我忘了 Dune Harp 淡出曲线 对试听和成品有何区别。",
+      "prompt": "那特别短的呢？",
+      "expected": "dune-fade"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "薄荷车间 Lease 续租里，节点掉线会发生什么？",
+      "prompt": "顺便把这句翻成法语。",
+      "expected": null
+    },
+    {
+      "kind": "unrelated",
+      "previous": "芦笛站 Offset 回退 触发条件是啥？",
+      "prompt": "算一下 93 乘 8。",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "How do we sort jobs under Plum Kiln Queue 排序?",
+      "prompt": "How do we sort jobs under Plum Kiln Queue 排序?",
+      "expected": null
+    },
+    {
+      "kind": "switch",
+      "previous": "薄荷车间 Lease 续租里，节点掉线会发生什么？",
+      "prompt": "先搁下这个，我想看薄荷车间 Replay 去重的键。",
+      "expected": "mint-replay"
+    },
+    {
+      "kind": "quote",
+      "previous": "How do we sort jobs under Plum Kiln Queue 排序?",
+      "prompt": "Leave Plum Kiln Queue 排序 out of this. What's 15% of 60?",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "薄荷车间 Lease 续租里，节点掉线会发生什么？",
+      "prompt": "只数一下「薄荷车间 Lease 续租」里的英文字母。",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "Remind me of the reference point in Dune Harp 时钟校准.",
+      "prompt": "Please lowercase just the ASCII letters in “Dune Harp 时钟校准”.",
+      "expected": null
+    },
+    {
+      "kind": "switch",
+      "previous": "想看看 Pebble Loom 草稿合并 的冲突策略。",
+      "prompt": "接着查 Pebble Loom 发布快照 会保留多少个预览。",
+      "expected": "pebble-publish"
+    },
+    {
+      "kind": "repeat",
+      "previous": "What gets frozen in Pebble Loom 发布快照?",
+      "prompt": "What gets frozen in Pebble Loom 发布快照?",
+      "expected": null
+    },
+    {
+      "kind": "switch",
+      "previous": "What gets frozen in Pebble Loom 发布快照?",
+      "prompt": "Actually, explain Pebble Loom 草稿合并 instead.",
+      "expected": "pebble-draft"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "Remind me of the reference point in Dune Harp 时钟校准.",
+      "prompt": "Can you alphabetize pear, fig, apple?",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "芦笛站 Offset 回退 触发条件是啥？",
+      "prompt": "上面这个规则对人工加的也生效吗？",
+      "expected": "reed-offset"
+    },
+    {
+      "kind": "quote",
+      "previous": "榆钱地图 Tile 淘汰 的容量上限是多少？",
+      "prompt": "这段 Markdown 是几级标题？\n```md\n### 榆钱地图 Tile 淘汰\n```",
+      "expected": null
+    },
+    {
+      "kind": "repeat",
+      "previous": "芦笛站 CSV 切片对于空日期是怎么约定的？",
+      "prompt": "芦笛站 CSV 切片对于空日期是怎么约定的？",
+      "expected": null
+    },
+    {
+      "kind": "unrelated",
+      "previous": "What gets frozen in Pebble Loom 发布快照?",
+      "prompt": "Thanks, that covers it.",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "芦笛站 CSV 切片对于空日期是怎么约定的？",
+      "prompt": "再查查它每份最多能装多少。",
+      "expected": "reed-export"
+    },
+    {
+      "kind": "repeat",
+      "previous": "榆钱地图 Tile 淘汰 的容量上限是多少？",
+      "prompt": "榆钱地图 Tile 淘汰 的容量上限是多少？",
+      "expected": null
+    },
+    {
+      "kind": "quote",
+      "previous": "What gets frozen in Pebble Loom 发布快照?",
+      "prompt": "Convert `const label = 'Pebble Loom 发布快照'` to double quotes.",
+      "expected": null
+    },
+    {
+      "kind": "follow",
+      "previous": "按 Plum Kiln 色卡采样，少了一个点还会算平均吗？",
+      "prompt": "回到刚刚那条，正常情况下是剔除哪个？",
+      "expected": "plum-color"
+    },
+    {
+      "kind": "switch",
+      "previous": "查下榆钱地图 Label 避让，夜间会改顺序吗？",
+      "prompt": "还有个排队的问题，Plum Kiln Queue 排序 怎样防止等太久？",
+      "expected": "plum-queue"
+    },
+    {
+      "kind": "unrelated",
+      "previous": "芦笛站 CSV 切片对于空日期是怎么约定的？",
+      "prompt": "行，先这样。",
+      "expected": null
+    },
+    {
+      "kind": "switch",
+      "previous": "榆钱地图 Tile 淘汰 的容量上限是多少？",
+      "prompt": "榆钱地图 Label 避让 在缩小时会隐藏什么？",
+      "expected": "elm-label"
+    }
+  ]
+}

@@ -432,11 +432,7 @@ test('a real user turn receives one relevant project map and never repeats its p
 })
 
 test('a short follow-up carries the previous prompt as dense context', async (t) => {
-  // The user complaint in one test: a three-character follow-up is not a lexical
-  // query. The hybrid branch always gets the previous turn as `context`; a prompt
-  // of at most eight code points also searches with it (lib/prompt-recall.js
-  // THIN_PROMPT_MAX_CHARS), which is the only way a referent-less follow-up can
-  // reach the token gate. Longer follow-ups keep their own words.
+  // Both short and long references carry context into both retrieval channels.
   const calls = []
   const path = RELATIVE_DIR + '/Decisions/FTS5-中文索引.md'
   const h = bed(t, {
@@ -465,11 +461,8 @@ test('a short follow-up carries the previous prompt as dense context', async (t)
   await h.preStep(agent, undefined, undefined, { messages: [second], turn: 2 })
   assert.equal(calls.length, 2)
   assert.equal(calls[1].context, '如何修复 FTS5 中文索引？')
-  assert.equal(
-    calls[1].query,
-    '刚才那个问题该怎么继续修？',
-    'a longer follow-up keeps its own words',
-  )
+  assert.match(calls[1].query, /fts5/i, 'a long explicit reference also reaches lexical retrieval')
+  assert.equal(calls[1].denseQuery, '刚才那个问题该怎么继续修？')
 
   const third = {
     id: 'human-3',

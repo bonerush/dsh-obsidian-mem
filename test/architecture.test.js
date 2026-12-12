@@ -114,6 +114,10 @@ const LAYERS = {
   // copy that could drift.
   'note-health': 0,
   'recall-state': 0,
+  'recall-focus': 1,
+  'recall-intent': 0,
+  'recall-resolve': 0,
+  'recall-review': 2,
   // The note-level LANGUAGE rules (Task 17), and a leaf for the same reason as
   // `note-health`: `distill` (L2) tells the model how to write a note and reports
   // where its own note missed, while `lint` (L5) reports the same rules across a
@@ -200,7 +204,8 @@ const LAYERS = {
   // moves nothing else.
   'retrieval-provider': 1,
   // Shared signal projection and evidence selection depend on tokenizer and note health (L0).
-  'recall-evidence': 1,
+  'recall-cues': 1,
+  'recall-evidence': 2,
   'prompt-recall': 3,
   'read-projection': 3,
   transaction: 3,
@@ -412,7 +417,7 @@ const BUDGETS = {
   'lib/digest.js': 275,
   'lib/digest-write.js': 200,
   'lib/memory-panel.js': 3250,
-  'lib/index-db.js': 1650,
+  'lib/index-db.js': 1710,
   'lib/index-stats.js': 125,
   'lib/index-text.js': 100,
   'lib/client.js': 1900,
@@ -441,10 +446,15 @@ const BUDGETS = {
   'lib/retrieval-provider.js': 500,
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
-  'lib/recall-evidence.js': 200,
-  'lib/prompt-recall.js': 200,
+  'lib/recall-cues.js': 225,
+  'lib/recall-evidence.js': 230,
+  'lib/prompt-recall.js': 210,
   'lib/read-projection.js': 200,
-  'lib/recall-state.js': 175,
+  'lib/recall-focus.js': 255,
+  'lib/recall-intent.js': 120,
+  'lib/recall-resolve.js': 140,
+  'lib/recall-review.js': 108,
+  'lib/recall-state.js': 205,
   'lib/tools.js': 25,
   'lib/tool-schema.js': 550,
   'lib/tool-registry.js': 225,
@@ -806,7 +816,10 @@ function budgetViolations(actual, budgets) {
 
 const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Bumped from 41500 -> 42000 per SOTA memory design §5.1 for M1-M4 + F1-F7 hardening & 3-end CLI state.
-const PROD_JS_BUDGET = 42000
+// Reserve 200 lines for shared context selection and cross-subject scheduling.
+// Reserve 300 lines for bounded session references, return cues and scoped verification.
+// Re-reading, disputed versions and local resolution of an earlier subject.
+const PROD_JS_BUDGET = 43000
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

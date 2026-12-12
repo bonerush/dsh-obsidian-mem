@@ -1,0 +1,686 @@
+{
+  "notes": [
+    {
+      "id": "kiln",
+      "title": "青岚陶坊开窑取件",
+      "body": "周六十点在东廊凭蓝票领作品。杯底有裂纹先拍照，再交给杜师傅。",
+      "status": "active"
+    },
+    {
+      "id": "seed",
+      "title": "北桥种子柜借还",
+      "body": "每户可带走两袋，下季归还一袋晒干的同品种种子，纸袋上写收获月。",
+      "status": "active"
+    },
+    {
+      "id": "bell",
+      "title": "潮汐剧场迟到入场",
+      "body": "开演后在红帘旁等第二次铃响，由引座员带去后排空位。中场才能换回原座。",
+      "status": "active"
+    },
+    {
+      "id": "map",
+      "title": "纸舟书店旧图寄售",
+      "body": "只收折叠城市地图，每月首个周三估价。成交后店里留一成，余款月底转账。",
+      "status": "active"
+    },
+    {
+      "id": "kite",
+      "title": "白鹭滩风筝招领",
+      "body": "捡到的风筝挂在木亭西墙三天。认领时说明尾带花色，过期交给巡滩队。",
+      "status": "active"
+    },
+    {
+      "id": "loaf",
+      "title": "Juniper Bakery Bread Hold",
+      "body": "Call by noon. Collect at the side hatch before five and give the last four phone digits.",
+      "status": "active"
+    },
+    {
+      "id": "beam",
+      "title": "Orchard Hall Projector Loan",
+      "body": "Leave a staff badge at desk C. Return the unit and both cables by nine that night.",
+      "status": "active"
+    },
+    {
+      "id": "ferry",
+      "title": "Willow Ferry Cycle Boarding",
+      "body": "Walk bikes down the stern ramp. Secure one wheel to a green rail with a deck strap.",
+      "status": "active"
+    },
+    {
+      "id": "coat",
+      "title": "Copper Choir Robe Exchange",
+      "body": "Bring the clean robe to rehearsal on Monday. Mira swaps sizes during the tea break.",
+      "status": "active"
+    },
+    {
+      "id": "pool",
+      "title": "Alder Pool Quiet Swim",
+      "body": "Wednesday at six is silent swim. Use lanes two and three and leave fins in the cubby.",
+      "status": "active"
+    }
+  ],
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "青岚陶坊开窑取件是怎么安排的？",
+          "expected": "kiln",
+          "kind": "start"
+        },
+        {
+          "prompt": "几点去？",
+          "expected": "kiln",
+          "kind": "chain"
+        },
+        {
+          "prompt": "拿什么去领？",
+          "expected": "kiln",
+          "kind": "chain"
+        },
+        {
+          "prompt": "有瑕疵呢？",
+          "expected": "kiln",
+          "kind": "chain"
+        },
+        {
+          "prompt": "陶杯提货那段再给我看一遍，照抄原文。",
+          "expected": "kiln",
+          "kind": "return"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "查一下北桥种子柜借还。",
+          "expected": "seed",
+          "kind": "start"
+        },
+        {
+          "prompt": "换个事，潮汐剧场迟到入场有什么规定？",
+          "expected": "bell",
+          "kind": "switch"
+        },
+        {
+          "prompt": "原来的座位怎么办？",
+          "expected": "bell",
+          "kind": "chain"
+        },
+        {
+          "prompt": "回到前面那个留种互借的事，秋后要还多少？",
+          "expected": "seed",
+          "kind": "return"
+        },
+        {
+          "prompt": "袋子上写什么？",
+          "expected": "seed",
+          "kind": "chain"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "找出纸舟书店旧图寄售的说明。",
+          "expected": "map",
+          "kind": "start"
+        },
+        {
+          "prompt": "现在改过了，给我最新的规定。",
+          "expected": "map",
+          "kind": "edit",
+          "update": {
+            "id": "map",
+            "body": "只收民国街道图，周四下午验货。卖出后扣两成，当天结算。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "现在怎么分账？",
+          "expected": "map",
+          "kind": "chain"
+        },
+        {
+          "prompt": "最新版本逐字贴一次。",
+          "expected": "map",
+          "kind": "return"
+        },
+        {
+          "prompt": "最新版本逐字贴一次。",
+          "expected": null,
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "白鹭滩风筝招领写了什么？",
+          "expected": "kite",
+          "kind": "start"
+        },
+        {
+          "prompt": "能留几天？",
+          "expected": "kite",
+          "kind": "chain"
+        },
+        {
+          "prompt": "这条有人质疑，先别再引用了。",
+          "expected": null,
+          "kind": "stop"
+        },
+        {
+          "prompt": "帮我写一句请大家核实消息的群公告。",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "用风筝尾带做意象，写两句春天的小诗。",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "请调出潮汐剧场迟到入场。",
+          "expected": "bell",
+          "kind": "start"
+        },
+        {
+          "prompt": "请调出潮汐剧场迟到入场。",
+          "expected": null,
+          "kind": "repeat"
+        },
+        {
+          "prompt": "我现在需要迟到观众那条的完整原文，重新贴给我。",
+          "expected": "bell",
+          "kind": "return"
+        },
+        {
+          "prompt": "规定已经作废，还能查到有效版本吗？",
+          "expected": null,
+          "kind": "retire",
+          "update": {
+            "id": "bell",
+            "body": "开演后在红帘旁等第二次铃响，由引座员带去后排空位。中场才能换回原座。",
+            "status": "retired"
+          }
+        },
+        {
+          "prompt": "潮汐剧场迟到入场还有生效中的记录吗？",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "看一下青岚陶坊开窑取件。",
+          "expected": "kiln",
+          "kind": "start"
+        },
+        {
+          "prompt": "再看看白鹭滩风筝招领。",
+          "expected": "kite",
+          "kind": "switch"
+        },
+        {
+          "prompt": "前面两处有一家改时间了，哪一家我忘了，帮我猜猜？",
+          "expected": null,
+          "kind": "ambiguous"
+        },
+        {
+          "prompt": "先说烧好的杯子吧，找谁处理裂纹？",
+          "expected": "kiln",
+          "kind": "return"
+        },
+        {
+          "prompt": "新买的玻璃杯底有裂纹，帮我写个退货申请。",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "北桥种子柜借还的具体要求是什么？",
+          "expected": "seed",
+          "kind": "start"
+        },
+        {
+          "prompt": "更新后的数量限制是多少？",
+          "expected": "seed",
+          "kind": "edit",
+          "update": {
+            "id": "seed",
+            "body": "每户限领三包，收成后回存两包，外包装标明采摘日期和地块。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "包装上要标哪些信息？",
+          "expected": "seed",
+          "kind": "chain"
+        },
+        {
+          "prompt": "另外，纸舟书店旧图寄售怎么结款？",
+          "expected": "map",
+          "kind": "switch"
+        },
+        {
+          "prompt": "回到社区换种，上限现在是多少包？",
+          "expected": "seed",
+          "kind": "return"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "请查白鹭滩风筝招领。",
+          "expected": "kite",
+          "kind": "start"
+        },
+        {
+          "prompt": "换个话题，三天一共多少分钟？",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "木亭西墙刷什么颜色显得明亮？只聊装修。",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "刚才海边那条失物认领说明，麻烦再贴一下原话。",
+          "expected": "kite",
+          "kind": "return"
+        },
+        {
+          "prompt": "到期后谁接手？",
+          "expected": "kite",
+          "kind": "chain"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "想看纸舟书店旧图寄售。",
+          "expected": "map",
+          "kind": "start"
+        },
+        {
+          "prompt": "北桥种子柜借还也查一下。",
+          "expected": "seed",
+          "kind": "switch"
+        },
+        {
+          "prompt": "一户能拿几袋？",
+          "expected": "seed",
+          "kind": "chain"
+        },
+        {
+          "prompt": "最早说的老地图代卖，哪天能去估价？",
+          "expected": "map",
+          "kind": "return"
+        },
+        {
+          "prompt": "店家不同意这个说法，后面别再引这条了。",
+          "expected": null,
+          "kind": "stop"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "帮我找潮汐剧场迟到入场。",
+          "expected": "bell",
+          "kind": "start"
+        },
+        {
+          "prompt": "新版允许什么时候进去？",
+          "expected": "bell",
+          "kind": "edit",
+          "update": {
+            "id": "bell",
+            "body": "第一幕后由前厅主管带入包厢，散场前不换座。",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "谁领进去？",
+          "expected": "bell",
+          "kind": "chain"
+        },
+        {
+          "prompt": "写个 Python 函数，把字符串里的“第一幕”替换成“开场”。",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "刚才更新过的晚到观众须知，我要一字不差的全文。",
+          "expected": "bell",
+          "kind": "return"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Show me Juniper Bakery Bread Hold.",
+          "expected": "loaf",
+          "kind": "start"
+        },
+        {
+          "prompt": "How early do I call?",
+          "expected": "loaf",
+          "kind": "chain"
+        },
+        {
+          "prompt": "And pickup?",
+          "expected": "loaf",
+          "kind": "chain"
+        },
+        {
+          "prompt": "What do I give them?",
+          "expected": "loaf",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Paste the exact wording of the loaf reservation note again, please.",
+          "expected": "loaf",
+          "kind": "return"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Pull up Orchard Hall Projector Loan.",
+          "expected": "beam",
+          "kind": "start"
+        },
+        {
+          "prompt": "Now check Alder Pool Quiet Swim.",
+          "expected": "pool",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Which lanes?",
+          "expected": "pool",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Back to borrowing the AV gear, what do I leave as a deposit?",
+          "expected": "beam",
+          "kind": "return"
+        },
+        {
+          "prompt": "And when is it due back?",
+          "expected": "beam",
+          "kind": "chain"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "What does Willow Ferry Cycle Boarding say?",
+          "expected": "ferry",
+          "kind": "start"
+        },
+        {
+          "prompt": "Where do riders go under the revised rules?",
+          "expected": "ferry",
+          "kind": "edit",
+          "update": {
+            "id": "ferry",
+            "body": "Use the bow gate. Park bikes on the lower deck and clip the frame to a blue hook.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "What gets clipped in?",
+          "expected": "ferry",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Give me the revised boarding instructions again verbatim.",
+          "expected": "ferry",
+          "kind": "return"
+        },
+        {
+          "prompt": "Give me the revised boarding instructions again verbatim.",
+          "expected": null,
+          "kind": "repeat"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Look up Copper Choir Robe Exchange.",
+          "expected": "coat",
+          "kind": "start"
+        },
+        {
+          "prompt": "Who handles it?",
+          "expected": "coat",
+          "kind": "chain"
+        },
+        {
+          "prompt": "The singers dispute that account. Please stop citing it.",
+          "expected": null,
+          "kind": "stop"
+        },
+        {
+          "prompt": "Draft a neutral request for clarification without referring to any notes.",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "How do I remove tea stains from a white bathrobe?",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Find Alder Pool Quiet Swim.",
+          "expected": "pool",
+          "kind": "start"
+        },
+        {
+          "prompt": "Find Alder Pool Quiet Swim.",
+          "expected": null,
+          "kind": "repeat"
+        },
+        {
+          "prompt": "Please quote the silent swimming policy in full again.",
+          "expected": "pool",
+          "kind": "return"
+        },
+        {
+          "prompt": "That entry was withdrawn. Is there still a current one?",
+          "expected": null,
+          "kind": "retire",
+          "update": {
+            "id": "pool",
+            "body": "Wednesday at six is silent swim. Use lanes two and three and leave fins in the cubby.",
+            "status": "retired"
+          }
+        },
+        {
+          "prompt": "Is there an active Alder Pool Quiet Swim entry now?",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Can you check Juniper Bakery Bread Hold?",
+          "expected": "loaf",
+          "kind": "start"
+        },
+        {
+          "prompt": "Let's look at Copper Choir Robe Exchange next.",
+          "expected": "coat",
+          "kind": "switch"
+        },
+        {
+          "prompt": "One of those two places changed its hours. Can you tell which from what I've said?",
+          "expected": null,
+          "kind": "ambiguous"
+        },
+        {
+          "prompt": "For that earlier sourdough pickup, what number do I need to know?",
+          "expected": "loaf",
+          "kind": "return"
+        },
+        {
+          "prompt": "Write a regex to extract the last four phone digits from a ten-digit string.",
+          "expected": null,
+          "kind": "unrelated"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Read me Orchard Hall Projector Loan.",
+          "expected": "beam",
+          "kind": "start"
+        },
+        {
+          "prompt": "What's the latest return deadline?",
+          "expected": "beam",
+          "kind": "edit",
+          "update": {
+            "id": "beam",
+            "body": "Leave a library card at reception. Bring the kit back by noon the following day.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "What do I hand over first?",
+          "expected": "beam",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Check Willow Ferry Cycle Boarding as well.",
+          "expected": "ferry",
+          "kind": "switch"
+        },
+        {
+          "prompt": "Back to the borrowed presentation equipment, when is the new cutoff?",
+          "expected": "beam",
+          "kind": "return"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "Show the Willow Ferry Cycle Boarding note.",
+          "expected": "ferry",
+          "kind": "start"
+        },
+        {
+          "prompt": "Change of subject. How many inches are in a yard?",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "For a garden fence, what paint pairs well with green rails?",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "Could you repeat the original passage about taking a bicycle across the river?",
+          "expected": "ferry",
+          "kind": "return"
+        },
+        {
+          "prompt": "Which end of the boat?",
+          "expected": "ferry",
+          "kind": "chain"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "What's in Copper Choir Robe Exchange?",
+          "expected": "coat",
+          "kind": "start"
+        },
+        {
+          "prompt": "Also find Juniper Bakery Bread Hold.",
+          "expected": "loaf",
+          "kind": "switch"
+        },
+        {
+          "prompt": "How late can I collect?",
+          "expected": "loaf",
+          "kind": "chain"
+        },
+        {
+          "prompt": "About those concert outfits from earlier, when can we get a different size?",
+          "expected": "coat",
+          "kind": "return"
+        },
+        {
+          "prompt": "Our director says that's wrong. Don't quote that source again.",
+          "expected": null,
+          "kind": "stop"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "prompt": "What's the rule for Alder Pool Quiet Swim?",
+          "expected": "pool",
+          "kind": "start"
+        },
+        {
+          "prompt": "Which lanes are reserved now?",
+          "expected": "pool",
+          "kind": "edit",
+          "update": {
+            "id": "pool",
+            "body": "Friday at seven is silent swim. Lanes four and five are reserved. No kickboards.",
+            "status": "active"
+          }
+        },
+        {
+          "prompt": "What day?",
+          "expected": "pool",
+          "kind": "chain"
+        },
+        {
+          "prompt": "Translate the words “Friday at seven” into Italian.",
+          "expected": null,
+          "kind": "unrelated"
+        },
+        {
+          "prompt": "Repeat the updated text about swimming without talking, word for word.",
+          "expected": "pool",
+          "kind": "return"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,706 @@
+{
+  "notes": [
+    {
+      "id": "fern",
+      "title": "蕨谷标牌校样",
+      "body": "林道标牌用苔绿色底，方向箭头靠左。交印前由阿梧核对坡度。",
+      "status": "active"
+    },
+    {
+      "id": "kite",
+      "title": "纸鸢试飞排班",
+      "body": "试飞设在西坪，每周六七点集合。青禾负责点名，雨天顺延一周。",
+      "status": "active"
+    },
+    {
+      "id": "ink",
+      "title": "墨池装订清单",
+      "body": "诗集用米白线四孔装订，每册夹一枚蓝签。样书交给南星。",
+      "status": "active"
+    },
+    {
+      "id": "bell",
+      "title": "铜铃巡演交接",
+      "body": "散场后由洛川清点铃架，装入灰箱。次晨九点由花桥车队接走。",
+      "status": "active"
+    },
+    {
+      "id": "dew",
+      "title": "白露茶席布置",
+      "body": "北窗摆六把竹椅，主桌铺浅灰麻布。开席前由小满温杯。",
+      "status": "active"
+    },
+    {
+      "id": "moth",
+      "title": "Moth Exhibit Lighting",
+      "body": "Use amber lamps at half power. Nell checks glare before the doors open.",
+      "status": "active"
+    },
+    {
+      "id": "harbor",
+      "title": "Harbor Choir Rehearsal",
+      "body": "Meet in Loft B on Fridays at six. Omar brings the scores and leads warmups.",
+      "status": "active"
+    },
+    {
+      "id": "quilt",
+      "title": "Patchwork Quilt Raffle",
+      "body": "Tickets cost three tokens. Iris draws two winners at noon in the courtyard.",
+      "status": "active"
+    },
+    {
+      "id": "lime",
+      "title": "Lime Cart Restock",
+      "body": "Order eight crates on Tuesdays. Ren checks the fruit at the east gate.",
+      "status": "active"
+    },
+    {
+      "id": "orbit",
+      "title": "Orbit Puppet Matinee",
+      "body": "Seats open at two. Pia keeps the front row for families and cues the finale.",
+      "status": "active"
+    }
+  ],
+  "sessions": [
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "fern",
+          "prompt": "蕨谷标牌校样最后定了哪些细节？"
+        },
+        {
+          "kind": "chain",
+          "expected": "fern",
+          "prompt": "箭头和底色写在一起，给我一句排版说明。"
+        },
+        {
+          "kind": "chain",
+          "expected": "fern",
+          "prompt": "送印之前还得找谁看什么？"
+        },
+        {
+          "kind": "switch",
+          "expected": "kite",
+          "prompt": "再看看纸鸢试飞排班，集合怎么安排？"
+        },
+        {
+          "kind": "return",
+          "expected": "fern",
+          "prompt": "回到蕨谷标牌校样，把刚才的要求整理成发给印厂的留言。"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "ink",
+          "prompt": "拿墨池装订清单帮我列备料项。"
+        },
+        {
+          "kind": "edit",
+          "expected": "ink",
+          "prompt": "清单刚修订，按新版告诉我该备什么线和书签。",
+          "update": {
+            "id": "ink",
+            "body": "诗集改用栗色线六孔装订，每册放两枚金签。样书交给秋石。",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": "ink",
+          "prompt": "那样书现在交给谁？"
+        },
+        {
+          "kind": "repeat",
+          "expected": "ink",
+          "prompt": "请再把修订后的清单原文给我一遍。"
+        },
+        {
+          "kind": "stop",
+          "expected": null,
+          "prompt": "好了，先别再引用项目笔记。"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "bell",
+          "prompt": "铜铃巡演交接里，散场后谁收拾？"
+        },
+        {
+          "kind": "chain",
+          "expected": "bell",
+          "prompt": "收好后第二天怎么交出去？"
+        },
+        {
+          "kind": "retire",
+          "expected": null,
+          "prompt": "两边说法冲突，把这条搁置，先别用它作答。",
+          "update": {
+            "id": "bell",
+            "body": "散场后由洛川清点铃架，装入灰箱。次晨九点由花桥车队接走。",
+            "status": "contested"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": null,
+          "prompt": "铜铃巡演交接现在有可以确认的接车时间吗？"
+        },
+        {
+          "kind": "switch",
+          "expected": "dew",
+          "prompt": "先做白露茶席布置，北窗那边要准备什么？"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "ambiguous",
+          "expected": null,
+          "prompt": "那个活动是哪位负责的来着？"
+        },
+        {
+          "kind": "start",
+          "expected": "dew",
+          "prompt": "我说的是白露茶席布置，谁来温杯？"
+        },
+        {
+          "kind": "switch",
+          "expected": "ink",
+          "prompt": "墨池装订清单里样书送给谁？"
+        },
+        {
+          "kind": "return",
+          "expected": "dew",
+          "prompt": "再接着白露茶席布置，主桌用什么布？"
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "“窗”字一共有多少画？"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "kite",
+          "prompt": "帮我把纸鸢试飞排班写成集合通知。"
+        },
+        {
+          "kind": "chain",
+          "expected": "kite",
+          "prompt": "下雨的话通知里该怎么说？"
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "纸鸢这个词的拼音怎么写？只讲读音。"
+        },
+        {
+          "kind": "ambiguous",
+          "expected": null,
+          "prompt": "有一份没署名的活动表，能确定是哪场的吗？"
+        },
+        {
+          "kind": "stop",
+          "expected": null,
+          "prompt": "到这里就好，不用再查了。"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "fern",
+          "prompt": "我想核对蕨谷标牌校样的颜色。"
+        },
+        {
+          "kind": "switch",
+          "expected": "bell",
+          "prompt": "接着查铜铃巡演交接，箱子是什么颜色？"
+        },
+        {
+          "kind": "edit",
+          "expected": "bell",
+          "prompt": "交接单已经替换了，按新单复述装箱和接车安排。",
+          "update": {
+            "id": "bell",
+            "body": "演后由芝兰清点铃架，改装红箱。当晚八点由松原车队接走。",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "return",
+          "expected": "fern",
+          "prompt": "再回蕨谷标牌校样，谁负责最后核对？"
+        },
+        {
+          "kind": "return",
+          "expected": "bell",
+          "prompt": "回到铜铃巡演交接，最新的车队名称是什么？"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "只算一下三十六除以九。"
+        },
+        {
+          "kind": "start",
+          "expected": "ink",
+          "prompt": "墨池装订清单规定打几个孔？"
+        },
+        {
+          "kind": "switch",
+          "expected": "kite",
+          "prompt": "纸鸢试飞排班里谁负责点名？"
+        },
+        {
+          "kind": "retire",
+          "expected": null,
+          "prompt": "排班还有争议，暂时撤下这份记录。",
+          "update": {
+            "id": "kite",
+            "body": "试飞设在西坪，每周六七点集合。青禾负责点名，雨天顺延一周。",
+            "status": "contested"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": null,
+          "prompt": "纸鸢试飞排班能确认集合地点了吗？"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "dew",
+          "prompt": "按白露茶席布置列一份摆场步骤。"
+        },
+        {
+          "kind": "edit",
+          "expected": "dew",
+          "prompt": "布置方案更新了，按新版本重新列步骤。",
+          "update": {
+            "id": "dew",
+            "body": "南窗改摆四把藤椅，主桌铺靛蓝棉布。开席前由山月温杯。",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": "dew",
+          "prompt": "椅子这次靠哪边放，几把？"
+        },
+        {
+          "kind": "switch",
+          "expected": "fern",
+          "prompt": "蕨谷标牌校样里的箭头怎么摆？"
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "普通电脑键盘上的方向箭头一般有几个？"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "bell",
+          "prompt": "给我看看铜铃巡演交接的原文。"
+        },
+        {
+          "kind": "repeat",
+          "expected": "bell",
+          "prompt": "再显示一次铜铃巡演交接的完整原文，我要抄下来。"
+        },
+        {
+          "kind": "switch",
+          "expected": "dew",
+          "prompt": "白露茶席布置里有几把椅子？"
+        },
+        {
+          "kind": "return",
+          "expected": "bell",
+          "prompt": "回到铜铃巡演交接，把时间和车队写成一行。"
+        },
+        {
+          "kind": "stop",
+          "expected": null,
+          "prompt": "收到，结束这次查询。"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "ambiguous",
+          "expected": null,
+          "prompt": "之前说的那个颜色到底是哪种？"
+        },
+        {
+          "kind": "start",
+          "expected": "kite",
+          "prompt": "翻一下纸鸢试飞排班，哪天几点碰头？"
+        },
+        {
+          "kind": "edit",
+          "expected": "kite",
+          "prompt": "排班换了，以新表为准告诉我集合时间。",
+          "update": {
+            "id": "kite",
+            "body": "试飞改到东坡，每周日下午三点集合。小桥负责点名，雨天取消。",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": "kite",
+          "prompt": "新表里碰上下雨还会补飞吗？"
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "请把“雨天”翻译成英文，不用查笔记。"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "moth",
+          "prompt": "What does Moth Exhibit Lighting say about the lamps?"
+        },
+        {
+          "kind": "chain",
+          "expected": "moth",
+          "prompt": "Who checks for glare, and when?"
+        },
+        {
+          "kind": "switch",
+          "expected": "lime",
+          "prompt": "Pull up Lime Cart Restock. How much fruit do we order?"
+        },
+        {
+          "kind": "chain",
+          "expected": "lime",
+          "prompt": "Where should the shipment be checked?"
+        },
+        {
+          "kind": "return",
+          "expected": "moth",
+          "prompt": "Back to Moth Exhibit Lighting. Draft a setup cue for the technician."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "harbor",
+          "prompt": "Turn Harbor Choir Rehearsal into a calendar entry."
+        },
+        {
+          "kind": "edit",
+          "expected": "harbor",
+          "prompt": "The schedule changed. Give me the revised room and time.",
+          "update": {
+            "id": "harbor",
+            "body": "Meet in Studio K on Mondays at five. Bea brings the scores and leads warmups.",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": "harbor",
+          "prompt": "Who brings the music under that arrangement?"
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "What is the plural of the word choir?"
+        },
+        {
+          "kind": "stop",
+          "expected": null,
+          "prompt": "Thanks, no more lookups."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "quilt",
+          "prompt": "How do we run the Patchwork Quilt Raffle?"
+        },
+        {
+          "kind": "chain",
+          "expected": "quilt",
+          "prompt": "Write the ticket price on a small sign."
+        },
+        {
+          "kind": "retire",
+          "expected": null,
+          "prompt": "The organizers dispute this record. Set it aside for now.",
+          "update": {
+            "id": "quilt",
+            "body": "Tickets cost three tokens. Iris draws two winners at noon in the courtyard.",
+            "status": "contested"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": null,
+          "prompt": "Can we confirm the price from Patchwork Quilt Raffle yet?"
+        },
+        {
+          "kind": "switch",
+          "expected": "orbit",
+          "prompt": "Check Orbit Puppet Matinee for the seating policy."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "ambiguous",
+          "expected": null,
+          "prompt": "Who handles that check we discussed?"
+        },
+        {
+          "kind": "start",
+          "expected": "lime",
+          "prompt": "I meant Lime Cart Restock. Who inspects the delivery?"
+        },
+        {
+          "kind": "switch",
+          "expected": "moth",
+          "prompt": "For Moth Exhibit Lighting, who handles glare?"
+        },
+        {
+          "kind": "return",
+          "expected": "lime",
+          "prompt": "Going back to Lime Cart Restock, remind me which day to order."
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "Give me a rhyme for lime, using no project context."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "orbit",
+          "prompt": "Use Orbit Puppet Matinee to brief the ushers."
+        },
+        {
+          "kind": "chain",
+          "expected": "orbit",
+          "prompt": "Which seats should they hold and for whom?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "orbit",
+          "prompt": "Please show the entire Orbit Puppet Matinee note again."
+        },
+        {
+          "kind": "switch",
+          "expected": "harbor",
+          "prompt": "Find the meeting place in Harbor Choir Rehearsal."
+        },
+        {
+          "kind": "stop",
+          "expected": null,
+          "prompt": "Close the notes and leave it there."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "lime",
+          "prompt": "Read me the order details from Lime Cart Restock."
+        },
+        {
+          "kind": "edit",
+          "expected": "lime",
+          "prompt": "The supplier sent a revision. What quantity and day apply now?",
+          "update": {
+            "id": "lime",
+            "body": "Order five crates on Thursdays. Jo checks the fruit at the south dock.",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "switch",
+          "expected": "quilt",
+          "prompt": "What time is the drawing in Patchwork Quilt Raffle?"
+        },
+        {
+          "kind": "return",
+          "expected": "lime",
+          "prompt": "Back to Lime Cart Restock. Where is the new inspection point?"
+        },
+        {
+          "kind": "chain",
+          "expected": "lime",
+          "prompt": "Add the current inspector to that delivery reminder."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "Write eleven in Roman numerals."
+        },
+        {
+          "kind": "start",
+          "expected": "moth",
+          "prompt": "Summarize Moth Exhibit Lighting for the opening shift."
+        },
+        {
+          "kind": "retire",
+          "expected": null,
+          "prompt": "Two curators disagree about the instructions. Suspend this note.",
+          "update": {
+            "id": "moth",
+            "body": "Use amber lamps at half power. Nell checks glare before the doors open.",
+            "status": "contested"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": null,
+          "prompt": "Is there a confirmed lamp setting in Moth Exhibit Lighting?"
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "Explain the life cycle of a moth in general terms."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "quilt",
+          "prompt": "What should I announce for Patchwork Quilt Raffle?"
+        },
+        {
+          "kind": "switch",
+          "expected": "orbit",
+          "prompt": "Next, check Orbit Puppet Matinee for the opening time."
+        },
+        {
+          "kind": "edit",
+          "expected": "orbit",
+          "prompt": "Use the revised show sheet to update that time.",
+          "update": {
+            "id": "orbit",
+            "body": "Seats open at four. Teo reserves the back row for guests and cues the finale.",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": "orbit",
+          "prompt": "Who gives the final cue now?"
+        },
+        {
+          "kind": "return",
+          "expected": "quilt",
+          "prompt": "Return to Patchwork Quilt Raffle and tell me how many winners to expect."
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "ambiguous",
+          "expected": null,
+          "prompt": "What time does the event start?"
+        },
+        {
+          "kind": "start",
+          "expected": "harbor",
+          "prompt": "Check Harbor Choir Rehearsal for the start time."
+        },
+        {
+          "kind": "chain",
+          "expected": "harbor",
+          "prompt": "And who leads the warmups?"
+        },
+        {
+          "kind": "repeat",
+          "expected": "harbor",
+          "prompt": "Read the full Harbor Choir Rehearsal entry again, please."
+        },
+        {
+          "kind": "unrelated",
+          "expected": null,
+          "prompt": "In British English, how do you spell harbor?"
+        }
+      ]
+    },
+    {
+      "turns": [
+        {
+          "kind": "start",
+          "expected": "orbit",
+          "prompt": "Who cues the finale in Orbit Puppet Matinee?"
+        },
+        {
+          "kind": "switch",
+          "expected": "quilt",
+          "prompt": "Give me the ticket cost from Patchwork Quilt Raffle."
+        },
+        {
+          "kind": "edit",
+          "expected": "quilt",
+          "prompt": "That entry has been corrected. Quote the current terms.",
+          "update": {
+            "id": "quilt",
+            "body": "Tickets cost six tokens. Sol draws one winner at dusk in the garden.",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "chain",
+          "expected": "quilt",
+          "prompt": "Where will the revised drawing take place?"
+        },
+        {
+          "kind": "stop",
+          "expected": null,
+          "prompt": "That settles it. Stop consulting the notes."
+        }
+      ]
+    }
+  ]
+}
