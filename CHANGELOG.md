@@ -11,6 +11,21 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Added
+
+- Add a paired recall benchmark for 32 synthetic prompts. Lexical runs and replay of saved Qwen embeddings were checked on the same fixtures. The benchmark does not measure success on real user tasks.
+
+### Changed
+
+- Recognize verified titles within questions and let path hints turn into excerpts. Collapse identical copies and flag same-title variants and overdue reviews. A synthetic Codex session verified the hint, first excerpt and repeat suppression. Pure paraphrases can still yield only a path.
+- Check evidence before replacing a note and rotate pending reviews. Tests with a simulated reviewer cover missing user evidence, incomplete targets and repeatedly deferred candidates. Event numbers alone cannot verify the claim.
+
+### Fixed
+
+- Handle HTTP 504 as a timeout so passage batches can split and retry. A loopback test recovered from a 16-text timeout. Tests also cover a single timeout and HTTP 429 and 500. Cold-start latency depends on the provider.
+- Reject stale dense matches and keep ineligible notes and navigation pages out of automatic recall slots. Explicit search still finds navigation pages. Regression tests cover both index configurations. Variants outside the candidate window cannot be compared.
+- Refresh due reminders and recheck cached notes across bounded scans. Tests cover date changes, in-place edits, legacy records and interruption. An edit preserving both timestamps and file size can still evade a metadata check.
+
 ## 3.1.0 — 2026-12-10
 
 ### Added

@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -919,6 +919,104 @@ test('the shared note-health helpers keep the linter vocabulary', () => {
 // Bounds and resumption
 // ---------------------------------------------------------------------------
 
+test('cached review dates follow the local day without rereading unchanged notes', async (t) => {
+  const { world, binding, written } = await worldWithNotes(t, 2)
+  const [active, archived] = written.map((note) => note.path)
+  const contents = handNote({
+    id: written[0].id,
+    title: 'Review',
+    extra: ['review_after: 2026-10-03'],
+    body: '[[missing]]',
+  })
+  await writeRaw(world, active, contents)
+  await writeRaw(world, archived, contents.replace('status: active', 'status: archived'))
+  const byDay = (day) => scan(world, binding, { now: new Date(2026, 9, day, 12) })
+  assert.equal((await byDay(3)).counts.byKind['expired-review'] ?? 0, 0)
+  for (const day of [4, 5]) {
+    const result = await byDay(day)
+    assert.equal(result.complete, true)
+    assert.deepEqual(result.examinedPaths, [])
+    assert.deepEqual(
+      result.findings.filter((f) => f.kind === 'expired-review').map((f) => f.path),
+      [active],
+    )
+    assert.ok(result.findings.some((f) => f.kind === 'dead-wikilink' && f.path === active))
+  }
+  // A fresh inspection while overdue must not freeze that verdict into the cache.
+  await scan(world, binding, { now: new Date(2026, 9, 5, 12), changedPaths: [active] })
+  const earlier = await byDay(3)
+  assert.deepEqual(earlier.examinedPaths, [])
+  assert.equal(earlier.counts.byKind['expired-review'] ?? 0, 0)
+})
+
+test('external edits at unchanged paths share the scan budget and resume in order', async (t) => {
+  const { world, binding, written } = await worldWithNotes(t, 3)
+  const [first, second] = written.map((note) => note.path).sort()
+  const initial = await scan(world, binding)
+  assert.equal(initial.complete, true)
+  // Same byte count, different timestamp. The second edit changes the lifecycle.
+  const file = vaultFile(world, first)
+  const before = await stat(file)
+  const text = await readFile(file, 'utf8')
+  await writeRaw(world, first, text.replace('正文', '修订'))
+  await utimes(file, before.atime, new Date(before.mtimeMs + 5000))
+  assert.equal((await stat(file)).size, before.size)
+  await writeRaw(world, second, '---\ntype: doc\ntitle: Old\nstatus: archived\n---\nOld\n')
+  const expected = await hashTree(world.vault)
+  const partial = await scan(world, binding, { maxNotes: 1 })
+  assert.equal(partial.complete, false)
+  assert.equal(partial.truncatedReason, 'file-budget')
+  assert.deepEqual(partial.examinedPaths, [first])
+  assert.deepEqual(
+    partial.entries.map((entry) => entry.path),
+    [first],
+  )
+  const resumed = await scan(world, binding, { maxNotes: 1 })
+  assert.equal(resumed.complete, true)
+  assert.deepEqual(resumed.examinedPaths, [second])
+  assert.match(resumed.entries.find((entry) => entry.path === first).description, /修订/)
+  assert.equal(resumed.entries.find((entry) => entry.path === second).status, 'archived')
+  assert.deepEqual((await scan(world, binding)).examinedPaths, [])
+  assert.deepEqual(await hashTree(world.vault), expected)
+})
+
+test('a prefix edit during backfill does not reset progress or certify stale data', async (t) => {
+  const { world, binding } = await worldWithNotes(t, 1)
+  const manifest = await manifestOf(world, binding)
+  const initial = await scan(world, binding, { maxNotes: 1 })
+  assert.equal(initial.complete, false)
+  const first = manifest[0]
+  await writeRaw(world, first, '---\ntype: doc\ntitle: Revised\nstatus: active\n---\nNew\n')
+  const suffix = await scan(world, binding, { maxNotes: manifest.length - 1 })
+  assert.deepEqual(suffix.examinedPaths, manifest.slice(1))
+  assert.equal(suffix.complete, false)
+  assert.equal(suffix.truncatedReason, 'file-budget')
+  assert.equal(suffix.cursor.afterPath, manifest.at(-1))
+  const repaired = await scan(world, binding, { maxNotes: 1 })
+  assert.equal(repaired.complete, true)
+  assert.deepEqual(repaired.examinedPaths, [first])
+  assert.equal(repaired.entries.find((entry) => entry.path === first).title, 'Revised')
+})
+
+test('legacy scan records without source timestamps are refreshed once within budget', async (t) => {
+  const { world, binding, written } = await worldWithNotes(t, 2)
+  await scan(world, binding)
+  const paths = written.map((note) => note.path).sort()
+  for (const path of paths) {
+    const file = curationRecordPath(world.dataRoot, binding.projectId, path)
+    const legacy = JSON.parse(await readFile(file, 'utf8'))
+    delete legacy.mtimeMs
+    delete legacy.ctimeMs
+    await writeFile(file, JSON.stringify(legacy))
+  }
+  for (const [index, path] of paths.entries()) {
+    const result = await scan(world, binding, { maxNotes: 1 })
+    assert.deepEqual(result.examinedPaths, [path])
+    assert.equal(result.complete, index === paths.length - 1)
+  }
+  assert.deepEqual((await scan(world, binding)).examinedPaths, [])
+})
+
 test('maxNotes bounds one pass and the next pass resumes without recounting', async (t) => {
   const { world, binding, written } = await worldWithNotes(t, 5)
   const manifest = await manifestOf(world, binding)
@@ -1539,4 +1637,25 @@ test('no pass changes a source-note byte', async (t) => {
   await scan(world, binding, { maxNotes: 1 })
   await scan(world, binding, { maxMs: 0 })
   assert.deepEqual(await hashTree(world.vault), before)
+})
+
+test('edits near the start cannot indefinitely starve later stale records', async (t) => {
+  const { world, binding, written } = await worldWithNotes(t, 3)
+  const [first, second, last] = written.map((note) => note.path).sort()
+  await scan(world, binding)
+  const change = async (p, n) =>
+    writeRaw(
+      world,
+      p,
+      '---\ntype: doc\ntitle: Rotation\nstatus: active\n---\n' + 'changed'.repeat(n) + '\n',
+    )
+  for (const p of [first, second, last]) await change(p, 1)
+  const seen = []
+  for (let n = 2; n <= 4; n++) {
+    await change(first, n)
+    const result = await scan(world, binding, { maxNotes: 1 })
+    seen.push(...result.examinedPaths)
+  }
+  assert.deepEqual(seen, [first, second, last])
+  assert.equal((await scan(world, binding)).complete, true)
 })

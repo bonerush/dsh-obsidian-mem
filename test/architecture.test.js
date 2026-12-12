@@ -199,6 +199,8 @@ const LAYERS = {
   // neighbours. Everything that imports the provider is above it, so the raise
   // moves nothing else.
   'retrieval-provider': 1,
+  // Shared signal projection and evidence selection depend on tokenizer and note health (L0).
+  'recall-evidence': 1,
   'prompt-recall': 3,
   'read-projection': 3,
   transaction: 3,
@@ -439,7 +441,8 @@ const BUDGETS = {
   'lib/retrieval-provider.js': 500,
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
-  'lib/prompt-recall.js': 250,
+  'lib/recall-evidence.js': 200,
+  'lib/prompt-recall.js': 200,
   'lib/read-projection.js': 200,
   'lib/recall-state.js': 175,
   'lib/tools.js': 25,
