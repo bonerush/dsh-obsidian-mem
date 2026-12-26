@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { benchmarkIdentity, isBenchmarkMain } from './bench-identity.mjs'
 
 const clean = (s) => s.replace(/\s+/gu, ' ').trim()
 const hash = (s) => createHash('sha256').update(s).digest('hex')
@@ -303,10 +304,10 @@ async function openEngine(checkout, root, i, vaultRoot) {
     dataRoot = join(root, 'data' + i)
   await mkdir(home)
   const db = await openIndex({ vaultRoot, dataRoot, home, projectId, backend: 'sqlite' })
-  await db.refresh({ rebuild: true })
   const search = (args) =>
     searchNotes(db, { ...args, engine: 'lexical', hybridContext: args.context })
   return {
+    refresh: () => db.refresh({ rebuild: true }),
     async query(q, docs) {
       const start = performance.now()
       const hits = await search({ query: q.question, scope: 'project', limit: 3 })
@@ -336,6 +337,7 @@ async function collect(batch, checkouts, offset) {
   const root = await mkdtemp(join(tmpdir(), 'mem-evidence-'))
   const vaultRoot = join(root, 'notes'),
     engines = [],
+    failures = [],
     rows = []
   try {
     await mkdir(join(vaultRoot, dir), { recursive: true })
@@ -357,8 +359,11 @@ async function collect(batch, checkouts, offset) {
       )
     }
     assert.equal(docs.size, batch.docs.length)
-    for (const [i, checkout] of checkouts.entries())
-      engines.push(await openEngine(checkout, root, i, vaultRoot))
+    for (const [i, checkout] of checkouts.entries()) {
+      const engine = await openEngine(checkout, root, i, vaultRoot)
+      engines.push(engine)
+      await engine.refresh()
+    }
     // Small batches, including one-query LongMemEval histories, have no warmup.
     if (batch.queries.length > 4)
       for (const engine of engines) {
@@ -378,11 +383,26 @@ async function collect(batch, checkouts, offset) {
         arms,
       })
     }
-    return rows
+  } catch (error) {
+    failures.push(error)
   } finally {
-    for (const engine of engines) await engine.close()
-    await rm(root, { recursive: true, force: true, maxRetries: 4 })
+    // One failing checkout must not strand another handle or obscure the original error.
+    for (const engine of engines) {
+      try {
+        await engine.close()
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    try {
+      await rm(root, { recursive: true, force: true, maxRetries: 4 })
+    } catch (error) {
+      failures.push(error)
+    }
   }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length) throw new AggregateError(failures, 'Evidence benchmark failed')
+  return rows
 }
 
 /** Offline source adapters shared by the runner and synthetic fixtures. */
@@ -449,6 +469,7 @@ async function main() {
   )
   const sha256 = sources[dataset]
   const batches = datasets[dataset](await input(dataset, file), split)
+  const identity = await benchmarkIdentity(import.meta.url, checkouts)
   let excluded = 0
   const rows = []
   for (const batch of batches) {
@@ -456,10 +477,9 @@ async function main() {
     excluded += batch.excluded ?? 0
   }
   const summary = summarize(rows, checkouts, excluded)
-  await writeFile(output, JSON.stringify({ dataset, split, sha256, summary, rows }) + '\n', {
-    flag: 'wx',
-  })
+  const report = { dataset, split, sha256, ...identity, summary, rows }
+  await writeFile(output, JSON.stringify(report) + '\n', { flag: 'wx' })
   console.log(JSON.stringify(summary))
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isBenchmarkMain(import.meta)) await main()
