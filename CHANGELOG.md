@@ -11,6 +11,15 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Changed
+
+- Reuse the follow-up passage selector for long, source-verified project notes in lexical search. Keep the original rank, admission checks and budget charge. A replacement must fit the original length and pass the source checks. Drop partial non-CJK words at its edges and recheck coverage so that cutting “disarmed” cannot create a match for “armed”. The 16,384-unit search prefix and short excerpts can still omit details. Dense and sparse ranking are unchanged.
+- Tokenize runs with Unicode character sets while preserving the existing character ranges, bigrams and word-length limit. A differential check covered all code points and 14,443 tokenization inputs on Node 22.22.2, 24.24.0 and 25.9.0.
+
+### Added
+
+- Add paired offline evidence benchmarks for LoCoMo, REALTALK, LongMemEval-S, CMRC 2018 and an answer-term diagnostic for AMA-Bench. On a replay of 1,145 LoCoMo questions after a word-boundary fix, the first three excerpts touched a labeled turn on 84 → 408 explicit searches and 66 → 361 automatic recalls. Ordered sources stayed the same. The new excerpts lost 29 and 20 previous hits respectively. The checks require separate public data files and measure visible evidence. They cannot establish real-world task completion. See `docs/validation/memory-evidence-2026-12-26.md` in the repository for the protocol and limitations.
+
 ## 3.3.0 — 2026-12-12
 
 ### Fixed
