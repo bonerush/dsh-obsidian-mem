@@ -252,6 +252,10 @@ test(
     assert.equal(init.result.protocolVersion, '2025-06-18')
     assert.deepEqual(init.result.capabilities, { tools: {} })
     assert.equal(init.result.serverInfo.name, 'dsh-obsidian-mem')
+    assert.equal(
+      init.result.serverInfo.version,
+      JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version,
+    )
     client.notify('notifications/initialized')
 
     const tools = await client.request('tools/list', {})

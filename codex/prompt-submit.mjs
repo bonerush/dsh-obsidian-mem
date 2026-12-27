@@ -116,7 +116,7 @@ export async function runHook(raw, io = {}) {
   } catch (e) {
     if (DEBUG) err.write(`obsidian-mem(prompt): recall skipped: ${e?.code ?? 'unknown'}\n`)
   } finally {
-    await memory?.services?.close?.().catch(() => {})
+    await memory?.services?.close?.({ waitForLocalWarm: true }).catch(() => {})
   }
   out.write(`${JSON.stringify(answer)}\n`)
   return answer

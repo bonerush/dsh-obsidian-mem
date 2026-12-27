@@ -1,13 +1,16 @@
 // @ts-check
 
+import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 import { executeMemoryTool } from '../lib/tool-registry.js'
 import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tool-schema.js'
 
+const manifest = new URL('../package.json', import.meta.url)
+const { name, version } = JSON.parse(readFileSync(manifest, 'utf8'))
 export const PROTOCOL_VERSION = '2025-06-18'
-export const SERVER_INFO = Object.freeze({ name: 'dsh-obsidian-mem', version: '3.0.0' })
+export const SERVER_INFO = Object.freeze({ name, version })
 export const TOOL_DESCRIPTIONS = Object.freeze({
   mem_search:
     'Search project memory and return ranked notes with their vault-relative paths. Defaults to the project bound to the current working directory; scope "global" covers Methods/ and _meta/user.md, "all" crosses projects.',
