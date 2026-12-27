@@ -33,6 +33,10 @@ release artifact. The versioning policy is in the README, under Development.
 - On the seven LoCoMo conversations in the follow-up comparison with `37a5e82`, automatic evidence hits increased from 361 to 387 out of 1,145 questions (35 gains, 9 losses), with the same 983 triggers. Manual hits increased from 408 to 433 (37 gains, 12 losses). The cost and answer checks are specific to the measured workloads. See `docs/validation/memory-frontier-2026-12-26.md` in the repository.
 - Add paired offline evidence benchmarks for LoCoMo, REALTALK, LongMemEval-S, CMRC 2018 and an answer-term diagnostic for AMA-Bench. In the first study at `37a5e82`, a replay of 1,145 LoCoMo questions after a word-boundary fix found a labeled turn in the first three excerpts on 84 → 408 explicit searches and 66 → 361 automatic recalls. Ordered sources stayed the same. The new excerpts lost 29 and 20 previous hits respectively. The checks require separate public data files and measure visible evidence. They cannot establish real-world task completion. See `docs/validation/memory-evidence-2026-12-26.md` in the repository for the protocol and limitations.
 
+### Known limitations
+
+- Better excerpts can surface outdated instructions. In 1,040 synthetic TimlMemBench governance cases, a fixed local reader explicitly recommended a flagged action in 12 cases, up from 6 on 3.3.0. These counts come from a model-assisted review of flagged outputs without human adjudication. Verify current authorization before acting. See `docs/validation/memory-frontier-followup-2026-12-27.md` and the public input manifest in `docs/validation/benchmark-sources-2026-12.json`. Experimental ranking strategies are excluded from this release.
+
 ## 3.3.0 — 2026-12-12
 
 ### Fixed
