@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 3.4.0 — 2026-12-27
+
 ### Fixed
 
 - Limit automatic embedding work to an admitted hybrid search and its eligible notes. Earlier, even a rejected search could submit unrelated passages to the configured provider. The provider remains off by default. A local synthetic test with two projects confirmed that refused searches sent no passages and a title hit prepared only the two eligible notes. New embeddings and reranking candidates are checked against disk before dispatch. Files can change after a check. Refreshes serialize within one runtime, without a new cross-process lock.
