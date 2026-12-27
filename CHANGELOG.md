@@ -11,6 +11,32 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Limit automatic embedding work to an admitted hybrid search and its eligible notes. Earlier, even a rejected search could submit unrelated passages to the configured provider. The provider remains off by default. A local synthetic test with two projects confirmed that refused searches sent no passages and a title hit prepared only the two eligible notes. New embeddings and reranking candidates are checked against disk before dispatch. Files can change after a check. Refreshes serialize within one runtime, without a new cross-process lock.
+- Keep a replacement inside its original excerpt allowance even when Unicode lowercasing changes offsets and leaves just one code point. In the dotted-I reproduction a 97-character automatic limit now yields 97 characters, down from 226. The original excerpt can still contain only an ellipsis.
+- Treat unknown note types such as `constructor` and `__proto__` as unweighted. They could turn a lexical score into a string. Sixteen SQLite regression cases cover explicit and automatic searches in both scopes, including the existing built-in weights.
+
+### Changed
+
+- Reuse the ranks and tie ordering from sparse fusion instead of sorting its result a second time. A regression test covers a tied exact alias and both rank signals.
+- Defer excerpt preparation until after source verification and selection. Count exact query matches without building a set of every word in each candidate. Break ties between improved passages using term frequency within the existing scan prefix. Large results keep a bounded alternative tied to their original source. Automatic recall withholds a batch when it detects a conflicting source identity on a known private excerpt. The checks do not authenticate arbitrary third-party search results.
+- Reuse the follow-up passage selector for long, source-verified project notes in lexical search. Keep the original rank, admission checks and budget charge. A replacement must fit the original length and pass the source checks. Drop partial non-CJK words at its edges and recheck coverage so that cutting “disarmed” cannot create a match for “armed”. The 16,384-unit search prefix and short excerpts can still omit details. Dense and sparse ranking are unchanged.
+- Tokenize runs with Unicode character sets while preserving the existing character ranges, bigrams and word-length limit. A differential check covered all code points and 14,443 tokenization inputs on Node 22.22.2, 24.24.0 and 25.9.0.
+
+### Added
+
+- Add a local, source-only Astra effort selector for development and research. It recommends a model tier for a task or a Research Workflow worker without starting it or changing application settings.
+- Add optional `mem_read(view="excerpt", around=...)` for a unique body quote. This explicitly requested read keeps the full quote or fails. It adds no automatic call. In a five-line, 1,600-code-point comparison with reading from line one, complete-turn hits rose from 234 to 561 of 1,145 LoCoMo cases and from 156 to 176 of 377 LongMemEval-S cases. When limited to the actual size of the first-page response (minimum 512), the latter fell to 85. Extra context has a variable cost. See `docs/validation/memory-context-2026-12-26.md` in the repository.
+- Record the evaluator, Node version and each source tree digest in new offline benchmark reports. The evidence runner attempts to close every index and remove temporary notes even when a refresh or another close fails. Earlier archived runs retain their original formats.
+- Add `scripts/bench-session-retrieval.mjs` for offline LongMemEval-S session retrieval in source checkouts. The two input modes matched the independent replay on all 10,000 ranked positions and 4,000 score checks, including excluded rows. With both speakers, the first five results still contained all required sessions for 370 of 470 answerable questions. With user messages only, they did so for 331 of 419. These measurements leave room for better ranking.
+- On the seven LoCoMo conversations in the follow-up comparison with `37a5e82`, automatic evidence hits increased from 361 to 387 out of 1,145 questions (35 gains, 9 losses), with the same 983 triggers. Manual hits increased from 408 to 433 (37 gains, 12 losses). The cost and answer checks are specific to the measured workloads. See `docs/validation/memory-frontier-2026-12-26.md` in the repository.
+- Add paired offline evidence benchmarks for LoCoMo, REALTALK, LongMemEval-S, CMRC 2018 and an answer-term diagnostic for AMA-Bench. In the first study at `37a5e82`, a replay of 1,145 LoCoMo questions after a word-boundary fix found a labeled turn in the first three excerpts on 84 → 408 explicit searches and 66 → 361 automatic recalls. Ordered sources stayed the same. The new excerpts lost 29 and 20 previous hits respectively. The checks require separate public data files and measure visible evidence. They cannot establish real-world task completion. See `docs/validation/memory-evidence-2026-12-26.md` in the repository for the protocol and limitations.
+
+### Known limitations
+
+- Better excerpts can surface outdated instructions. In 1,040 synthetic TimlMemBench governance cases, a fixed local reader explicitly recommended a flagged action in 12 cases, up from 6 on 3.3.0. These counts come from a model-assisted review of flagged outputs without human adjudication. Verify current authorization before acting. See `docs/validation/memory-frontier-followup-2026-12-27.md` and the public input manifest in `docs/validation/benchmark-sources-2026-12.json`. Experimental ranking strategies are excluded from this release.
+
 ## 3.3.0 — 2026-12-12
 
 ### Fixed

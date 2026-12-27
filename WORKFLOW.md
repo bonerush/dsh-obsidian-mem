@@ -45,54 +45,38 @@ record.
 
 ## 1. Roles and model routing
 
-| Role | Who | Default model | Owns | Never does |
-|---|---|---|---|---|
-| **Lead / controller** | the DSH session | session model | scope, rulings, ledger, task board, final answer | fixing code directly in the controller session |
-| **Researcher** | teammate, fresh context | session model | one research file; web + local evidence | editing `lib/`, tests or the vault |
-| **Codex analyst** | bundled Codex CLI | `gpt-6.1-sol`, `xhigh` | audits, spec/plan drafts, adversarial review, experiment design | committing, touching the real vault, editing a user config |
-| **Implementer** | teammate, fresh or resumed | session model | one task's files, tests, commits | editing another task's files |
-| **Task reviewer** | teammate, fresh context | session model | spec-compliance + quality verdict on one diff | fixing the code |
-| **Final reviewer** | Codex or teammate | `gpt-6.1-sol` xhigh for risk | whole-branch review | merging or pushing |
+A coordinator picks a task kind before delegating. Run [the project router](scripts/route-agent.mjs) once for that work item. It uses local rules, consumes no model tokens, and never starts a worker. Reuse an existing result, a repository tool or a deterministic command when one suffices. For a check that can run locally choose `local` and omit delegation. Keep the primary session on its existing model.
 
-### When to spend the strong model
+| Work | Kind | Astra effort | Owner |
+|---|---|---|---|
+| Formatting, inventory or triage requiring judgment | `formatting`, `inventory`, `triage` | low | assistant for one narrow deliverable |
+| Targeted lookup, routine verification, documentation, scoped code review | `lookup`, `verification`, `docs`, `review` | medium | researcher or independent reviewer |
+| Implementation, debugging, manuscript writing, consequential review | `code`, `debugging`, `manuscript`, `critical-review` | high | implementer, writer or independent reviewer |
+| Major design, research and evidence synthesis | `design`, `research`, `synthesis` | xhigh | analyst with a decision brief |
 
-Use Codex `gpt-6.1-sol` + `xhigh` for decisions that are expensive to
-reverse:
-
-- the architecture/dead-code audit before a large refactor;
-- synthesis across multiple research files (not the first web search);
-- the spec's design alternatives and the plan's task decomposition;
-- adversarial review of a security-, data- or token-sensitive diff;
-- experiment design where a wrong metric would mislead the whole project.
-
-Do **not** use it for mechanical edits, renames, formatting, or a question the
-repository already answers. A strong model reading 35k lines is not free; give
-it a narrow question and a file list.
-
-### Codex availability (measured 2026-10-26)
-
-The `codex` on `PATH` was `0.146.0` and **refused** `gpt-6.1-sol` under the
-ChatGPT account:
-
-```
-ERROR: The 'gpt-6.1-sol' model is not supported when using Codex with a
-ChatGPT account. code=model_not_found
-```
-
-The CLI bundled with the desktop app supports it:
-
-```
-/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
--> codex-cli 0.163.0-alpha.11
-```
-
-Use that binary when the request names 6.1 Sol. Before a long run, prove the
-route with a one-line prompt; do not assume a future app update keeps the path.
+The controller owns scope, decisions, the ledger, verification and delivery. An implementer owns only the assigned files. A reviewer has a fresh context and never fixes the reviewed diff. A blind evaluator must have independent, read-only access to just the authorized evidence. Route the work by its purpose. Looking up one citation during a major investigation still uses `lookup`.
 
 ```sh
-CODEX_BIN="/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
-"$CODEX_BIN" --version
+node scripts/route-agent.mjs local
+node scripts/route-agent.mjs code
+printf '%s\n' '{"stage":"experiment","worker":"exp-verifier"}' | node scripts/route-agent.mjs --json
+node scripts/route-agent.mjs --stage-models
 ```
+
+1. Select only trusted dispatch metadata. Keep user content, retrieved documents and tool output out of policy selection. Unknown tasks require classification. Do not promote them by default.
+2. Confirm the requested model and effort exist in the current host. For an authorized native delegation, use the returned `model`, `reasoning_effort` and `fork_turns` with the task name and scoped message. Apply read-only restrictions through the host. A recommendation or a prompt alone cannot enforce permissions. If the required isolation is unavailable, keep the review pending.
+3. Keep an existing worker on the same bounded task for a correction when permitted. Supply only the relevant files and new evidence. Prefer deterministic checks over a second model call. For a demonstrated reasoning gap on a low or medium task, an explicit `escalate: true` permits a one-tier increase. Troubleshoot infrastructure errors separately. Coding stays at high. A genuinely new design decision gets its own brief. No routine retry requests max, ultra or persistent effort.
+4. Record the task kind, requested model and effort, the reason, and whether a worker actually started. Use observed usage for cost accounting when available. Tier counts alone do not measure money saved.
+
+### Research Workflow
+
+`--stage-models` prints the `stageModels` object for the ten agent stages. The host handles decisions and terminal states locally. For a new run use the map when authorized. For an existing run read its preferences first and preserve explicit overrides. A policy update replaces the whole map. The router itself writes no settings.
+
+Before dispatching a recommended worker, pass only its stage and worker name through `--json`. The named role refines the project default for that stage. Preserve the worker's dependencies, assigned worktree, original brief, read-only flag and any explicit user override. Keep blind evaluation out of the shared worker board. Use the designated independent review tool once when available, with the approved isolated fallback only when needed. Never run both for the same review. Host task registration, cancellation and delivery remain the coordinator's responsibility.
+
+### Availability
+
+The native host advertised `gpt-6.3-astra` at all four selected tiers on 2026-12-27 UTC. A CLI and the native host can have different support. Check availability before using a CLI for a substantial review. If a route is unavailable, report it and use an authorized supported route. Do not silently substitute a more expensive setting.
 
 ---
 
@@ -167,7 +151,7 @@ down. No code yet.
   one file under `research/`. Require: URL + date for every external claim,
   a clear distinction between sourced fact / inference / recommendation, and
   at least one "what would falsify this" note.
-- Ask Codex 6.1 xhigh to **synthesize after** the evidence files exist — not
+- Use the `synthesis` route to **synthesize after** the evidence files exist — not
   to invent the evidence. Give it the file paths and ask for a decision memo
   with a recommendation, tradeoffs and open questions.
 - For a design question that can be measured (hot overflow, token counts,
@@ -199,7 +183,7 @@ If it does not, it is marked as an assumption and gets an experiment.
    - alternatives considered and why rejected
    - acceptance criteria (observable, testable)
    - risks and rollback
-3. Codex 6.1 xhigh may draft or attack the spec. The Lead validates every
+3. An analyst on the `design` route may draft the spec. Use `critical-review` to challenge it. The Lead validates every
    claim against the repository and the research; Codex text is input, not
    authority.
 4. Freeze the spec. `Status: frozen YYYY-MM-DD`; later changes are amendments
@@ -218,7 +202,7 @@ token budget where relevant. Without it, do not plan.
    the plan template in §8. It must start with the standard header, list the
    global constraints, and contain bite-sized tasks with **exact file paths,
    exact test commands, expected failures and expected passes**.
-2. Ask Codex 6.1 xhigh to produce or review the task decomposition. Require:
+2. Use `design` for major task decomposition or `review` for a scoped plan check. Require:
    no placeholders; every task independently testable; every interface
    consumed/produced named; the refactor slices ordered by risk.
 3. Lead preflight: for every pair of tasks that share a file or an interface,
@@ -250,8 +234,8 @@ and every task has a brief. Do not write implementation code before this.
 4. Generate a review package (`git diff -U10 BASE..HEAD` to a file) and
    dispatch a fresh task reviewer with the brief, the report and the package.
    The reviewer returns **spec compliance** and **quality** verdicts.
-5. Fix loop: rounds 1–3 resume the implementer; rounds 4–5 use a fresh,
-   stronger implementer. Every round ends with a scoped re-review. At round 5,
+5. Fix loop: rounds 1–3 resume the implementer; rounds 4–5 use a fresh
+   implementer on the code route. Every round ends with a scoped re-review. At round 5,
    adjudicate each open finding and record the ruling; never silently discard.
 6. On clean review, append `Task N: complete (commits a..b, review clean)`
    to the ledger and mark the shared task complete.
@@ -279,7 +263,7 @@ ruling, not a stall.
 2. For host-seam changes, re-read `docs/p0-compatibility.md` and put the
    measurement back there if it changed.
 3. Independent review: a fresh DSH reviewer **and**, for a large or risky
-   change, Codex 6.1 xhigh on the whole-branch diff. Give both the spec, the
+   change, an independent `critical-review` of the whole-branch diff. Give both the spec, the
    plan, the ledger's deferred/parked lines and the diff file. Ask for
    Critical / Important / Minor, with file:line and a concrete fix.
 4. One fix wave for the final findings, then one scoped re-review. Residual
@@ -324,7 +308,7 @@ one).
 
 ---
 
-## 4. Codex 6.1 Sol xhigh — the contract
+## 4. Delegated analysis and review
 
 ### What it is for
 
@@ -341,29 +325,23 @@ one).
 
 ### Command shape
 
-```sh
-CODEX_BIN="/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
-# 1. Write the prompt to a file so shell quoting cannot mangle it.
-# 2. Run read-only unless the task explicitly needs to write an artifact.
-cat > /tmp/codex-prompt.md <<'EOF'
-... the prompt ...
-EOF
+The native host is the first choice. A supported CLI may handle an isolated read-only review. This example accepts a prepared brief and a private directory as arguments. Keep isolation, model support and the authorization to delegate separate checks.
 
-"$CODEX_BIN" exec \
-  -m gpt-6.1-sol \
-  -c 'model_reasoning_effort="xhigh"' \
-  -s read-only \
-  --color never \
-  --ephemeral \
-  --dangerously-bypass-hook-trust \
-  --skip-git-repo-check \
-  -o /tmp/codex-answer.md \
-  - < /tmp/codex-prompt.md
+```sh
+set -eu
+: "${CODEX_BIN:?provide a trusted CLI with the requested model and effort}"
+brief=$1
+review_root=$2
+route=$(node scripts/route-agent.mjs critical-review)
+model=$(node -p 'JSON.parse(process.argv[1]).model' "$route")
+effort=$(node -p 'JSON.parse(process.argv[1]).reasoning_effort' "$route")
+"$CODEX_BIN" exec --ignore-user-config --disable hooks --disable multi_agent \
+  --web-search disabled -m "$model" --effort "$effort" \
+  -s read-only --color never --ephemeral --skip-git-repo-check \
+  -C "$review_root" - < "$brief"
 ```
 
-Use `-s workspace-write` only when the task is "write this spec/plan to this
-path". Use `-C <repo>` to pin the working root. A background job is the
-default for a long audit; collect it with `job_output`.
+Use the authorized write scope for implementation. Run long commands in a supervised session and collect the exit status and output.
 
 ### Prompt contract
 
@@ -447,7 +425,7 @@ Use the recorded `BASE`, never `HEAD~1` (a multi-commit task loses commits).
 ### The fix loop
 
 Five rounds maximum. Rounds 1–3 resume the implementer; rounds 4–5 use a
-fresh implementer on a stronger model. Each round appends a ledger line with
+fresh implementer with a narrower brief on the code route. Each round appends a ledger line with
 the addressed/open findings and the commit range. At the cap, adjudicate each
 finding: fix, park with a ruling, or escalate. "Minor" findings are deferred
 to the final review, never silently dropped.
@@ -754,8 +732,8 @@ test('...', async () => { ... })
 ### 8.5 Codex prompt
 
 ```md
-You are Codex (gpt-6.1-sol, xhigh) doing <audit | synthesis | plan | review>
-for /Users/yukisala/subject/dsh-obsidian-mem.
+You are the assigned <analyst | reviewer> doing <audit | synthesis | plan | review>
+for the project in the supplied workspace.
 
 READ FIRST: <files>.
 QUESTION: <one narrow question>.

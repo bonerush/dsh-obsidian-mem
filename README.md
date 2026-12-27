@@ -75,7 +75,19 @@ Explicitly unmeasured: live trigger rate, the real effect of the 900-code-point 
 
 **Keeping notes current.** An old embedding cannot support a modified file. Curation recalculates due reminders by date, checks timestamps and size in batches, and rereads changes within the existing budget. When automatic review is enabled, pending candidates take turns. A proposed replacement attributed to the user without a supporting user event becomes an inference for human review. Navigation pages and automatic summaries leave room for notes in automatic recall and remain searchable manually. Settings stay the same. An HTTP 504 now triggers the existing timeout handling for embedding batches. Retrying smaller batches can increase cold start time. A timeout on a single text stops the attempt.
 
+**Finding the relevant lines.** A release note might mention a rollout in its introduction and give the rollback retention period much later. In a lexical project search, the plugin can show the later passage if it contains more distinct terms from your question. It looks within the first 16,384 UTF-16 units of the verified body. When several better passages tie for the most matches, terms that occur less often in this part of the note carry more weight. A replacement is a continuous excerpt with whitespace folded, capped at 120 code points and the length of the original excerpt. Before using it, the plugin removes partial non-CJK words at its edges and checks the match again. Exact phrase hits and dedicated follow-ups keep their existing handling. A passage can omit a qualification, an exception or the end of a value. Check the source with `mem_read` before acting on it.
+
+**Read around a quote.** Suppose an excerpt says “The Pine trial held out whole batches” and you need the threshold in the next sentence. Call `mem_read(path=hit.path, view="excerpt", around="The Pine trial held out whole batches", maxLines=5, maxChars=1600)`. This optional second read spends additional context. Use `fromLine=1` when the opening lines are enough.
+
+Copy a unique passage from the body, omitting any added title and display ellipses. Allow up to 512 code points in the argument and 8 to 160 after trimming and collapsing whitespace. Case and punctuation must match. Omit `section` and `fromLine`. The tool refuses missing or ambiguous quotes, parse failures and results too small to contain the whole quote. Check the current hash, status and scope. A historical record alone cannot authorize an action today. The first and last lines may be partial. These reads return an empty table of contents and no continuation hint. The `maxChars` limit applies to compact JSON. Client indentation and protocol wrapping cost extra.
+
+**What the search keeps.** With the default configuration the vector provider is off and project search uses the lexical engine. The plugin checks the source files before selecting results and prepares display text only for the hits it returns. For a long body it can keep a short, private alternative without keeping that whole body alive. Automatic recall still uses the original excerpt to check eligibility and reserve space. If the source identity on a result carrying this private alternative has changed, the plugin withholds that batch. Run a fresh search to retrieve the current version.
+
+**When the optional vector provider runs.** A rejected search does not start embedding work. A valid search can prepare passages in the background even when a title match answers it immediately. The search scope, note type and history filters limit which passages are eligible. Choosing all projects or including history can widen this set. The plugin checks each source again before sending new passages or reranking candidates. The first weak query may still use lexical results while the cache warms.
+
 For an offline check, run `node scripts/bench-recall.mjs --lexical`. Only run `node scripts/bench-recall.mjs --embed sample.json` if you want to send the built-in synthetic texts to the loopback Qwen service on port 8790. Use `node scripts/bench-recall.mjs --replay sample.json [checkout]` to compare revisions on the same vectors.
+
+From a source checkout, run `node scripts/bench-session-retrieval.mjs longmemeval_s_cleaned.json results.json . both` with the original [LongMemEval-S data](https://github.com/xiaowu0162/LongMemEval) and a new output path. This checks how often the first five or ten results include any or all required sessions. Use `user` for the user-only protocol. To check which evidence appears in excerpts, use `scripts/bench-evidence.mjs`. Neither check scores generated answers.
 
 ### 3. Failure memory: only grows from "three hard failures in one turn plus a later success or explanation"
 
@@ -260,7 +272,7 @@ sequenceDiagram
 
 ### Layers
 
-`lib/` has 103 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
+`lib/` has 104 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
 ### Three entry points
 

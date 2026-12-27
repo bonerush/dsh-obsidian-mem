@@ -98,6 +98,7 @@ const LAYERS = {
   // route resolve zh/en here. The two browser assets cannot import it — each is
   // served standalone — so they inline the same primary-subtag rule instead.
   locale: 0,
+  'read-anchor': 0,
   'markdown-sections': 0,
   'graph-activity': 0,
   'graph-route': 1,
