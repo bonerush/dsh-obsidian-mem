@@ -34,6 +34,7 @@
     "lib/paths.js",
     "lib/pointer.js",
     "lib/prompt-recall.js",
+    "lib/read-anchor.js",
     "lib/read-projection.js",
     "lib/recall-cues.js",
     "lib/recall-focus.js",
