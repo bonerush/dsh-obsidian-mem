@@ -83,6 +83,8 @@ Copy a unique passage from the body, omitting any added title and display ellips
 
 **What the search keeps.** With the default configuration the vector provider is off and project search uses the lexical engine. The plugin checks the source files before selecting results and prepares display text only for the hits it returns. For a long body it can keep a short, private alternative without keeping that whole body alive. Automatic recall still uses the original excerpt to check eligibility and reserve space. If the source identity on a result carrying this private alternative has changed, the plugin withholds that batch. Run a fresh search to retrieve the current version.
 
+**When the optional vector provider runs.** A rejected search does not start embedding work. A valid search can prepare passages in the background even when a title match answers it immediately. The search scope, note type and history filters limit which passages are eligible. Choosing all projects or including history can widen this set. The plugin checks each source again before sending new passages or reranking candidates. The first weak query may still use lexical results while the cache warms.
+
 For an offline check, run `node scripts/bench-recall.mjs --lexical`. Only run `node scripts/bench-recall.mjs --embed sample.json` if you want to send the built-in synthetic texts to the loopback Qwen service on port 8790. Use `node scripts/bench-recall.mjs --replay sample.json [checkout]` to compare revisions on the same vectors.
 
 From a source checkout, run `node scripts/bench-session-retrieval.mjs longmemeval_s_cleaned.json results.json . both` with the original [LongMemEval-S data](https://github.com/xiaowu0162/LongMemEval) and a new output path. This checks how often the first five or ten results include any or all required sessions. Use `user` for the user-only protocol. To check which evidence appears in excerpts, use `scripts/bench-evidence.mjs`. Neither check scores generated answers.
@@ -270,7 +272,7 @@ sequenceDiagram
 
 ### Layers
 
-`lib/` has 103 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
+`lib/` has 104 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
 ### Three entry points
 

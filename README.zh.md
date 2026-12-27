@@ -83,6 +83,8 @@
 
 **检索会保留什么。** 默认配置下向量服务关闭，项目搜索使用词法引擎。插件先核验候选文件，再为最终返回的结果生成展示文本。对于长笔记，插件可以只保留一小段内部备用摘录，避免结果一直占用整篇正文的内存。自动引用仍按原摘录判断资格和预留空间。若携带备用摘录的结果被改动了来源信息，插件会暂停展示这一批结果。重新搜索即可获取当前版本。
 
+**什么时候会调用可选的向量服务。** 被拒绝的搜索不会启动向量预热。有效搜索即使直接命中标题，也可能在后台准备后续查询所需的片段。搜索范围、笔记类型和历史筛选条件共同决定哪些片段可用。选择所有项目或包含历史会扩大范围。发送新片段和提交重排候选前，插件会再次核验来源。缓存尚未就绪时，首次弱匹配查询仍可能返回词法结果。
+
 离线验证可运行 `node scripts/bench-recall.mjs --lexical`。仅在希望把内置合成文本发给本机 8790 端口的 Qwen 服务时运行 `node scripts/bench-recall.mjs --embed sample.json`。随后用 `node scripts/bench-recall.mjs --replay sample.json [代码目录]` 在不同版本间重放同一批向量。
 
 在源码目录中，用 [LongMemEval-S 原始数据](https://github.com/xiaowu0162/LongMemEval)和一个未占用的输出路径运行 `node scripts/bench-session-retrieval.mjs longmemeval_s_cleaned.json results.json . both`，可以分别检查前五或前十条结果中找到至少一个、找齐全部所需会话的比例。把 `both` 换成 `user` 可以只用用户发言检索。要检查摘录里实际展示了哪些证据，可用 `scripts/bench-evidence.mjs`。这两项检查都不评价模型生成的答案。
@@ -270,7 +272,7 @@ sequenceDiagram
 
 ### 分层
 
-`lib/` 有 103 个模块，按 L0–L12 分层，依赖只能向下：入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
+`lib/` 有 104 个模块，按 L0–L12 分层，依赖只能向下：入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
 
 ### 三个入口
 

@@ -363,6 +363,7 @@ test('M2: path-aware links + PPR multi-hop propagation + post-PPR SHA-256 read-b
   )
 
   const index = await openIndex({
+    projectId: binding.projectId,
     vaultRoot: world.vault,
     dataRoot: world.dataRoot,
     home: world.home,
