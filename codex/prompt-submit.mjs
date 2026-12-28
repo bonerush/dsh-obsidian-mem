@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 import { readPrivateJson, writePrivateJsonAtomic } from '../lib/private-state.js'
 import { promptRecall } from '../lib/prompt-recall.js'
-import { refusesMemoryLookup } from '../lib/recall-intent.js'
+import { requestIntent } from '../lib/recall-cues.js'
 import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
 import { readHookStdin } from '../lib/session-planner.js'
 import { containsCredential, looksInjected } from '../lib/user-source.js'
@@ -23,7 +23,7 @@ const canRecall = (text) =>
   typeof text === 'string' &&
   !containsCredential(text) &&
   !looksInjected(text) &&
-  !refusesMemoryLookup(text)
+  !requestIntent(text).refused
 const statePath = (root, id) =>
   join(root, 'prompt-recall', `${createHash('sha256').update(id).digest('hex')}.json`)
 

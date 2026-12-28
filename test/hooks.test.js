@@ -2454,6 +2454,73 @@ test('an explicit refusal skips the entire recall cycle until a genuine new requ
   assert.match(searches[1], /bash/, 'new failures still trigger recall')
 })
 
+const quotedAurora = (length) => '“' + 'Check Aurora. '.repeat(200).slice(0, length - 2) + '”'
+const automatic = '<environment_context>automatic context</environment_context>'
+for (const [name, ...texts] of [
+  ['exactly 2400 units', quotedAurora(2400)],
+  ['past 2400 units', quotedAurora(2401)],
+  ['single curly quotation', '‘' + 'Check Aurora. '.repeat(200) + '’'],
+  ['multiple lines', '“Check Aurora.\nReview prior invoice.”'],
+  ['fenced sample', '```text\nLook up Aurora.\n```'],
+  ['quotation and injected context', '“Check Aurora.”', automatic],
+  ['separate quotations', '“Check Aurora.”', '“Review prior invoice.”'],
+]) {
+  test(`quoted data cannot end a refusal: ${name}`, async (t) => {
+    const h = bed(t)
+    const agent = h.start()
+    const step = (...messages) => h.preStep(agent, undefined, undefined, { messages })
+    await step(claimedText('Do not consult project notes.'))
+    assert.deepEqual(recalled(await step(...texts.map((text) => claimedText(text)))), [])
+    assert.deepEqual(h.calls.resolveBinding, [])
+  })
+}
+
+for (const [name, ...texts] of [
+  ['a long blockquote', '> ' + 'Check Aurora. '.repeat(200) + '\nCheck Harbor.'],
+  ['a separate injected message', automatic, 'Check Harbor.'],
+  ['a separate quotation', '“Check Aurora.\nReview prior invoice.”', 'Check Harbor.'],
+]) {
+  test(`a new request resumes recall after ${name}`, async (t) => {
+    const queries = []
+    const h = bed(t, {
+      search: async ({ query }) => {
+        queries.push(query)
+        return []
+      },
+    })
+    const agent = h.start()
+    const step = (...messages) => h.preStep(agent, undefined, undefined, { messages })
+    await step(claimedText('Do not consult project notes.'))
+    await step(...texts.map((text) => claimedText(text)))
+    assert.deepEqual(queries, ['Check Harbor.'])
+    assert.equal(h.calls.buildBrief.length, 1)
+  })
+}
+
+test('a refusal cannot be hidden between quotes from different messages', async (t) => {
+  const h = bed(t)
+  const messages = ['“Check Aurora.', 'Do not consult project notes.', 'Review taxes.”']
+  const decision = await h.preStep(h.start(), undefined, undefined, {
+    messages: messages.map((text) => claimedText(text)),
+  })
+  assert.deepEqual(recalled(decision), [])
+  assert.deepEqual(h.calls.resolveBinding, [])
+})
+
+test('parenthesized Chinese refusals prevent even binding resolution', async (t) => {
+  for (const text of [
+    '核对 Aurora。请不要查询过去的记录（只使用本次的输入）。',
+    '不要查历史(谢谢)。',
+  ]) {
+    const h = bed(t)
+    const decision = await h.preStep(h.start(), undefined, undefined, {
+      messages: [claimedText(text)],
+    })
+    assert.deepEqual(recalled(decision), [])
+    assert.deepEqual(h.calls.resolveBinding, [])
+  }
+})
+
 test('an apostrophe in an earlier quotation cannot hide a later refusal', async (t) => {
   const searches = []
   const h = bed(t, {
@@ -2542,6 +2609,10 @@ test('quoted refusals, transformations and narrow exclusions do not veto the bri
     claimedText('Translate “Please do not look up past records.” into Chinese'),
     claimedText("Translate 'Please do not look up past records.' into Chinese."),
     claimedText('Why do we never consult project notes?'),
+    claimedText('Check Aurora. Is it true that we do not look up past records?'),
+    claimedText('Do not use "Aurora" notes. Check Quartz invoices.'),
+    claimedText('Check Aurora.\n```text\nDo not look up past records.\n```'),
+    claimedText(`Translate “${'text '.repeat(500)}\nDo not look up past records.\n” into Chinese.`),
     claimedText('Do not ignore project notes. Check Aurora.'),
     claimedText('> Do not look up past records.'),
     claimedText('Do not cite this note. Check Aurora.'),

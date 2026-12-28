@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openIndex } from '../lib/index-db.js'
 import { promptRecall } from '../lib/prompt-recall.js'
+import { requestIntent } from '../lib/recall-cues.js'
 import { refusesMemoryLookup } from '../lib/recall-intent.js'
 import { serializeRecallTracker, hydrateRecallTracker } from '../lib/recall-state.js'
 import { searchNotes } from '../lib/search.js'
@@ -645,6 +646,11 @@ for (const [name, clause] of [
   ['parenthetical modifier', 'Do not look up past records (please).'],
   ['short English refusal', 'Do not use past history.'],
   ['short Chinese refusal', '不要查历史。'],
+  ['full-width modifier', '请不要查询过去的记录（只使用本次的输入）。'],
+  ['parenthesized thanks', '不要查历史(谢谢)。'],
+  ['after a long quote', `“${padding}\n${padding}” Do not consult project notes.`],
+  ['after a fence', '\n```text\nCheck Aurora.\n```\nDo not consult project notes.'],
+  ['direct second person instruction', 'You do not look up past records.'],
   ['direct never instruction', 'Never consult project notes.'],
 ]) {
   test(`a direct refusal prevents the search for a named note: ${name}`, async (t) => {
@@ -653,12 +659,17 @@ for (const [name, clause] of [
     const result = await d.ask(prompt)
     assert.equal(d.calls.length, 0)
     assert.equal(result, '')
-    assert.equal(refusesMemoryLookup(prompt), true)
+    assert.equal(requestIntent(prompt).refused, true)
   })
 }
 
 for (const [name, clause] of [
   ['history question', 'Why do we never consult project notes?'],
+  ['explicit subject', 'Is it true that we do not look up past records?'],
+  ['question about notes', 'Is it true that we do not consult project notes?'],
+  ['fenced example', '\n```text\nDo not look up past records.\n```'],
+  ['tilde fence', '\n~~~\nDo not consult project notes.\n~~~'],
+  ['multiline quotation', `She wrote “${padding}\nDo not consult project notes.\n${padding}”`],
   ['quoted instruction', 'She wrote “Do not consult project notes.”'],
   ['long quotation', `She wrote “Do not consult project notes. ${padding}”`],
   ['quoted modifier', 'She wrote “Do not look up past records (please).”'],
@@ -669,7 +680,7 @@ for (const [name, clause] of [
     const prompt = `${start}. ${clause}`
     await d.ask(prompt)
     assert.equal(d.calls.length, 1)
-    assert.equal(refusesMemoryLookup(prompt), false)
+    assert.equal(requestIntent(prompt).refused, false)
   })
 }
 
@@ -694,6 +705,7 @@ test('questions about history and unrelated restrictions still retrieve the name
   for (const prompt of [
     'What is the history of Quartz invoices?',
     'Do not use the history command. Check Quartz invoices.',
+    'Do not use "Aurora" notes. Check Quartz invoices.',
     'Do not delete the notes. Check Quartz invoices.',
     '别删除历史记录，核对 Quartz invoices。',
   ]) {
