@@ -51,6 +51,7 @@ test('prepareCheckout and installPlugin write runnable plugin bundles passing --
     join(PLUGIN_SOURCE_DIR, 'hooks.json'),
     join(PLUGIN_SOURCE_DIR, 'sidecars', 'memory-panel', 'main.mjs'),
     join(PLUGIN_SOURCE_DIR, 'skills', 'obsidian-mem', 'SKILL.md'),
+    join(PLUGIN_SOURCE_DIR, 'skills', 'obsidian-mem', 'references', 'protocol.md'),
   ]
   const snapshots = await Promise.all(
     checkoutTargets.map(async (target) => {
@@ -114,6 +115,13 @@ test('prepareCheckout and installPlugin write runnable plugin bundles passing --
       'utf8',
     )
     assert.equal(installedSkill, canonicalSkill)
+    const reference = 'skills/obsidian-mem/references/protocol.md'
+    const deployed = join(targetDir, reference)
+    assert.deepEqual(await fs.readFile(deployed), await fs.readFile(join(REPO, reference)))
+    await fs.writeFile(deployed, '# stale')
+    assert.ok((await problems({ targetDir })).some((line) => line.includes('protocol.md')))
+    await fs.rm(deployed)
+    assert.ok((await problems({ targetDir })).some((line) => line.includes('protocol.md')))
 
     const installedRules = await fs.readFile(join(targetDir, 'rules', 'AGENTS.md'), 'utf8')
     assert.match(installedRules, /习惯：/)

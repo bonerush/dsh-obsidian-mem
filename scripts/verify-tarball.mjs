@@ -36,6 +36,7 @@ export const REQUIRED_ENTRIES = [
   ['package/lib/graph-worker.js', 'the graph force simulator'],
   ['package/lib/graph-worker.LICENSE', 'the bundled D3 license notices'],
   ['package/skills/obsidian-mem/SKILL.md', 'the portable methodology skill'],
+  ['package/skills/obsidian-mem/references/protocol.md', 'the on-demand memory protocol'],
   ['package/cordis.patch.yml', 'the bundle patch that mounts the row'],
   ['package/dsh.plugin.json', 'the ecosystem metadata'],
   ['package/README.md', 'the English half of the documentation pair'],

@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Changed
+
+- Keep routine project recall in a short skill entry. The complete binding, writing, recovery, review and maintenance procedures now live in the adjacent `references/protocol.md`. DSH, Codex and Antigravity carry the same files. Deploy them together. Codex preparation checks both files against their sources. If a required section cannot be read, stop before that operation. The retrieval workflow still checks weak matches and treats unresolved conflicts as questions for the user. No hooks, credentials or vault settings change. Effectiveness on open-ended writing tasks is unverified.
+
 ## 3.4.0 — 2026-12-27
 
 ### Fixed

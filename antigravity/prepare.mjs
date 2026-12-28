@@ -25,12 +25,13 @@ export const ALLOWED_PLUGIN_KEYS = new Set([
 ])
 export const CANONICAL_SKILL_PATH = join(REPO, 'skills', 'obsidian-mem', 'SKILL.md')
 export const BUNDLED_SKILL_REL = join('skills', 'obsidian-mem', 'SKILL.md')
+const SKILL_FILES = [BUNDLED_SKILL_REL, 'skills/obsidian-mem/references/protocol.md']
 const STATIC_ASSETS = [
   'plugin.json',
   'README.md',
   'assets/logo.svg',
   'rules/AGENTS.md',
-  'skills/obsidian-mem/SKILL.md',
+  ...SKILL_FILES,
   'sidecars/memory-panel/package.json',
   'sidecars/memory-panel/sidecar.json',
 ]
@@ -87,17 +88,11 @@ export function sidecarMainSource({ panelHostPath = join(HERE, 'panel-host.mjs')
 
 async function writeGeneratedFiles(targetDir, options = {}) {
   await fs.mkdir(join(targetDir, 'sidecars', 'memory-panel'), { recursive: true })
+  const config = (name, value) =>
+    fs.writeFile(join(targetDir, name), JSON.stringify(value, null, 2) + '\n')
   await Promise.all([
-    fs.writeFile(
-      join(targetDir, 'mcp_config.json'),
-      `${JSON.stringify(mcpConfig(options), null, 2)}\n`,
-      'utf8',
-    ),
-    fs.writeFile(
-      join(targetDir, 'hooks.json'),
-      `${JSON.stringify(hooksConfig(options), null, 2)}\n`,
-      'utf8',
-    ),
+    config('mcp_config.json', mcpConfig(options)),
+    config('hooks.json', hooksConfig(options)),
     fs.writeFile(
       join(targetDir, 'sidecars', 'memory-panel', 'main.mjs'),
       sidecarMainSource(options),
@@ -107,12 +102,14 @@ async function writeGeneratedFiles(targetDir, options = {}) {
 }
 
 async function syncCanonicalSkill(targetDir) {
-  if (!existsSync(CANONICAL_SKILL_PATH)) return
-  const dest = join(targetDir, BUNDLED_SKILL_REL)
-  await fs.mkdir(dirname(dest), { recursive: true })
-  const canonical = await fs.readFile(CANONICAL_SKILL_PATH, 'utf8')
-  if (!existsSync(dest) || (await fs.readFile(dest, 'utf8')) !== canonical) {
-    await fs.writeFile(dest, canonical, 'utf8')
+  for (const rel of SKILL_FILES) {
+    const src = join(REPO, rel)
+    if (!existsSync(src)) continue
+    const dest = join(targetDir, rel)
+    const bytes = await fs.readFile(src)
+    if (existsSync(dest) && bytes.equals(await fs.readFile(dest))) continue
+    await fs.mkdir(dirname(dest), { recursive: true })
+    await fs.writeFile(dest, bytes)
   }
 }
 
@@ -152,13 +149,12 @@ export async function problems({ targetDir = PLUGIN_SOURCE_DIR } = {}) {
   ]) {
     if (!existsSync(join(dir, rel))) found.push(`missing required file: ${rel}`)
   }
-  if (existsSync(CANONICAL_SKILL_PATH) && existsSync(join(dir, BUNDLED_SKILL_REL))) {
-    const [canon, bundled] = await Promise.all([
-      fs.readFile(CANONICAL_SKILL_PATH, 'utf8'),
-      fs.readFile(join(dir, BUNDLED_SKILL_REL), 'utf8'),
-    ])
-    if (bundled !== canon)
-      found.push(`${BUNDLED_SKILL_REL} is out of sync with skills/obsidian-mem/SKILL.md`)
+  for (const rel of SKILL_FILES) {
+    const src = join(REPO, rel),
+      dest = join(dir, rel)
+    if (!existsSync(src) || !existsSync(dest)) continue
+    if (!(await fs.readFile(src)).equals(await fs.readFile(dest)))
+      found.push('bundled skill is out of sync with ' + rel)
   }
   const checkJson = async (rel, badPrefix, inspect) => {
     try {

@@ -18,7 +18,15 @@
 // no test writes under `~/.codex` or into the user's vault.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -378,6 +386,24 @@ test(
   },
 )
 
+test('Codex refuses an incomplete or altered skill before generating configuration', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'codex-skill-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const files = ['SKILL.md', 'references/protocol.md']
+  mkdirSync(join(dir, 'references'))
+  for (const file of files) {
+    const path = join(dir, file)
+    const bytes = readFileSync(join(REPO, 'skills', 'obsidian-mem', file))
+    assert.ok(problems(dir).some((s) => s.includes(path)))
+    writeFileSync(path, '')
+    assert.ok(problems(dir).some((s) => s.includes(path)))
+    writeFileSync(path, Buffer.concat([bytes, Buffer.from('x')]))
+    assert.ok(problems(dir).some((s) => s.includes(path)))
+    writeFileSync(path, bytes)
+  }
+  assert.deepEqual(problems(dir), [])
+})
+
 test('the marketplace plugin is complete, and its generated .mcp.json matches the generator', () => {
   // A plugin missing its skill or its MCP declaration installs into Codex and does
   // nothing, which is worse than not installing: `prepare.mjs` refuses to run and
@@ -389,6 +415,8 @@ test('the marketplace plugin is complete, and its generated .mcp.json matches th
     true,
     'the plugin must ship the skill',
   )
+  const protocol = 'skills/obsidian-mem/references/protocol.md'
+  assert.deepEqual(readFileSync(join(plugin, protocol)), readFileSync(join(REPO, protocol)))
   const marketplace = JSON.parse(
     readFileSync(
       join(REPO, 'codex', 'marketplace', '.agents', 'plugins', 'marketplace.json'),

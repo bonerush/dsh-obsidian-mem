@@ -12,7 +12,7 @@ const REPO = resolve(HERE, '..')
 const PLUGIN = join(HERE, 'marketplace', 'plugins', 'dsh-obsidian-mem')
 const MCP_FILE = join(PLUGIN, '.mcp.json')
 const HOOKS_FILE = join(PLUGIN, 'hooks', 'hooks.json')
-const SKILL_FILE = join(PLUGIN, 'skills', 'obsidian-mem', 'SKILL.md')
+const SKILL = join('skills', 'obsidian-mem')
 const ENV_VARS = [
   'HOME',
   'USERPROFILE',
@@ -48,31 +48,34 @@ export function hooksConfig() {
       ? `node "${path}"`
       : `node '${path.replaceAll("'", "'\\''")}'`
   }
-  const hook = (file, timeout, statusMessage) => ({
-    type: 'command',
-    command: command(file),
-    timeout,
-    statusMessage,
-  })
+  const hook = (file, timeout, statusMessage) => [
+    { type: 'command', command: command(file), timeout, statusMessage },
+  ]
   return {
     hooks: {
       SessionStart: [
         {
           matcher: '*',
-          hooks: [hook('session-start.mjs', 15, 'obsidian-mem: recalling project memory')],
+          hooks: hook('session-start.mjs', 15, 'obsidian-mem: recalling project memory'),
         },
       ],
       UserPromptSubmit: [
-        { hooks: [hook('prompt-submit.mjs', 15, 'obsidian-mem: finding relevant project notes')] },
+        { hooks: hook('prompt-submit.mjs', 15, 'obsidian-mem: finding relevant project notes') },
       ],
-      Stop: [{ hooks: [hook('stop.mjs', 10, 'obsidian-mem: capturing the finished turn')] }],
+      Stop: [{ hooks: hook('stop.mjs', 10, 'obsidian-mem: capturing the finished turn') }],
     },
   }
 }
 
-export function problems() {
+export function problems(skillDir = join(PLUGIN, SKILL)) {
   const found = []
-  if (!existsSync(SKILL_FILE)) found.push(`missing skill: ${SKILL_FILE}`)
+  for (const file of ['SKILL.md', 'references/protocol.md']) {
+    const path = join(skillDir, file)
+    const source = join(REPO, SKILL, file)
+    if (!existsSync(source)) found.push('missing skill: ' + source)
+    else if (!existsSync(path)) found.push('missing skill: ' + path)
+    else if (!readFileSync(source).equals(readFileSync(path))) found.push('stale skill: ' + path)
+  }
   for (const rel of ['server.mjs', 'session-start.mjs', 'prompt-submit.mjs', 'stop.mjs']) {
     if (!existsSync(join(HERE, rel))) found.push(`missing codex/${rel}`)
   }

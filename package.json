@@ -89,6 +89,7 @@
   "files": [
     "lib",
     "skills/obsidian-mem/SKILL.md",
+    "skills/obsidian-mem/references/protocol.md",
     "cordis.patch.yml",
     "dsh.plugin.json",
     "README.md",
