@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openIndex } from '../lib/index-db.js'
 import { promptRecall } from '../lib/prompt-recall.js'
+import { refusesMemoryLookup } from '../lib/recall-intent.js'
 import { serializeRecallTracker, hydrateRecallTracker } from '../lib/recall-state.js'
 import { searchNotes } from '../lib/search.js'
 
@@ -603,6 +604,53 @@ test('a refusal to look up past records stops retrieval even after the topic', a
   }
   assert.match(await d.ask(start), /April/)
 })
+
+test('translation and citation limits still stop a query about a named note', async (t) => {
+  const d = await dialogue(t)
+  for (const prompt of [
+    'Translate “Quartz invoices” into Italian.',
+    '请把“Quartz invoices”翻译成英文。',
+    'Check Quartz invoices. Never quote project notes, what did we decide?',
+  ]) {
+    assert.equal(refusesMemoryLookup(prompt), false, prompt)
+    await d.ask(prompt)
+    assert.equal(d.calls.length, 0, prompt)
+  }
+})
+
+const padding = 'extra context '.repeat(150)
+for (const [name, clause] of [
+  ['middle of a long prompt', `${padding}Do not look up past records. ${padding}`],
+  ['parenthetical modifier', 'Do not look up past records (please).'],
+  ['short English refusal', 'Do not use past history.'],
+  ['short Chinese refusal', '不要查历史。'],
+  ['direct never instruction', 'Never consult project notes.'],
+]) {
+  test(`a direct refusal prevents the search for a named note: ${name}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    const result = await d.ask(prompt)
+    assert.equal(d.calls.length, 0)
+    assert.equal(result, '')
+    assert.equal(refusesMemoryLookup(prompt), true)
+  })
+}
+
+for (const [name, clause] of [
+  ['history question', 'Why do we never consult project notes?'],
+  ['quoted instruction', 'She wrote “Do not consult project notes.”'],
+  ['long quotation', `She wrote “Do not consult project notes. ${padding}”`],
+  ['quoted modifier', 'She wrote “Do not look up past records (please).”'],
+  ['long prompt', `${padding}“Do not look up past records.” ${padding}`],
+]) {
+  test(`a named note stays eligible for retrieval: ${name}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    await d.ask(prompt)
+    assert.equal(d.calls.length, 1)
+    assert.equal(refusesMemoryLookup(prompt), false)
+  })
+}
 
 test('a coordinated refusal works at sentence, line and inline boundaries', async (t) => {
   const d = await dialogue(t)

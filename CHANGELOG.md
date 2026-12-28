@@ -13,7 +13,7 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Fixed
 
-- Skip automatic recall for direct requests such as “Do not look up past records” and “不要查询过去的记录”. Isolated tests cover the Codex prompt hook before it opens memory and DSH brief, prompt and failure recall until the next user request. They include refusals following a quoted phrase or joined with “and” or “but” across a sentence or line break. Quoted examples alone do not resume DSH recall. A new request gets its own recall budget even when the host reuses a turn number. The check reads up to 1,200 UTF-16 units at each end of a long prompt and can miss indirect wording. It cannot retract a Codex startup brief or disable tools or writes. Live hosts were not tested for this change.
+- Skip automatic recall for direct requests such as “Do not look up past records” and “不要查询过去的记录”. Isolated tests cover the Codex prompt hook before it opens memory and DSH brief, prompt and failure recall until the next user request. They include refusals following a quoted phrase or joined with “and” or “but” across a sentence or line break. Quoted examples alone do not resume DSH recall. A new request gets its own recall budget even when the host reuses a turn number. The check now scans the full prompt, so its cost grows with input length. Search tests cover a refusal in the middle of a long prompt, a parenthetical “(please)”, “不要查历史” and “Do not use past history”. Quoted examples and questions such as “Why do we never consult project notes?” still allow a named lookup. Indirect wording can be missed. The check cannot retract a Codex startup brief or disable tools or writes. Live hosts were not tested for this change.
 
 ## 3.4.0 — 2026-12-27
 
