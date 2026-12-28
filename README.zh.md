@@ -279,10 +279,14 @@ sequenceDiagram
 | | DSH 宿主插件 | Codex CLI 适配器 | Antigravity 适配器 |
 |---|---|---|---|
 | 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server 与 `SessionStart`、`UserPromptSubmit`、`Stop` 钩子 | 多工作区 MCP server + `hooks.json`（`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`）+ 原生 UI sidecar |
-| 读 | 会话开始/每轮注入简报与召回 | 同一个 brief 走 hook 输出；提示召回镜像 | 同一 brief、`bindHint`、hot 增量/续页、`weeklyLintHint`、`promptRecall`、`FailureStreak` 与压缩后恢复 |
+| 读 | 会话开始/每轮注入简报与召回 | Astra 默认按需查询 MCP，保留钩子用于兼容 | 同一 brief、`bindHint`、hot 增量/续页、`weeklyLintHint`、`promptRecall`、`FailureStreak` 与压缩后恢复 |
 | 写 | turn/end 后自动蒸馏 | 配置 HTTP 模型后由 `Stop` 自动采集，也可通过工具写入 | `Stop`（`NO_TOOL_CALL`）投影转录进 `$DSH_HOME/data/obsidian-mem/pending/`；sidecar `createQueueWorker` 经 HTTP 路由蒸馏 |
 | 面板 | 概览 / 图谱 / 健康 / 设置页 | 共用页面组件，通过本地浏览器打开 | Antigravity 面板承载概览 / 图谱 / 检索 / 健康 / 整理审阅与设置（写 `<dataRoot>/antigravity-config.json`，只读继承 DSH YAML） |
 | 共享 | vault 协议、事务与锁、检索策略、六个工具 schema、数据根、skill、frontmatter 词表 | 同左 | 同左 |
+
+Codex 完整适配器在每次召回事件读取宿主报告的模型名。使用 `gpt-6.3-astra` 时，智能体按项目 `AGENTS.md` 中的短规程自主调用 MCP 阅读工具。运行 `node codex/prepare.mjs --guide` 可打印规程。已绑定项目缺少相同的本地规程时，获信任的启动钩子可补充一份。此处无法确认规程是否落在 Codex 的指令预算内。完整安装保留用于复杂任务的 Skill、兼容用的三条钩子和六个工具。被动采集仍需信任 `Stop`、配置 HTTP 模型并开启采集。
+
+通过宿主环境变量 `OBSIDIAN_MEM_RECALL_MODE` 可选择 `auto`（默认）、`autonomous`（不自动提供历史）、`assisted`（按宿主支持情况提供提示或失败辅助，无启动简报）或 `automatic`（完整兼容）。其他模型与宿主默认保留原有行为。智能体仍可调用获准的工具。切换这些模式不会修改写入权限和模型配置。独立的固定读取版本和可选的 Codex 预检见源码仓库的[适配器说明](codex/README.md)。
 
 ### 存储位置
 

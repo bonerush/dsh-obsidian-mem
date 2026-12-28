@@ -3108,3 +3108,44 @@ test('a brief that is never delivered is not persisted', async (t) => {
     null,
   )
 })
+
+test('DSH assistance suppresses startup, keeps the prompt query and respects autonomous override', async (t) => {
+  const calls = []
+  const h = bed(t, {
+    search: async (args) => {
+      calls.push(args)
+      return []
+    },
+  })
+  const agent = h.start()
+  const run = (turn) =>
+    h.preStep(agent, undefined, undefined, {
+      messages: [
+        {
+          id: 'human-' + turn,
+          role: 'user',
+          content: [{ type: 'text', text: '如何修复 FTS5 中文索引？' }],
+          source: { kind: 'user' },
+        },
+      ],
+      turn,
+    })
+  const key = 'OBSIDIAN_MEM_RECALL_MODE'
+  const before = process.env[key]
+  try {
+    process.env[key] = 'autonomous'
+    await run(1)
+    assert.equal(h.calls.buildBrief.length, 0)
+    assert.equal(calls.length, 0)
+    process.env[key] = 'assisted'
+    await run(2)
+    assert.equal(h.calls.buildBrief.length, 0)
+    assert.equal(calls.length, 1)
+    process.env[key] = 'automatic'
+    await run(3)
+    assert.equal(h.calls.buildBrief.length, 1)
+  } finally {
+    if (before === undefined) delete process.env[key]
+    else process.env[key] = before
+  }
+})

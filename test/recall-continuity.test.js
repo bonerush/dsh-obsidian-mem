@@ -646,6 +646,12 @@ for (const [name, clause] of [
   ['parenthetical modifier', 'Do not look up past records (please).'],
   ['short English refusal', 'Do not use past history.'],
   ['short Chinese refusal', '不要查历史。'],
+  ['historical project materials', '不要检索历史项目资料，直接按本次要求。'],
+  ['prior project documents', '别再参考过去的项目文档。'],
+  ['conversation context', '请不要用之前的会话内容。'],
+  ['earlier notes as context', 'Do not use prior project context.'],
+  ['past project documents', 'Do not consult earlier project documents.'],
+  ['previous chat content', 'Please ignore previous chat content.'],
   ['full-width modifier', '请不要查询过去的记录（只使用本次的输入）。'],
   ['parenthesized thanks', '不要查历史(谢谢)。'],
   ['after a long quote', `“${padding}\n${padding}” Do not consult project notes.`],
@@ -826,6 +832,16 @@ test('questions about history and unrelated restrictions still retrieve the name
     'Do not use "Aurora" notes. Check Quartz invoices.',
     'Do not delete the notes. Check Quartz invoices.',
     '别删除历史记录，核对 Quartz invoices。',
+    '不要改动历史项目资料，核对 Quartz invoices。',
+    '不要查历史项目资料库的权限表，核对 Quartz invoices。',
+    '不要看项目文档的封面，核对 Quartz invoices。',
+    'Do not update previous project documents. Check Quartz invoices.',
+    'Do not use the context menu. Check Quartz invoices.',
+    'Our agents do not retrieve previous chat content. Check Quartz invoices.',
+    'Do not retrieve previous chat content for this client. Check Quartz invoices.',
+    'My scripts do not consult previous project materials. Check Quartz invoices.',
+    'Do not use past project context for this account. Check Quartz invoices.',
+    'Do not search earlier project documents by title. Check Quartz invoices.',
   ]) {
     const d = await dialogue(t)
     assert.match(await d.ask(prompt), /April/, prompt)
@@ -860,4 +876,18 @@ test('unverified earlier details cannot silently revert to the latest subject', 
   await d.ask('Check Harbor photos')
   assert.equal(await d.ask('之前说的广州出差，需要填几份？'), '')
   assert.equal(await d.ask('把那条原文再贴一遍。'), '')
+})
+
+test('quoted and fenced exclusions about historical material stay data', () => {
+  for (const clause of ['别参考旧的项目资料。', 'Do not consult prior project documents.']) {
+    for (const quote of [
+      '“' + clause + '”',
+      '\x60' + clause + '\x60',
+      '\x60\x60\x60text\n' + clause + '\n\x60\x60\x60',
+      '> ' + clause,
+    ]) {
+      const prompt = quote + '\nCheck Quartz invoices.'
+      assert.equal(requestIntent(prompt).refused, false, prompt)
+    }
+  }
 })

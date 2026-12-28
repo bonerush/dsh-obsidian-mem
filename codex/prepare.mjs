@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { RECALL_GUIDE } from './project-guide.mjs'
 import { listTools } from './server.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -31,7 +32,6 @@ export function mcpConfig() {
       'obsidian-mem': {
         command: 'node',
         args: [join(HERE, 'server.mjs')],
-        cwd: REPO,
         env_vars: [...ENV_VARS],
         startup_timeout_sec: 20,
         tool_timeout_sec: 120,
@@ -128,5 +128,6 @@ export function main({
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main({ check: process.argv.includes('--check') })
+  if (process.argv.includes('--guide')) process.stdout.write(RECALL_GUIDE + '\n')
+  else process.exitCode = main({ check: process.argv.includes('--check') })
 }

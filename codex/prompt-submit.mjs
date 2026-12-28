@@ -3,16 +3,15 @@
 
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 
 import { readPrivateJson, writePrivateJsonAtomic } from '../lib/private-state.js'
-import { promptRecall } from '../lib/prompt-recall.js'
 import { requestIntent } from '../lib/recall-cues.js'
 import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
-import { readHookStdin } from '../lib/session-planner.js'
 import { containsCredential, looksInjected } from '../lib/user-source.js'
 import { readRootTurns } from './rollout.mjs'
-import { openMemory } from './runtime.mjs'
+import { hookRecall } from '../lib/recall-policy.js'
 
 const CONTINUE = Object.freeze({ continue: true }),
   MAX_SEEN = 64,
@@ -60,15 +59,18 @@ export async function runHook(raw, io = {}) {
       input?.hook_event_name === 'UserPromptSubmit' &&
       nonEmpty(input.cwd) &&
       nonEmpty(input.session_id) &&
+      hookRecall('codex', input.model).search &&
       canRecall(input.prompt)
     ) {
-      memory = (io.open ?? openMemory)({ cwd: input.cwd })
+      const open = io.open ?? (await import('./runtime.mjs')).openMemory
+      memory = open({ cwd: input.cwd })
       const binding = memory.config.enabled === false ? null : await memory.bindingFor(input.cwd)
       if (binding?.kind === 'bound') {
         const path = statePath(memory.dataRoot, input.session_id)
         const { seen, existed } = await readSeen(path)
         const prev = (await readRootTurns(input).catch(() => null))?.previousUser
         const context = canRecall(prev) ? [...prev].slice(0, 800).join('') : null
+        const { promptRecall } = await import('../lib/prompt-recall.js')
         const map = await promptRecall({
           prompt: input.prompt,
           search: memory.services.search,
@@ -115,7 +117,7 @@ export async function runHook(raw, io = {}) {
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    await runHook(await readHookStdin())
+    await runHook(process.stdin.isTTY ? '' : await text(process.stdin))
   } catch {
     process.stdout.write(`${JSON.stringify(CONTINUE)}\n`)
   }
