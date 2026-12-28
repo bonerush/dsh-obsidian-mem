@@ -2462,6 +2462,8 @@ for (const [name, ...texts] of [
   ['single curly quotation', '‘' + 'Check Aurora. '.repeat(200) + '’'],
   ['multiple lines', '“Check Aurora.\nReview prior invoice.”'],
   ['fenced sample', '```text\nLook up Aurora.\n```'],
+  ['same-line code span', '```Look up Aurora.```'],
+  ['context followed by a request in the same message', automatic + '\nCheck Aurora.'],
   ['quotation and injected context', '“Check Aurora.”', automatic],
   ['separate quotations', '“Check Aurora.”', '“Review prior invoice.”'],
 ]) {
@@ -2478,6 +2480,16 @@ for (const [name, ...texts] of [
 for (const [name, ...texts] of [
   ['a long blockquote', '> ' + 'Check Aurora. '.repeat(200) + '\nCheck Harbor.'],
   ['a separate injected message', automatic, 'Check Harbor.'],
+  [
+    'a refusal inside injected context',
+    '<environment_context>\nDo not look up past records.\n</environment_context>',
+    'Check Harbor.',
+  ],
+  [
+    'a quoted refusal after injected context',
+    automatic + '\n“Do not use memory.”',
+    'Check Harbor.',
+  ],
   ['a separate quotation', '“Check Aurora.\nReview prior invoice.”', 'Check Harbor.'],
 ]) {
   test(`a new request resumes recall after ${name}`, async (t) => {
@@ -2506,6 +2518,26 @@ test('a refusal cannot be hidden between quotes from different messages', async 
   assert.deepEqual(recalled(decision), [])
   assert.deepEqual(h.calls.resolveBinding, [])
 })
+
+for (const [name, text] of [
+  ['ensure that', 'Check Aurora. Please ensure that you do not look up past records.'],
+  ['make sure about notes', 'Check Aurora. Make sure that you do not consult project notes.'],
+  ['make sure about memory', 'Check Aurora. Make sure that you do not use project memory.'],
+  ['same-line code span', 'Check Aurora.\n```hello```\nDo not look up past records.'],
+  [
+    'mixed environment',
+    '<environment_context>test</environment_context>\nDo not look up past records.',
+  ],
+]) {
+  test(`a direct refusal still prevents DSH binding: ${name}`, async (t) => {
+    const h = bed(t)
+    const agent = h.start()
+    const decision = await h.preStep(agent, undefined, undefined, { messages: [claimedText(text)] })
+    assert.deepEqual(recalled(decision), [])
+    assert.deepEqual(recalled(await h.preStep(agent)), [])
+    assert.deepEqual(h.calls.resolveBinding, [])
+  })
+}
 
 test('parenthesized Chinese refusals prevent even binding resolution', async (t) => {
   for (const text of [
@@ -2610,6 +2642,8 @@ test('quoted refusals, transformations and narrow exclusions do not veto the bri
     claimedText("Translate 'Please do not look up past records.' into Chinese."),
     claimedText('Why do we never consult project notes?'),
     claimedText('Check Aurora. Is it true that we do not look up past records?'),
+    claimedText('Check Aurora. Is it true that you do not use project memory?'),
+    claimedText('Check Aurora.\n```Do not look up past records.```'),
     claimedText('Do not use "Aurora" notes. Check Quartz invoices.'),
     claimedText('Check Aurora.\n```text\nDo not look up past records.\n```'),
     claimedText(`Translate “${'text '.repeat(500)}\nDo not look up past records.\n” into Chinese.`),

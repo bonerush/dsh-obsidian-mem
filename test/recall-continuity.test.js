@@ -651,6 +651,10 @@ for (const [name, clause] of [
   ['after a long quote', `“${padding}\n${padding}” Do not consult project notes.`],
   ['after a fence', '\n```text\nCheck Aurora.\n```\nDo not consult project notes.'],
   ['direct second person instruction', 'You do not look up past records.'],
+  ['ensure that', 'Please ensure that you do not look up past records.'],
+  ['make sure about notes', 'Make sure that you do not consult project notes.'],
+  ['make sure about memory', 'Make sure that you do not use project memory.'],
+  ['after a same-line code span', '\n```hello```\nDo not look up past records.'],
   ['direct never instruction', 'Never consult project notes.'],
 ]) {
   test(`a direct refusal prevents the search for a named note: ${name}`, async (t) => {
@@ -667,6 +671,8 @@ for (const [name, clause] of [
   ['history question', 'Why do we never consult project notes?'],
   ['explicit subject', 'Is it true that we do not look up past records?'],
   ['question about notes', 'Is it true that we do not consult project notes?'],
+  ['question about memory', 'Is it true that you do not use project memory?'],
+  ['same-line code span', '\n```Do not look up past records.```'],
   ['fenced example', '\n```text\nDo not look up past records.\n```'],
   ['tilde fence', '\n~~~\nDo not consult project notes.\n~~~'],
   ['multiline quotation', `She wrote “${padding}\nDo not consult project notes.\n${padding}”`],

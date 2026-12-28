@@ -490,6 +490,11 @@ test('UserPromptSubmit honours an explicit refusal before opening memory', async
   await submit('Change "it\'s fine." Do not look up past records. Use "Aurora".')
   await submit('Check Aurora and never look up past records.')
   await submit('Check Aurora but ignore past records.')
+  await submit('Check Aurora. Please ensure that you do not look up past records.')
+  await submit('Check Aurora. Make sure that you do not consult project notes.')
+  await submit('Check Aurora. Make sure that you do not use project memory.')
+  await submit('Check Aurora.\n```hello```\nDo not look up past records.')
+  await submit('<environment_context>test</environment_context>\nDo not look up past records.')
   assert.equal(opens, 0)
   await submit('What is the history of the Aurora exporter?')
   await submit('Why do we never consult project notes?')
@@ -500,7 +505,9 @@ test('UserPromptSubmit honours an explicit refusal before opening memory', async
   await submit('Check Aurora.\n```text\nDo not look up past records.\n```')
   await submit('Check Aurora. Is it true that we do not look up past records?')
   await submit(`Translate “${'text '.repeat(500)}\nDo not look up past records.\n” into Chinese.`)
-  assert.equal(opens, 9)
+  await submit('Check Aurora. Is it true that you do not use project memory?')
+  await submit('Check Aurora.\n```Do not look up past records.```')
+  assert.equal(opens, 11)
 })
 
 test('UserPromptSubmit excludes a refused previous request from follow-up context', async (t) => {
