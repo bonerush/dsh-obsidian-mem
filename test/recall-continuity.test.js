@@ -618,6 +618,27 @@ test('translation and citation limits still stop a query about a named note', as
   }
 })
 
+for (const suffix of ['(OK?)', '— what did we decide?']) {
+  test(`a question after a citation limit keeps the query silent: ${suffix}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `Check Quartz invoices. Never quote project notes ${suffix}`
+    await d.ask(prompt)
+    assert.equal(d.calls.length, 0)
+    assert.equal(refusesMemoryLookup(prompt), false)
+  })
+}
+
+test('query-only limits use the original trimmed prefix across quotes and spaces', async (t) => {
+  for (const filler of ['“' + 'x'.repeat(1200) + '”', ' '.repeat(1200)]) {
+    const d = await dialogue(t)
+    await d.ask(`Check Quartz invoices. ${filler} Stop citing.`)
+    assert.equal(d.calls.length, 1)
+  }
+  const d = await dialogue(t)
+  await d.ask(' '.repeat(1200) + 'Check Quartz invoices. “example” Stop citing.')
+  assert.equal(d.calls.length, 0)
+})
+
 const padding = 'extra context '.repeat(150)
 for (const [name, clause] of [
   ['middle of a long prompt', `${padding}Do not look up past records. ${padding}`],
