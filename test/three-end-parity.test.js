@@ -465,6 +465,23 @@ test('three-end tool surface and vault invariants match across DSH, Codex, and A
   assert.equal(codexSkill, baseSkill, 'Codex SKILL.md must stay byte-identical to root SKILL.md')
   assert.equal(agSkill, baseSkill, 'Antigravity SKILL.md must stay byte-identical to root SKILL.md')
   assert.match(baseSkill, /view="excerpt"/)
+  const path = 'skills/obsidian-mem/references/protocol.md'
+  const protocol = readFileSync(join(REPO, path))
+  for (const parent of [
+    join(REPO, 'codex', 'marketplace', 'plugins', 'dsh-obsidian-mem'),
+    join(REPO, 'antigravity', 'plugin'),
+  ])
+    assert.deepEqual(readFileSync(join(parent, path)), protocol)
+  assert.ok(baseSkill.includes('](references/protocol.md)'))
+  const guide = baseSkill.replace(/\s+/gu, ' ')
+  assert.match(guide, /Before [^.]*failure recovery[^.]*read[^.]*full protocol/u)
+  assert.match(guide, /never delete any vault file or directory/iu)
+  assert.match(guide, /never move or rename a user directory/iu)
+  assert.match(guide, /stop if a generated block no longer matches its recorded hash/iu)
+  assert.ok(
+    Buffer.byteLength(baseSkill) < protocol.length / 4,
+    'normal reads should only need the entry point',
+  )
 
   const dshUnknown = await dshCtx.tools.execute({
     callId: 'parity-unknown-arg',
