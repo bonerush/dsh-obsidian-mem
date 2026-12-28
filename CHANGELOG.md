@@ -13,6 +13,7 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Fixed
 
+- Check index readiness again before looking up the topic of an earlier turn. In a local 255-to-256-note test, a failed migration blocked new follow-up lookups while an ordinary search already in progress finished. Both direct and automatic lookups worked again after a successful refresh.
 - Preserve a verified SQLite cache when initialization fails. A second probe during an I/O failure could delete the existing database and its WAL files. An isolated test forced SQLite to roll back a metadata migration and simulated an I/O error on any further open. The cache survived and the retry succeeded. A separate test confirmed cleanup of an unusable new database. Physical disk failure was not tested.
 
 ### Changed

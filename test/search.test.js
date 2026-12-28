@@ -45,6 +45,7 @@ import {
   SUPERSEDED_STATUSES,
   tokenSourceStatement,
 } from '../lib/index-db.js'
+import { FOCUS_LOOKUP } from '../lib/recall-focus.js'
 import {
   TITLE_TWIN_OVERLAP,
   findTitleTwin,
@@ -1324,6 +1325,76 @@ test('a small legacy cache waits for 256 files and recovers from a refused growt
     assert.equal(extra(), 'extra')
     assertOwnerIndexes(db)
   } finally {
+    db.close()
+  }
+})
+
+test('a failed growth migration blocks new focus lookups during source verification', async (t) => {
+  const h = await harness(t)
+  const vaultRoot = join(h.root, 'focus')
+  await addOwnerNotes(vaultRoot, 253)
+  const note = (title, text) => `---\ntype: doc\nproject: ${ALPHA}\ntitle: ${title}\n---\n${text}\n`
+  await writeFile(join(vaultRoot, '0.md'), note('Apple', 'content'))
+  await writeFile(join(vaultRoot, '1.md'), note('Pear', 'body'))
+  const paused = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  let heldPath
+  let held = 0
+  const index = await h.open({
+    vaultRoot,
+    io: {
+      async readFile(path) {
+        if (path === heldPath) {
+          if (++held === 2) paused.resolve()
+          await resume.promise
+        }
+        return readFile(path)
+      },
+    },
+  })
+  assert.equal((await ready(index, 60_000)).notes, 255)
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    db.exec(`INSERT INTO fm_kv VALUES ('0.md', 'extra', 'legacy');
+      CREATE TRIGGER refuse_focus_growth AFTER DELETE ON fm_kv
+      BEGIN SELECT RAISE(FAIL, 'growth refused'); END;`)
+    const ref = { path: '0.md', key: sha256(JSON.stringify(['0.md', ALPHA, '', 'doc', 'Apple'])) }
+    const options = { query: 'body', automaticRecall: true }
+    const filters = {
+      ...resolveScope({ boundProjectId: ALPHA }),
+      automaticRecall: true,
+      focused: true,
+    }
+    const lookup = () => searchNotes(index, { ...options, [FOCUS_LOOKUP]: ref })
+    const direct = () => index.focusCandidates(ref, filters, 8)
+
+    // Both lexical searches were admitted. Only one needs a second query after verification.
+    heldPath = join(index.status().vaultRoot, '1.md')
+    const focused = lookup()
+    const plain = searchNotes(index, options)
+    await Promise.race([paused.promise, focused, plain])
+    assert.equal(held, 2)
+    await writeFile(join(vaultRoot, '2.md'), 'New note')
+    await assert.rejects(() => index.refresh(), /growth refused/u)
+    assert.equal(index.status().ready, false)
+    await assert.rejects(() => index.tagFrequencies(), { code: 'index-not-ready' })
+    resume.resolve()
+    const results = await Promise.allSettled([focused, direct()])
+    assert.deepEqual(paths(await plain), ['1.md'])
+    assert.deepEqual(
+      results.map((r) => (r.status === 'fulfilled' ? paths(r.value) : r.reason.code)),
+      ['index-not-ready', 'index-not-ready'],
+    )
+    assert.equal(ref.valid, undefined)
+    db.exec('DROP TRIGGER refuse_focus_growth')
+    await index.refresh()
+    assert.equal((await ready(index)).notes, 256)
+    assert.deepEqual(paths(await direct()), ['0.md'])
+    assert.deepEqual(paths(await lookup()), ['0.md', '1.md'])
+    assert.equal(ref.valid, true)
+  } finally {
+    resume.resolve()
     db.close()
   }
 })
