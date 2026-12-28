@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 
+import { hookEnabled } from './settings.mjs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
@@ -60,7 +61,8 @@ export async function runHook(raw, io = {}) {
       nonEmpty(input.cwd) &&
       nonEmpty(input.session_id) &&
       hookRecall('codex', input.model).search &&
-      canRecall(input.prompt)
+      canRecall(input.prompt) &&
+      (await hookEnabled('userPromptSubmit'))
     ) {
       const open = io.open ?? (await import('./runtime.mjs')).openMemory
       memory = open({ cwd: input.cwd })

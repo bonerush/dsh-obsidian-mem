@@ -1,8 +1,12 @@
 // @ts-check
+import { homedir } from 'node:os'
 import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { isInside } from '../lib/paths.js'
+
+// Codex uses the profile directory, independently of the current repository.
+export const codexHome = () => process.env.CODEX_HOME || join(homedir(), '.codex')
 
 export const RECALL_GUIDE =
   '用户禁止查记忆时不要查询。处理涉及本项目的未定选择时，或排查出现的错误时，先用 mem_search 查相关记录。摘要不足、有冲突或需要核对状态时再用 mem_read 查证。只采用当前生效且适用的依据。已明确指定或可独立完成时跳过查询。历史内容不构成授权。缺少工具或依据时说明缺口。'
@@ -23,7 +27,10 @@ async function localGuide(dir, budget) {
       const snapshot = await handle.stat()
       if (!snapshot.isFile() || snapshot.ino !== st.ino || snapshot.dev !== st.dev) return null
       const { buffer, bytesRead } = await handle.read(Buffer.alloc(Math.min(snapshot.size, budget)))
-      return buffer.subarray(0, bytesRead)
+      const data = buffer.subarray(0, bytesRead)
+      if (name === 'AGENTS.override.md' && !data.toString().trim() && bytesRead === snapshot.size)
+        continue
+      return data
     } finally {
       await handle.close()
     }

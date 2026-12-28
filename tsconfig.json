@@ -41,6 +41,7 @@
     "lib/recall-intent.js",
     "lib/recall-policy.js",
     "codex/project-guide.mjs",
+    "codex/install.mjs",
     "codex/settings.mjs",
     "lib/recall-resolve.js",
     "lib/recall-review.js",

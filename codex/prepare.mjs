@@ -122,8 +122,9 @@ export function main({
     if (current !== file.body) writeFileSync(file.path, file.body)
     log(`${current === file.body ? 'unchanged' : 'wrote'} ${file.path}`)
   }
-  log(`next: codex plugin marketplace add ${join(HERE, 'marketplace')}`)
-  log('      codex plugin add dsh-obsidian-mem@dsh-obsidian-mem-local')
+  log(
+    'Install or refresh with global AGENTS.md guidance: node codex/install.mjs (opt out: --no-guide)',
+  )
   return 0
 }
 

@@ -12,6 +12,18 @@ const model = 'gpt-6.3-astra'
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'mem-mode-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  // Keep direct node --test invocations independent of the user's profile and panel toggles.
+  for (const [key, dir] of [
+    ['CODEX_HOME', 'profile'],
+    ['DSH_HOME', 'private'],
+  ]) {
+    const before = process.env[key]
+    process.env[key] = join(cwd, dir)
+    t.after(() => {
+      if (before === undefined) delete process.env[key]
+      else process.env[key] = before
+    })
+  }
   const calls = { opened: 0, brief: 0, curate: 0, closed: 0, search: 0, read: 0 }
   const config = { enabled: true, autoCurate: true, briefBudgetChars: 1200, recallBudgetChars: 500 }
   const io = {

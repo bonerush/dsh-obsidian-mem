@@ -823,7 +823,8 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Reserve 300 lines for bounded session references, return cues and scoped verification.
 // Re-reading, disputed versions and local resolution of an earlier subject.
 // Cross-host recall policy, bounded project instructions, opt-out state and lazy capture.
-const PROD_JS_BUDGET = 43250
+// Codex global instruction installer, hook preferences and standalone settings UI.
+const PROD_JS_BUDGET = 43650
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',
