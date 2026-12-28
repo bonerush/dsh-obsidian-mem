@@ -26,7 +26,7 @@ both harnesses.
 
 The standard installation retains six MCP tools and three compatibility hooks. Codex supplies the model name to each read hook. Under `auto`, the exact name `gpt-6.3-astra` selects agent-initiated reads. An unrecognized or missing model name retains the existing automatic behavior. This policy does not infer abilities from a name containing “astra” or from the embedding or distillation model.
 
-For a bound project, print the short rule with `node codex/prepare.mjs --guide`. It can be included verbatim on its own line in the project's `AGENTS.md`. A trusted startup hook can supply the rule instead when missing. Neither preparation nor the hooks edit project instructions. The check is a local duplicate filter, limited to 32 KiB of regular files on the working directory chain within the bound repository. An override file takes priority. Codex may omit or truncate an instruction despite its presence on disk. The first prompt hook cannot verify delivery through the transcript. A resume skips the short fallback. A new start, clear or compaction may restore it.
+The installer adds the short rule to the current Codex profile's global `AGENTS.md`. Preview it with `node codex/prepare.mjs --guide`. A trusted startup hook can supply the rule for a bound project when neither global nor project instructions contain it. Hooks never edit instructions. The check is a local duplicate filter, limited to 32 KiB of regular files on the working directory chain within the bound repository. An override file takes priority. Codex may omit or truncate an instruction despite its presence on disk. The first prompt hook cannot verify delivery through the transcript. A resume skips the short fallback. A new start, clear or compaction may restore it.
 
 Codex's [Skill invocation policy](https://developers.openai.com/codex/skills) leaves the full Skill available by explicit selection. For binding, writing, recovery and review, select `$dsh-obsidian-mem:obsidian-mem` and follow its full protocol. The Codex policy is static for all models in this distribution. It does not change DSH's portable Skill. Tool permissions remain a separate control. In a non-interactive client, `approval_policy="never"` can reject even a listed read. Verify that the host permits the intended tools. The plugin never grants that permission.
 
@@ -59,28 +59,21 @@ codex plugin add project-recall@project-recall-local
 
 The generated marketplace has two visible readers, a copy of `AGENTS.example.md` outside the installed plugin, and **the Stop hook by default**. Only this fixed variant also accepts `--no-stop` at generation time for a no-hook installation. The project rule is the user's choice. The fixed profile has no automatic fallback for a missing rule, no startup curation, no model switch handling and no packaged Skill. Use the full installation for manual writes and maintenance. Host tool filters do not restrict direct access to the underlying server. Reading can update private cache and activity records. A new destination is required after moving the checkout.
 
-## Install
+## Install or update
 
-Node `>= 22.22.2` (the same measured floor as the plugin) and `npm ci` in this
-checkout, because the memory layer needs `yaml` and `@deepseek-ai/schemastery`
-from `node_modules/`.
+From a checkout with Node >= 22.22.2, run the same commands for a new install or after updating the checkout.
 
 ```sh
-npm ci                       # once per checkout
-node codex/prepare.mjs       # writes the generated .mcp.json and hooks/hooks.json
-
-codex plugin marketplace add "$PWD/codex/marketplace"
-codex plugin add dsh-obsidian-mem@dsh-obsidian-mem-local
-
-codex plugin list            # expect dsh-obsidian-mem from dsh-obsidian-mem-local
-codex mcp list               # expect obsidian-mem
+npm ci
+node codex/install.mjs
 ```
 
-`prepare.mjs` is not optional: Codex **materializes** a plugin — it copies the
-plugin directory into `~/.codex/plugins/cache/<marketplace>/<plugin>/` — so a
-relative path out of the plugin would break the moment it is installed. Both
-generated files therefore name this checkout by absolute path. They are
-git-ignored; re-run `prepare.mjs` after moving the checkout.
+The installer prepares the local marketplace, registers it, refreshes Codex's cached plugin and checks the installed MCP declaration. It then adds one marked block to `$CODEX_HOME/AGENTS.md` (default `~/.codex/AGENTS.md`). Start a new session to load it. The instruction applies across projects. `AGENTS.override.md` can shadow the base file. The installer leaves overrides and project files alone, preserves a matching handwritten rule and refuses to replace an edited block, a linked file or invalid UTF-8. It uses an exclusive setup lock and checks the original contents before replacement. Avoid editing the file simultaneously.
+
+- Select a particular CLI with `node codex/install.mjs --codex /absolute/path/to/codex`.
+- To skip global instructions for this run, use `node codex/install.mjs --no-guide`. To remove only the intact managed block, run `node codex/install.mjs --remove-guide`. Use that cleanup when uninstalling. Codex's own plugin removal does not run it.
+- The standalone `node codex/prepare.mjs` only generates the declarations with absolute paths. Codex's raw `plugin add` copies the marketplace files without running this installer. Run the installer after a manual installation or a checkout move. Neither `npm ci` nor opening a session edits global instructions.
+- Run `node scripts/check-codex-recall.mjs --probe` to inspect the selected global or project rule, the plugin's switches and the available readers. The probe cannot prove a model executed a tool.
 
 **Then approve the hooks.** Start a session and Codex opens its startup hooks
 review — a hook it has not seen before reads *"hooks are new or changed"* and
@@ -113,7 +106,9 @@ Codex browser or a system browser. To open another project's memory, pass its
 working directory as the first argument. The panel serves the existing DSH views
 and binds to local loopback for the lifetime of the command.
 
-Settings are stored in `$DSH_HOME/data/obsidian-mem/codex/settings.json`. The
+In **Settings → Codex hooks**, the main switch pauses all three handlers while retaining individual choices. Switch off SessionStart to skip startup guidance, brief and maintenance, UserPromptSubmit to skip automatic prompt lookup, or Stop to prevent new captures. Changes save immediately under `$DSH_HOME/data/obsidian-mem/codex/hooks.json` and apply from the next event. They do not cancel queued work, clear existing context, change host trust or prevent Codex from launching a registered hook process. MCP and global instructions stay available. The switches are shared by Codex profiles using the same DSH home.
+
+Other settings are stored in `$DSH_HOME/data/obsidian-mem/codex/settings.json`. The
 panel, MCP and hooks read that file, which uses the same fields as the DSH
 settings. Environment overrides for the vault and binding hint still take
 precedence. Configure retrieval under **Settings → Retrieval**. An authenticated
@@ -127,7 +122,7 @@ and the final answer and queued locally. The worker calls the configured model
 outside the hook and writes validated candidates through the same transaction
 path as DSH. **Health** shows the Codex queue and its failures.
 
-For an existing local installation, rerun `prepare.mjs` and `codex plugin add`
+For an existing local installation, rerun `node codex/install.mjs`
 to refresh the materialized files. Open a new Codex chat and review the changed hooks.
 
 ## The `SessionStart` hook

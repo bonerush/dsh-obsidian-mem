@@ -10,7 +10,8 @@ import { deliveryStateEpoch, reconcileTranscript } from '../lib/delivery-state.j
 import { fitsBriefBudget, planBindHint, readHookStdin } from '../lib/session-planner.js'
 import { resolveBinding } from '../lib/vault.js'
 import { hookRecall } from '../lib/recall-policy.js'
-import { RECALL_GUIDE, hasProjectGuide } from './project-guide.mjs'
+import { hookEnabled } from './settings.mjs'
+import { RECALL_GUIDE, hasProjectGuide, codexHome } from './project-guide.mjs'
 import { openMemory } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
 
@@ -191,7 +192,10 @@ export async function briefFor(cwd, openFn, onCurated, options = {}) {
       if (options.maintenanceOnly) return null
       if (memory.config?.injectBrief === false || !fitsBriefBudget(RECALL_GUIDE, memory.config))
         return null
-      return (await hasProjectGuide(binding.repoRoot, cwd)) ? null : RECALL_GUIDE
+      const home = codexHome()
+      return (await hasProjectGuide(home, home)) || (await hasProjectGuide(binding.repoRoot, cwd))
+        ? null
+        : RECALL_GUIDE
     }
     const text = typeof brief.text === 'string' ? brief.text.trim() : ''
     return text !== '' &&
@@ -208,6 +212,10 @@ export async function briefFor(cwd, openFn, onCurated, options = {}) {
 export async function runHook(raw, io = {}) {
   const out = io.out ?? process.stdout,
     err = io.err ?? process.stderr
+  if (!(await hookEnabled('sessionStart'))) {
+    out.write(JSON.stringify(CONTINUE) + '\n')
+    return CONTINUE
+  }
   const note = (m) => {
     if (DEBUG) err.write(`obsidian-mem(hook): ${m}\n`)
   }

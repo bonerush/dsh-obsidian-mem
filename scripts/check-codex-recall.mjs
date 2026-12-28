@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 // One explicit, client-side preflight. Never run from a hook or start a user turn.
+import { realpath } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { basename, dirname, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isInside } from '../lib/paths.js'
 import { chooseRecall } from '../lib/recall-policy.js'
-import { hasProjectGuide } from '../codex/project-guide.mjs'
+import { hookSettings } from '../codex/settings.mjs'
+import { hasProjectGuide, codexHome } from '../codex/project-guide.mjs'
 
 const owners = ['dsh-obsidian-mem@dsh-obsidian-mem-local:', 'project-recall@project-recall-local:']
 const active = (s) => s === 'trusted' || s === 'managed'
 
 /** Distinguish a declaration from effective tool availability and a verified execution.
- * @param {{model?:string,guide?:boolean,skill?:boolean,tools:string[],hooks:object[],override?:string,approvalPolicy?:string}} facts
+ * @param {{model?:string,guide?:boolean,guideSource?:string,skill?:boolean,tools:string[],hooks:object[],override?:string,approvalPolicy?:string}} facts
  */
 export function describeRecall(facts) {
   const warnings = []
@@ -44,6 +46,10 @@ export function describeRecall(facts) {
     startup: active(startup),
     prompt: active(prompt),
   })
+  if (facts.guide && facts.guideSource === 'global') {
+    expected.guidance = 'global'
+    withKnownCapabilities.guidance = 'global'
+  }
   if (!tools) warnings.push('reader-unavailable')
   if (!facts.guide) warnings.push('project-rule-unconfirmed')
   if ([startup, prompt, stop].some((s) => s === 'untrusted' || s === 'modified'))
@@ -107,33 +113,49 @@ async function probe(bin) {
     const hooks = (await request('hooks/list', { threadId })).data.flatMap((g) => g.hooks)
     const skills = (await request('skills/list', { cwds: [cwd] })).data.flatMap((g) => g.skills)
     const tools = Object.keys(listing.data.find((x) => x.name === 'obsidian-mem')?.tools ?? {})
+    const flags = await hookSettings()
+    for (const hook of hooks)
+      if (
+        owners.some((id) => hook.key?.startsWith(id)) &&
+        (!flags.enabled || flags[hook.eventName] === false)
+      )
+        hook.enabled = false
+    const profile = await realpath(codexHome()).catch(() => codexHome())
     let guide = false
+    let source = null
     for (const path of thread.instructionSources ?? []) {
       if (
         typeof path !== 'string' ||
         !isAbsolute(path) ||
-        !isInside(cwd, dirname(path)) ||
+        (!isInside(cwd, dirname(path)) && dirname(path) !== profile) ||
         !['AGENTS.md', 'AGENTS.override.md'].includes(basename(path))
       )
         continue
       // A selected file can still be clipped by the host. Only report that the file contains the rule.
       if (await hasProjectGuide(dirname(path), dirname(path))) {
+        source = dirname(path) === profile ? 'global' : 'project'
         guide = true
         break
       }
     }
-    return describeRecall({
-      model: thread.model,
-      tools,
-      hooks,
-      guide,
-      approvalPolicy: thread.approvalPolicy,
-      skill: skills.some(
-        (s) =>
-          ['dsh-obsidian-mem:obsidian-mem', 'obsidian-mem'].includes(s.name) && s.enabled !== false,
-      ),
-      override: process.env.OBSIDIAN_MEM_RECALL_MODE,
-    })
+    return {
+      guideSource: source,
+      hookPreferences: flags,
+      ...describeRecall({
+        guideSource: source,
+        model: thread.model,
+        tools,
+        hooks,
+        guide,
+        approvalPolicy: thread.approvalPolicy,
+        skill: skills.some(
+          (s) =>
+            ['dsh-obsidian-mem:obsidian-mem', 'obsidian-mem'].includes(s.name) &&
+            s.enabled !== false,
+        ),
+        override: process.env.OBSIDIAN_MEM_RECALL_MODE,
+      }),
+    }
   } finally {
     clearTimeout(timer)
     lines.close()

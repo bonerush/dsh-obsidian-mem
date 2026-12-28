@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 import { resolveDataRoot } from '../lib/paths.js'
 import { readRootTurns } from './rollout.mjs'
-import { readSettings } from './settings.mjs'
+import { hookEnabled, readSettings } from './settings.mjs'
 
 const text = (value) => [{ type: 'text', text: value }]
 const REQUIRED_STOP_KEYS = [
@@ -50,7 +50,8 @@ export async function captureStop(input, { launch } = {}) {
     input.stop_hook_active === true ||
     !REQUIRED_STOP_KEYS.every((k) => typeof input[k] === 'string' && input[k].trim() !== '') ||
     !isAbsolute(input.transcript_path) ||
-    !isAbsolute(input.cwd)
+    !isAbsolute(input.cwd) ||
+    !(await hookEnabled('stop'))
   ) {
     return null
   }
