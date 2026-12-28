@@ -752,6 +752,43 @@ for (const clause of [
   })
 }
 
+for (const clause of [
+  'Does the exporter work without retrieving past records?',
+  'Can it start without retrieving earlier chats?',
+  'How does it work without consulting prior sessions?',
+  'Would it work without using chat history?',
+  'For privacy, we do not retrieve past conversations.',
+  'Our agents do not retrieve past conversations.',
+  'The assistants don’t read earlier chats.',
+  'Do not retrieve past conversations for this client. Use the project notes.',
+  'Never look up session history for this account.',
+]) {
+  test(`questions, statements and source limits allow the named lookup: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    assert.match(await d.ask(prompt), /April/)
+    assert.equal(d.calls.length, 1)
+    assert.equal(requestIntent(prompt).refused, false)
+  })
+}
+
+for (const clause of [
+  'Check the totals without retrieving past records. Is this correct?',
+  'Please don’t retrieve our previous chats.',
+  'Do not retrieve past conversations for this request.',
+  'Check the totals without consulting previous sessions.',
+  'Do not retrieve past conversations for this client. Do not retrieve old chats.',
+  'Do not retrieve any past conversations. Use the project notes.',
+]) {
+  test(`a direct instruction still stops the named lookup: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    assert.equal(await d.ask(prompt), '')
+    assert.deepEqual(d.calls, [])
+    assert.equal(requestIntent(prompt).refused, true)
+  })
+}
+
 test('a coordinated refusal works at sentence, line and inline boundaries', async (t) => {
   const d = await dialogue(t)
   for (const prefix of [
