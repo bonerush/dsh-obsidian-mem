@@ -20,13 +20,21 @@ const MAX_ACTIVE_BYTES = 128 * 1024
 const MAX_SEEN_PATHS = 512
 const MAX_ACTIVE_WORKSPACES = 64
 const STRING_FIELDS = [
+  'recallScope',
   'transcriptPath',
   'artifactDirectoryPath',
   'modelName',
   'lastUserTurnKey',
   'lastUserPrompt',
 ]
-const BOOL_FIELDS = ['briefInjected', 'bindHintShown', 'lintHintSent', 'curationRan', 'missNoticed']
+const BOOL_FIELDS = [
+  'recallOptOut',
+  'briefInjected',
+  'bindHintShown',
+  'lintHintSent',
+  'curationRan',
+  'missNoticed',
+]
 const PATCH_TEXT_FIELDS = ['cwd', 'transcriptPath', 'artifactDirectoryPath', 'modelName']
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const nonBlank = (v) => typeof v === 'string' && v.trim() !== ''
@@ -81,8 +89,10 @@ export function emptyConversationState(conversationId, now = Date.now()) {
     updatedAt: now,
     seenPaths: [],
     recallState: null,
+    recallScope: null,
     lastUserTurnKey: null,
     lastUserPrompt: null,
+    recallOptOut: false,
     lastCapturedStepIndex: -1,
     lastCompactionStepIndex: -1,
     briefInjected: false,
@@ -223,7 +233,7 @@ async function touchActiveIndex({ dataRoot, state }) {
 }
 
 /**
- * @param {{ dataRoot?: string, conversationId: string, workspacePaths?: string[], cwd?: string|null, transcriptPath?: string|null, artifactDirectoryPath?: string|null, modelName?: string|null, now?: number, update?: (state: object) => object|Promise<object> }} input
+ * @param {{ dataRoot?: string, conversationId: string, workspacePaths?: string[], cwd?: string|null, transcriptPath?: string|null, artifactDirectoryPath?: string|null, modelName?: string|null, recallScope?: string, now?: number, update?: (state: object) => object|Promise<object> }} input
  * @returns {Promise<object>}
  */
 export async function updateConversationState({
@@ -234,6 +244,7 @@ export async function updateConversationState({
   transcriptPath = undefined,
   artifactDirectoryPath = undefined,
   modelName = undefined,
+  recallScope = undefined,
   now = Date.now(),
   update = undefined,
 }) {
@@ -250,6 +261,17 @@ export async function updateConversationState({
     let next = validRead(read)
       ? normalizeConversationState(read.value, conversationId)
       : emptyConversationState(conversationId, now)
+    // A conversation can move between workspaces, or be rebound at the same cwd.
+    // Clear old hints and query context under the same lock as the incoming event.
+    if (recallScope !== undefined && recallScope !== next.recallScope) {
+      const previous = next
+      next = emptyConversationState(conversationId, now)
+      next.recallScope = recallScope
+      next.recallOptOut = previous.recallOptOut
+      next.lastCapturedStepIndex = previous.lastCapturedStepIndex
+      if (previous.recallScope === null && previous.cwd === cwd)
+        next.transcriptPath = previous.transcriptPath
+    }
     if (Array.isArray(workspacePaths) && workspacePaths.length > 0) {
       next.workspacePaths = normalizeStringList(workspacePaths, 32)
       if (!next.cwd && cwd == null) next.cwd = next.workspacePaths[0]

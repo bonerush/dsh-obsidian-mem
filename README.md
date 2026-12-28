@@ -279,10 +279,14 @@ sequenceDiagram
 | | DSH host plugin | Codex CLI adapter | Antigravity adapter |
 |---|---|---|---|
 | Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server and `SessionStart`, `UserPromptSubmit`, `Stop` hooks | Multi-workspace MCP server + `hooks.json` (`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`) + native UI sidecar |
-| Read | brief and recall injected at session start / each turn | the same brief through hook output; prompt recall mirrored | same brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, `promptRecall`, `FailureStreak`, compaction recovery |
+| Read | brief and recall injected at session start / each turn | Astra uses on-demand MCP reads by default, with the hooks available for compatibility | same brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, `promptRecall`, `FailureStreak`, compaction recovery |
 | Write | automatic distillation after `turn/end` | automatic capture through `Stop` with an HTTP model, plus explicit tool writes | `Stop` (`NO_TOOL_CALL`) projects transcript into `$DSH_HOME/data/obsidian-mem/pending/`; sidecar `createQueueWorker` distils via HTTP route |
 | Panel | overview / graph / health / settings page | shared views served on loopback | Antigravity panel hosting overview / graph / search / health / curation review + settings (`antigravity-config.json`, inheriting DSH YAML read-only) |
 | Shared | vault protocol, transaction and locks, retrieval policy, six-tool schema, data root, skill, frontmatter vocabulary | same | same |
+
+In Codex the full adapter checks the host-reported model at each recall event. With `gpt-6.3-astra`, the agent uses the project's short `AGENTS.md` rule and the MCP readers. Run `node codex/prepare.mjs --guide` to print the rule. When a bound project has no matching local rule, a trusted startup hook can supply it once. This check cannot verify that Codex included the file within its instruction budget. The full package retains the Skill for complex tasks, the three hooks for compatibility and all six tools. Enabling passive capture still requires a trusted `Stop` hook, an HTTP model and the capture setting.
+
+The host environment variable `OBSIDIAN_MEM_RECALL_MODE` accepts `auto` (default), `autonomous` (no automatic history), `assisted` (prompt or failure assistance where supported, no startup brief), or `automatic` (full compatibility). Other models and other hosts keep their existing behavior by default. An agent can still use its tools. These modes leave write permissions and model configuration alone. For the separate fixed reader and the optional Codex preflight, see [the adapter guide](codex/README.md) in the checkout.
 
 ### Where data lives
 

@@ -9,6 +9,8 @@ import { DEFAULT_MAX_MS, DEFAULT_MAX_NOTES } from '../lib/curation-scan.js'
 import { deliveryStateEpoch, reconcileTranscript } from '../lib/delivery-state.js'
 import { fitsBriefBudget, planBindHint, readHookStdin } from '../lib/session-planner.js'
 import { resolveBinding } from '../lib/vault.js'
+import { hookRecall } from '../lib/recall-policy.js'
+import { RECALL_GUIDE, hasProjectGuide } from './project-guide.mjs'
 import { openMemory } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
 
@@ -142,14 +144,23 @@ export async function briefFor(cwd, openFn, onCurated, options = {}) {
   try {
     if (memory.config?.enabled === false) return null
     if (memory.config?.distill?.transport === 'http') wakeWorker(cwd)
-    const delivery = await deliveryContextFor(memory, cwd, options).catch(() => null)
-    const brief = await memory.services.brief(
-      delivery === null
-        ? {}
-        : { delivery: { sessionKey: delivery.sessionKey, epoch: delivery.epoch } },
-    )
+    const guideOnly = options.guideOnly === true
+    const delivery = guideOnly
+      ? null
+      : await deliveryContextFor(memory, cwd, options).catch(() => null)
+    const binding = guideOnly ? await memory.bindingFor(cwd) : null
+    const brief = guideOnly
+      ? binding?.kind === 'bound'
+        ? { status: 'guide' }
+        : { ...binding, status: 'unbound' }
+      : await memory.services.brief(
+          delivery === null
+            ? {}
+            : { delivery: { sessionKey: delivery.sessionKey, epoch: delivery.epoch } },
+        )
     if (!brief || typeof brief !== 'object') return null
     if (brief.status === 'unbound') {
+      if (options.maintenanceOnly) return null
       return (
         planBindHint({
           config: memory.config,
@@ -176,6 +187,12 @@ export async function briefFor(cwd, openFn, onCurated, options = {}) {
         })
       }
     }
+    if (guideOnly) {
+      if (options.maintenanceOnly) return null
+      if (memory.config?.injectBrief === false || !fitsBriefBudget(RECALL_GUIDE, memory.config))
+        return null
+      return (await hasProjectGuide(binding.repoRoot, cwd)) ? null : RECALL_GUIDE
+    }
     const text = typeof brief.text === 'string' ? brief.text.trim() : ''
     return text !== '' &&
       memory.config?.injectBrief !== false &&
@@ -200,7 +217,15 @@ export async function runHook(raw, io = {}) {
   } catch {
     note('stdin was not JSON; injecting nothing')
   }
-  const tPath = typeof payload?.transcript_path === 'string' ? payload.transcript_path : null
+  const policy = hookRecall('codex', payload?.model)
+  if (DEBUG) note('read mode ' + policy.mode + ' (' + policy.reason + ')')
+  // No history is needed for a procedure. A resume must not replay a startup cue.
+  if (!policy.brief && payload?.source === 'resume') {
+    out.write(JSON.stringify(CONTINUE) + '\n')
+    return CONTINUE
+  }
+  const tPath =
+    policy.brief && typeof payload?.transcript_path === 'string' ? payload.transcript_path : null
   const evidence =
     tPath && tPath.trim() !== ''
       ? await (io.read ?? readRolloutHead)(tPath, io.maxBytes ?? MAX_ROLLOUT_BYTES).catch(
@@ -216,6 +241,8 @@ export async function runHook(raw, io = {}) {
     if (inject) {
       const text = await briefFor(payload.cwd, io.open ?? openMemory, undefined, {
         sessionKey: payload.session_id,
+        guideOnly: !policy.brief,
+        maintenanceOnly: !policy.brief && policy.reason !== 'codex-astra',
         source: payload.source,
         ...(evidence === null ? {} : { transcript: evidence.text, truncated: evidence.truncated }),
       })

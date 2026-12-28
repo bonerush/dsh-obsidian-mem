@@ -473,3 +473,216 @@ test('CLI execution fails open on malformed stdin with exit code 0 and valid JSO
     await env.cleanup()
   }
 })
+
+test('Antigravity opt-out suppresses the brief, pending failures and continuation before opening memory', async () => {
+  const env = await makeHooksEnv()
+  let opens = 0
+  try {
+    const run = async (lastUserInput, extra = {}) =>
+      runHook(
+        {
+          hookEventName: 'PreInvocation',
+          conversationId: 'ag-refusal',
+          cwd: env.boundProject,
+          workspacePaths: [env.boundProject],
+          lastUserInput,
+          ...extra,
+        },
+        {
+          ...env,
+          out: { write() {} },
+          open: async (opts) => {
+            opens++
+            return openMemory(opts)
+          },
+        },
+      )
+    assert.deepEqual(await run('不要检索历史项目资料，直接把萤石快照用 7 秒。'), {})
+    assert.equal(opens, 0)
+    assert.deepEqual(await run(''), {})
+    assert.equal(opens, 0)
+    assert.deepEqual(
+      await run('', {
+        hookEventName: 'PostToolUse',
+        toolCall: { name: 'run_command', args: {} },
+        error: 'retry failed',
+      }),
+      {},
+    )
+    assert.equal(opens, 0)
+    assert.ok(
+      (await run('What are the past decisions for the Aurora archive?')).injectSteps?.length,
+    )
+    assert.equal(opens, 1)
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('Antigravity runs due curation once even when automatic brief delivery is off', async () => {
+  const env = await makeHooksEnv()
+  const k = 'OBSIDIAN_MEM_RECALL_MODE',
+    before = process.env[k]
+  try {
+    for (const mode of ['autonomous', 'assisted']) {
+      process.env[k] = mode
+      let count = 0
+      const settings = {
+        ...env,
+        out: { write() {} },
+        open: async (opts) => {
+          const mem = await openMemory(opts)
+          return {
+            ...mem,
+            services: {
+              ...mem.services,
+              curateForBinding: async () => {
+                count++
+              },
+            },
+          }
+        },
+      }
+      const input = {
+        conversationId: 'maint-' + mode,
+        cwd: env.boundProject,
+        workspacePaths: [env.boundProject],
+        hookEventName: 'SessionStart',
+      }
+      assert.deepEqual(await runHook(input, settings), {})
+      assert.equal(count, 1)
+      assert.deepEqual(await runHook(input, settings), {})
+      assert.equal(count, 1)
+      const p = {
+        ...input,
+        hookEventName: 'PreInvocation',
+        lastUserInput: 'Pine Bluff dispatch protocol',
+      }
+      await runHook(p, settings)
+      assert.equal(count, 1)
+      await runHook({ ...p, conversationId: 'no-start-' + mode }, settings)
+      assert.equal(count, 2)
+    }
+  } finally {
+    if (before === undefined) delete process.env[k]
+    else process.env[k] = before
+    await env.cleanup()
+  }
+})
+
+test('a waiting failure hint cannot cross projects or survive loss of the binding', async () => {
+  const env = await makeHooksEnv()
+  try {
+    const io = { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } }
+    const memory = await openMemory({ ...io, cwd: env.boundProject })
+    try {
+      await memory.services.write({
+        type: 'gotcha',
+        title: 'run_command ENOENT 找不到文件 not-found build artifact fix',
+        body: 'ENOENT 找不到文件 not-found run_command — run build script before executing CLI binary.',
+      })
+    } finally {
+      await memory.services.close()
+    }
+    const next = join(env.root, 'another')
+    await fs.mkdir(next)
+    initGitRepo(next)
+    await bootstrapVault(
+      await resolveBinding({
+        cwd: next,
+        vaultRoot: env.vaultRoot,
+        mode: 'local',
+        dataRoot: env.dataRoot,
+        home: env.home,
+      }),
+      { dataRoot: env.dataRoot, home: env.home },
+    )
+    for (const target of [env.unboundGit, next]) {
+      const cid = 'moving-' + (target === next ? 'other' : 'unbound')
+      const input = {
+        conversationId: cid,
+        cwd: env.boundProject,
+        workspacePaths: [env.boundProject],
+      }
+      for (let i = 1; i <= 3; i++)
+        await runHook(
+          {
+            ...input,
+            hookEventName: 'PostToolUse',
+            stepIdx: i,
+            toolCall: { id: 'failed-' + i, name: 'run_command', args: {} },
+            error: 'ENOENT: no such file or directory',
+          },
+          io,
+        )
+      const state = () => readConversationState({ dataRoot: env.dataRoot, conversationId: cid })
+      assert.match((await state()).pendingFailureHint.text, /ENOENT/)
+      const result = await runHook(
+        { ...input, cwd: target, workspacePaths: [target], hookEventName: 'PreInvocation' },
+        io,
+      )
+      assert.doesNotMatch(JSON.stringify(result), /ENOENT/)
+      assert.equal((await state()).pendingFailureHint, null)
+      const back = await runHook({ ...input, hookEventName: 'PreInvocation' }, io)
+      assert.doesNotMatch(JSON.stringify(back), /run_command ENOENT.*no such file or directory/)
+      assert.equal((await state()).pendingFailureHint, null)
+    }
+  } finally {
+    await env.cleanup()
+  }
+})
+
+test('an interrupted queue write leaves the Antigravity turn retryable and replay is idempotent', async () => {
+  const env = await makeHooksEnv()
+  try {
+    const io = {
+      home: env.home,
+      dshHome: env.dshHome,
+      dataRoot: env.dataRoot,
+      out: { write() {} },
+      wakeWorker: false,
+    }
+    const conversationId = 'retry-queue'
+    const payload = {
+      conversationId,
+      workspacePaths: [env.boundProject],
+      cwd: env.boundProject,
+      transcriptPath: env.transcriptPath,
+      hookEventName: 'Stop',
+      terminationReason: 'NO_TOOL_CALL',
+    }
+    await fs.writeFile(
+      env.transcriptPath,
+      [
+        {
+          step_index: 0,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          status: 'DONE',
+          content: '<USER_REQUEST>Use line wren for night shifts.</USER_REQUEST>',
+        },
+        {
+          step_index: 1,
+          source: 'MODEL',
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          content: 'Noted the new line.',
+        },
+      ]
+        .map((v) => JSON.stringify(v))
+        .join('\n') + '\n',
+    )
+    const queue = queueRootFor(env.dataRoot)
+    await fs.writeFile(queue, 'temporarily unavailable', { flag: 'wx' })
+    const state = () => readConversationState({ dataRoot: env.dataRoot, conversationId })
+    await runHook(payload, io)
+    assert.equal((await state()).lastCapturedStepIndex, -1)
+    await fs.unlink(queue)
+    await runHook(payload, io)
+    await runHook(payload, io)
+    assert.equal((await state()).lastCapturedStepIndex, 1)
+    assert.equal((await readPendingJobs(queue)).jobs.length, 1)
+  } finally {
+    await env.cleanup()
+  }
+})

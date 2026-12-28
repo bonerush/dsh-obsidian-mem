@@ -8,19 +8,56 @@ installed there. Its layers travel unevenly:
 
 | Layer | Under Codex | How |
 |---|---|---|
-| **Protocol** — the vault layout, the `.obsidian-mem` pointer, the note frontmatter, routing, evidence/supersede rules | ships as an Agent Skills skill | `codex plugin add dsh-obsidian-mem@dsh-obsidian-mem-local` |
+| **Protocol** — the vault layout, the `.obsidian-mem` pointer, the note frontmatter, routing, evidence/supersede rules | available by explicit selection | `codex plugin add dsh-obsidian-mem@dsh-obsidian-mem-local` |
 | **Adapter** — the six `mem_*` tools over the same `lib/` | ships as an MCP server in the same plugin | the plugin's `.mcp.json` |
-| **Recall injection** — the brief, before the first model call | ships as a `SessionStart` hook in the same plugin | the plugin's `hooks/hooks.json`, approved once — see *Install* |
-| **Relevant notes** | `UserPromptSubmit` offers relevant titles, paths and short excerpts | the same approved `hooks/hooks.json` |
+| **Recall injection** — the startup procedure or compatibility brief | ships as a `SessionStart` hook in the same plugin | the plugin's `hooks/hooks.json`, approved once — see *Install* |
+| **Relevant notes** | `UserPromptSubmit` can offer relevant titles, paths and short excerpts | the same approved `hooks/hooks.json` |
 | **Distillation** | `Stop` captures completed turns and wakes the shared queue worker | configure an HTTP model in Settings and approve the hook |
 | **Memory panel** | shared Overview, Graph, Search, Health and Settings components | `node codex/panel.mjs` |
 
 There is exactly **one copy of the memory layer**. The MCP server is
 `codex/server.mjs` and the hooks are `codex/session-start.mjs`,
 `codex/prompt-submit.mjs` and `codex/stop.mjs`. They import `lib/` from this
-checkout. The first hook injects `brief.text` from `lib/brief.js`;
-the second uses `lib/prompt-recall.js`, also used by DSH. A fix in `lib/` reaches
+checkout. In automatic mode the first hook can inject `brief.text` from `lib/brief.js`.
+The second uses `lib/prompt-recall.js`, also used by DSH. A fix in `lib/` reaches
 both harnesses.
+
+## Choose the recall path
+
+The standard installation retains six MCP tools and three compatibility hooks. Codex supplies the model name to each read hook. Under `auto`, the exact name `gpt-6.3-astra` selects agent-initiated reads. An unrecognized or missing model name retains the existing automatic behavior. This policy does not infer abilities from a name containing “astra” or from the embedding or distillation model.
+
+For a bound project, print the short rule with `node codex/prepare.mjs --guide`. It can be included verbatim on its own line in the project's `AGENTS.md`. A trusted startup hook can supply the rule instead when missing. Neither preparation nor the hooks edit project instructions. The check is a local duplicate filter, limited to 32 KiB of regular files on the working directory chain within the bound repository. An override file takes priority. Codex may omit or truncate an instruction despite its presence on disk. The first prompt hook cannot verify delivery through the transcript. A resume skips the short fallback. A new start, clear or compaction may restore it.
+
+Codex's [Skill invocation policy](https://developers.openai.com/codex/skills) leaves the full Skill available by explicit selection. For binding, writing, recovery and review, select `$dsh-obsidian-mem:obsidian-mem` and follow its full protocol. The Codex policy is static for all models in this distribution. It does not change DSH's portable Skill. Tool permissions remain a separate control. In a non-interactive client, `approval_policy="never"` can reject even a listed read. Verify that the host permits the intended tools. The plugin never grants that permission.
+
+Use `OBSIDIAN_MEM_RECALL_MODE` in the host environment for a manual override.
+
+| Value | Startup history | Prompt and failure recall |
+| --- | --- | --- |
+| `auto` | Follows the current host and model | Re-evaluated at each supported event |
+| `autonomous` | None | None. The agent can use authorized tools |
+| `assisted` | None | Prompt assistance and supported failure events |
+| `automatic` | Existing brief, subject to settings | Existing host behavior |
+
+An invalid value uses `auto`. A model change affects future events. Earlier context stays in the conversation. Automatic lookup filters are best effort. Use tool permissions when a strict boundary is required. The modes above leave configured maintenance and capture independent. A trusted `Stop` can still collect completed turns when HTTP distillation and capture are enabled.
+
+### Check the active environment
+
+From the project directory run `node /path/to/checkout/scripts/check-codex-recall.mjs --probe [codex-binary]` if you need an inspection. It starts one ephemeral, read-only Codex app-server thread and its configured MCP servers, with native memory and apps disabled. It sends no user turn or tool call. This is an explicit check. No hook starts it. It reports the new thread's model, available readers, selected project files containing the rule, discovered Skill, and individual hook states. It does not inspect an existing conversation or confirm model use, authorization, capture settings or full instruction delivery.
+
+`expected` describes what the hook can infer. `withKnownCapabilities` describes the route available to a client with that inventory. For example, if readers are filtered out, the host can select `automatic` when trusted recall hooks are available. A hook cannot see that filter by itself. A tool denial must be respected. Review host permissions or the hook list when the report indicates a gap.
+
+### Fixed on-demand installation
+
+For a project already bound to a vault and a model that reliably calls tools, the following alternative skips both read-hook processes. Choose a fresh directory with an existing parent. Install one variant at a time because both use the same MCP server name.
+
+```sh
+node scripts/prepare-codex-on-demand.mjs "$HOME/project-recall-market"
+codex plugin marketplace add "$HOME/project-recall-market"
+codex plugin add project-recall@project-recall-local
+```
+
+The generated marketplace has two visible readers, a copy of `AGENTS.example.md` outside the installed plugin, and **the Stop hook by default**. Only this fixed variant also accepts `--no-stop` at generation time for a no-hook installation. The project rule is the user's choice. The fixed profile has no automatic fallback for a missing rule, no startup curation, no model switch handling and no packaged Skill. Use the full installation for manual writes and maintenance. Host tool filters do not restrict direct access to the underlying server. Reading can update private cache and activity records. A new destination is required after moving the checkout.
 
 ## Install
 
@@ -95,10 +132,7 @@ to refresh the materialized files. Open a new Codex chat and review the changed 
 
 ## The `SessionStart` hook
 
-`codex/session-start.mjs` is the whole of it, and it is a *reader*: it opens the
-vault, asks for the brief for the session's own working directory, and answers.
-What it does with the answer is the only decision in the file, and it is made in
-`decide()`, where a test can read it:
+The hook uses `lib/recall-policy.js` before reading the transcript. The autonomous route avoids building a history brief. The usual startup worker and due curation check are independent. The following source and resume rules apply when the compatibility brief is selected.
 
 - **`source: "startup"` and `"clear"`** — the two that open a conversation with no
   project context in it — inject.
@@ -156,13 +190,11 @@ fifteen seconds and then is dropped, never its start.
 **It cannot break a session.** Every path writes one JSON object and exits 0 —
 unreadable stdin, an unbound directory, a vault that refuses to open. Failures go
 to stderr, where they belong, and only when something actually went wrong; set
-`OBSIDIAN_MEM_HOOK_DEBUG=1` to also hear the reasons for the quiet paths. To turn
-it off, remove `hooks/hooks.json` from the installed copy or uninstall the plugin —
-nothing else in the plugin depends on it.
+`OBSIDIAN_MEM_HOOK_DEBUG=1` to also hear the reasons for the quiet paths. To turn off automatic reads without disabling Stop, use the autonomous override.
 
 ## The `UserPromptSubmit` hook
 
-On a new prompt in a bound repository, `codex/prompt-submit.mjs` searches
+On the autonomous path the hook returns before opening memory. In assisted or automatic mode, `codex/prompt-submit.mjs` searches
 that project's current notes. It uses the shared recall budget and offers up
 to three relevant paths with titles and bounded excerpts. Use `mem_read` for
 the full note. Paths already offered in this session are skipped.
@@ -219,7 +251,7 @@ binary; what a model does with the context is not.
 | Index, locks, receipts | `$DSH_HOME/data/obsidian-mem` — shared with DSH | `DSH_HOME` |
 | Codex settings and pending jobs | `$DSH_HOME/data/obsidian-mem/codex/` | `DSH_HOME` |
 | Binding pointer | `<repository>/.obsidian-mem`, committed | — |
-| Working directory the tools bind | the client's MCP `roots/list` answer | `OBSIDIAN_MEM_CWD` |
+| Working directory the tools bind | the first client root, then the server process working directory | `OBSIDIAN_MEM_CWD` |
 | Unbound-session notice (the `SessionStart` hook's "this project has no memory" message) | on | `OBSIDIAN_MEM_BIND_HINT=0`, or `bindHint` in the DSH row for DSH sessions |
 
 Sharing the data root is deliberate: one lock, one receipt set, one index for one
@@ -229,11 +261,13 @@ vault whichever harness is writing.
 
 - Automatic recall and capture depend on trusted hooks. Capture also requires a
   configured HTTP model. Manual memory writes are available through MCP.
-- **The working directory comes from the client.** Codex launches a plugin's MCP
-  server with the plugin directory as its cwd, so the server asks for
-  `roots/list` and uses the first root. A client that does not answer within two
-  seconds leaves the server on `process.cwd()`, which binds the wrong project —
-  set `OBSIDIAN_MEM_CWD` if you see that.
+- **Project selection depends on the client.** The generated MCP declaration
+  uses an absolute path to the server and lets Codex supply the working directory.
+  The server prefers `OBSIDIAN_MEM_CWD` if set, then the first `roots/list` entry
+  it receives. It falls back to the process working directory. Check the returned
+  project before relying on it. A client using a different directory may need an
+  explicit override. Rerun preparation and refresh an older installation if its
+  cached MCP declaration pins the checkout directory.
 - **Two harnesses can write the same vault.** They serialize through the same
   vault lock; cross-process contention is the least-tested part of the plugin
   (see the repository README's *Honest limits*).

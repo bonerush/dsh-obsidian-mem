@@ -117,6 +117,7 @@ const LAYERS = {
   'recall-state': 0,
   'recall-focus': 1,
   'recall-intent': 0,
+  'recall-policy': 0,
   'recall-resolve': 0,
   'recall-review': 2,
   // The note-level LANGUAGE rules (Task 17), and a leaf for the same reason as
@@ -453,6 +454,7 @@ const BUDGETS = {
   'lib/read-projection.js': 200,
   'lib/recall-focus.js': 255,
   'lib/recall-intent.js': 120,
+  'lib/recall-policy.js': 90,
   'lib/recall-resolve.js': 140,
   'lib/recall-review.js': 108,
   'lib/recall-state.js': 205,
@@ -820,7 +822,8 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Reserve 200 lines for shared context selection and cross-subject scheduling.
 // Reserve 300 lines for bounded session references, return cues and scoped verification.
 // Re-reading, disputed versions and local resolution of an earlier subject.
-const PROD_JS_BUDGET = 43000
+// Cross-host recall policy, bounded project instructions, opt-out state and lazy capture.
+const PROD_JS_BUDGET = 43250
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

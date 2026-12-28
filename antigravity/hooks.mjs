@@ -8,6 +8,9 @@ import { isMainEntry } from '../adapters/panel-shell.mjs'
 import { buildBrief } from '../lib/brief.js'
 import { enqueueTurn } from '../lib/capture.js'
 import { readCurationView } from '../lib/curation-view.js'
+import { requestIntent } from '../lib/recall-cues.js'
+import { hookRecall } from '../lib/recall-policy.js'
+import { looksInjected } from '../lib/user-source.js'
 import { readDeliveryState } from '../lib/delivery-state.js'
 import { noteTouchFromToolCall } from '../lib/graph-activity.js'
 import { weeklyLintHint } from '../lib/lint.js'
@@ -109,12 +112,12 @@ async function resolveTargetCwd(input, dataRoot) {
   return (cid ? await findSessionCwd(dataRoot, cid) : null) ?? process.cwd()
 }
 
-const patchState = async (dataRoot, conversationId, patch) => {
+const patchState = async ({ dataRoot, conversationId, state }, patch) => {
   if (conversationId && Object.keys(patch).length > 0)
     await updateConversationState({
       dataRoot,
       conversationId,
-      update: (cur) => ({ ...cur, ...patch }),
+      update: (cur) => (cur.recallScope === state.recallScope ? { ...cur, ...patch } : null),
     })
 }
 
@@ -137,6 +140,7 @@ async function maybePlanSessionBrief(memory, ctx, state, turn, messages) {
     }
     if (config.injectBrief === false) return { changed, attachedBrief: false }
   }
+  if (!ctx.policy.brief) return { changed, attachedBrief: false }
   const epoch =
     Number.isSafeInteger(state.briefEpoch) && state.briefEpoch >= 1 ? state.briefEpoch : 1
   let snapshot = normalizeBriefSnapshot(null)
@@ -199,8 +203,34 @@ async function maybePlanSessionBrief(memory, ctx, state, turn, messages) {
 }
 
 async function handlePreInvocation(ctx) {
-  const { input, bindingResolution, state, conversationId, cwd } = ctx,
-    memory = await ctx.ensureOpen()
+  const { input, bindingResolution, state, conversationId, cwd, policy } = ctx
+  const rawPrompt = typeof input.lastUserInput === 'string' ? input.lastUserInput : '',
+    cleanPrompt = extractUserRequest(rawPrompt) || rawPrompt.trim()
+  const intent = requestIntent(cleanPrompt)
+  // Tool continuations have no fresh user request and must preserve an opt-out.
+  if (
+    intent.refused ||
+    (state.recallOptOut && (!intent.hasRequest || looksInjected(cleanPrompt)))
+  ) {
+    if (!state.recallOptOut)
+      await patchState(ctx, {
+        recallOptOut: true,
+        lastUserPrompt: null,
+        pendingFailureHint: null,
+        failureStreak: null,
+      })
+    return {}
+  }
+  if (!policy.search) {
+    if (
+      !state.curationRan &&
+      ctx.config.autoCurate !== false &&
+      bindingResolution?.kind === 'bound'
+    )
+      await handleSessionStart(ctx)
+    return {}
+  }
+  const memory = await ctx.ensureOpen()
   const { config, dataRoot, diagnostics, services } = memory,
     working = { ...state }
   const steps = nonEmpty(input.transcriptPath)
@@ -208,7 +238,7 @@ async function handlePreInvocation(ctx) {
     : []
   const briefStatus = transcriptBriefStatus(steps)
   /** @type {Record<string, any>} */
-  const stateUpdate = {}
+  const stateUpdate = { recallOptOut: false }
   if (
     briefStatus.compactedAfterBrief &&
     briefStatus.compactionStepIndex > working.lastCompactionStepIndex
@@ -223,8 +253,6 @@ async function handlePreInvocation(ctx) {
     })
     Object.assign(working, stateUpdate)
   }
-  const rawPrompt = typeof input.lastUserInput === 'string' ? input.lastUserInput : '',
-    cleanPrompt = extractUserRequest(rawPrompt) || rawPrompt.trim()
   const turnKey =
     latestUserTurnKey(steps) ??
     (cleanPrompt !== '' ? `prompt:${sha256Hex(cleanPrompt).slice(0, 12)}` : working.lastUserTurnKey)
@@ -284,6 +312,7 @@ async function handlePreInvocation(ctx) {
   }
   const pending = working.pendingFailureHint
   if (
+    bindingResolution?.kind === 'bound' &&
     !recallInjected &&
     config.failureRecall !== false &&
     typeof pending?.text === 'string' &&
@@ -300,7 +329,7 @@ async function handlePreInvocation(ctx) {
       )
     stateUpdate.pendingFailureHint = null
   }
-  await patchState(dataRoot, conversationId, stateUpdate)
+  await patchState(ctx, stateUpdate)
   return injectPayload(messages)
 }
 
@@ -321,7 +350,15 @@ async function handlePostToolUse(ctx) {
         kind: cue.kind,
       }).catch(() => {})
   }
-  if (!bound || config.failureRecall === false || !tc || typeof tc !== 'object') return {}
+  if (
+    state.recallOptOut ||
+    !ctx.policy.search ||
+    !bound ||
+    config.failureRecall === false ||
+    !tc ||
+    typeof tc !== 'object'
+  )
+    return {}
   const streak = hydrateFailureStreak(state.failureStreak),
     callId = nonEmpty(tc.id) ?? `ag-${input.stepIdx ?? 0}`,
     name = nonEmpty(tc.name) ?? 'unknown'
@@ -362,7 +399,7 @@ async function handlePostToolUse(ctx) {
         failureStreak: serializeFailureStreak(streak),
       })
   }
-  await patchState(dataRoot, conversationId, stateUpdate)
+  await patchState(ctx, stateUpdate)
   return {}
 }
 
@@ -400,21 +437,29 @@ async function handleStop(ctx) {
   if (turnEnds.length === 0) return {}
   const queueRoot = queueRootFor(dataRoot)
   let enqueued = 0
-  for (const event of turnEnds)
-    if (
-      await enqueueTurn({ session, event, binding: bindingResolution, queueRoot, config }).catch(
-        () => null,
-      )
-    )
-      enqueued += 1
-  if (conversationId && highestStepIndex > state.lastCapturedStepIndex) {
+  // Only a completed batch can advance the transcript cursor. The queue
+  // already deduplicates any earlier turns that committed before a failure.
+  let completed = true
+  for (const event of turnEnds) {
+    try {
+      if (await enqueueTurn({ session, event, binding: bindingResolution, queueRoot, config }))
+        enqueued++
+    } catch {
+      completed = false
+      break
+    }
+  }
+  if (completed && conversationId && highestStepIndex > state.lastCapturedStepIndex) {
     await updateConversationState({
       dataRoot,
       conversationId,
-      update: (c) => ({
-        ...c,
-        lastCapturedStepIndex: Math.max(c.lastCapturedStepIndex, highestStepIndex),
-      }),
+      update: (c) =>
+        c.recallScope === state.recallScope
+          ? {
+              ...c,
+              lastCapturedStepIndex: Math.max(c.lastCapturedStepIndex, highestStepIndex),
+            }
+          : null,
     })
   }
   if (enqueued > 0 && io?.wakeWorker !== false)
@@ -426,7 +471,7 @@ async function handleSessionStart(ctx) {
   const opened = await ctx.ensureOpen(),
     messages = []
   const { changed } = await maybePlanSessionBrief(opened, ctx, ctx.state, 0, messages)
-  await patchState(opened.dataRoot, ctx.conversationId, changed)
+  await patchState(ctx, changed)
   return injectPayload(messages)
 }
 
@@ -462,12 +507,23 @@ export async function runHook(rawInput, io = {}) {
       return {}
     }
     applyRetrievalCredentialEnv(config, { dshHome, home })
+    const bindingResolution = await resolveBinding({
+      cwd,
+      vaultRoot: config.vaultPath,
+      mode: 'show',
+      home,
+    }).catch(() => null)
+    const recallScope =
+      bindingResolution?.kind === 'bound'
+        ? sha256Hex(JSON.stringify([bindingResolution.vaultRoot, bindingResolution.projectId]))
+        : 'unbound'
     const state =
       conversationId !== null
         ? await updateConversationState({
             dataRoot,
             conversationId,
             cwd,
+            recallScope,
             workspacePaths: Array.isArray(input.workspacePaths) ? input.workspacePaths : undefined,
             transcriptPath: strOpt(input.transcriptPath),
             artifactDirectoryPath: strOpt(input.artifactDirectoryPath),
@@ -476,15 +532,15 @@ export async function runHook(rawInput, io = {}) {
         : await readConversationState({ dataRoot, conversationId: 'ephemeral' }).catch(() =>
             emptyConversationState('ephemeral'),
           )
-    const bindingResolution = await resolveBinding({
-      cwd,
-      vaultRoot: config.vaultPath,
-      mode: 'show',
-      home,
-    }).catch(() => null)
+    const policy = hookRecall('antigravity', input.modelName)
+    if (input.hookEventName === 'SessionStart' && state.recallOptOut) {
+      out.write('{}\n')
+      return {}
+    }
     const handler = HOOK_HANDLERS[input.hookEventName]
     if (handler) {
       response = await handler({
+        policy,
         input,
         config,
         dataRoot,

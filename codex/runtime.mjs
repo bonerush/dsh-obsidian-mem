@@ -14,21 +14,9 @@ import { createMemoryServices } from '../lib/services.js'
 import { resolveBinding } from '../lib/vault.js'
 import { workspaceActivity } from './activity.mjs'
 
-export const settingsPath = (dataRoot) => join(dataRoot, 'codex', 'settings.json')
+import { settingsPath, readSettings } from './settings.mjs'
+export { settingsPath, readSettings }
 const distillCredentialPath = (dataRoot) => join(dataRoot, 'codex', 'distill-credential.json')
-
-export function readSettings(dataRoot) {
-  try {
-    const raw = JSON.parse(readFileSync(settingsPath(dataRoot), 'utf8'))
-    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-      throw new TypeError('Codex memory settings must be a JSON object')
-    }
-    return raw
-  } catch (error) {
-    if (error.code === 'ENOENT') return {}
-    throw error
-  }
-}
 
 export function validateSettings(raw) {
   const config = validateConfig(raw)
