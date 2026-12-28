@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import toolsPlugin from '@deepseek-ai/dsh-tools'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -886,6 +886,70 @@ test('a stored view cannot stand for a provisional or historical entry', async (
     'a provisional entry does not reach the brief through a stored view',
   )
   assert.equal(built.text.includes(superseded.path), false, 'nor does a historical one')
+})
+
+// The writer records a day, so distinct writes can have the same updated
+// field. Set file times explicitly rather than relying on the CI clock.
+async function recentFixture(t, rows) {
+  const env = await fixture(t)
+  for (const [name, day, seconds, status = 'active'] of rows) {
+    const folder = name.startsWith('issue') ? 'Pitfalls' : 'Decisions'
+    const path = RELATIVE_DIR + '/' + folder + '/' + name + '.md'
+    const fields = ['---', 'title: ' + name, 'status: ' + status]
+    if (day !== null) fields.push('updated: ' + JSON.stringify(day))
+    await writeVaultNote(env, path, [...fields, '---', 'Private body', ''].join('\n'))
+    await utimes(at(env.vault, path), seconds, seconds)
+  }
+  const built = await brief(env)
+  const page = await pageBrief(env.binding, {
+    section: 'recent',
+    index: await env.open(),
+    limit: 5,
+  })
+  const titles = (lines) =>
+    lines.map((s) => s.match(/\/([^/]+?)\.md/u)?.[1] ?? s.match(/\/([^/|]+)[|\]]/u)?.[1])
+  const lines = built.text.split('\n').filter((s) => /^> - \[(decision|gotcha)\]/u.test(s))
+  assert.ok(!JSON.stringify([built, page]).includes('Private body'))
+  assert.deepEqual(titles(lines), titles(page.lines))
+  return titles(page.lines)
+}
+
+test('same-day navigation keeps the latest files across decisions and gotchas', async (t) => {
+  const day = '2026-07-20'
+  const rows = [
+    ['ADR-2', day, 1700000000],
+    ['ADR-10', day, 1700000200],
+    ['ADR-1', day, 1700000100],
+    ['issue-new', day, 1700000600],
+    ['ADR-3', day, 1700000500],
+    ['ADR-4', day, 1700000400],
+    ['ADR-5', day, 1700000300],
+    ['ADR-11', day, 1700000900, 'superseded'],
+    ['issue-draft', day, 1700000800, 'provisional'],
+  ]
+  assert.deepEqual(await recentFixture(t, rows), ['issue-new', 'ADR-3', 'ADR-4', 'ADR-5', 'ADR-10'])
+})
+
+test('an older day still loses after a touch and exact ties keep path order', async (t) => {
+  const rows = [
+    ['ADR-c', '2026-09-02', 1700000300],
+    ['ADR-b', '2026-09-02', 1700000300],
+    ['ADR-z', '2026-09-02', 1700000400],
+    ['ADR-a', '2026-09-01', 1700000600],
+    ['issue-old', null, 1700000900],
+  ]
+  assert.deepEqual(await recentFixture(t, rows), ['ADR-z', 'ADR-b', 'ADR-c', 'ADR-a', 'issue-old'])
+})
+
+test('an explicit timestamp or an absent date retains the existing path tie break', async (t) => {
+  const precise = '2026-09-02T12:45:00Z'
+  const rows = [
+    ['ADR-b', precise, 1700000200],
+    ['ADR-c', precise, 1700000800],
+    ['issue-a', null, 1700000300],
+    ['issue-b', null, 1700000400],
+  ]
+  assert.deepEqual(await recentFixture(t, rows), ['ADR-b', 'ADR-c', 'issue-a', 'issue-b'])
 })
 
 test('the five most recent decisions and gotchas win, in updated order', async (t) => {
