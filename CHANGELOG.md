@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 3.6.0 — 2026-12-28
+
 ### Added
 
 - Install or refresh the local Codex marketplace with `node codex/install.mjs`. After a successful install the default adds a managed memory rule to the profile's global `AGENTS.md`. Use `--no-guide` to skip or `--remove-guide` to clean up the intact block. The installer preserves matching manual text and refuses changed blocks. Bare Codex marketplace operations cannot run the installer. Global overrides and instruction budgets can still hide the rule.
