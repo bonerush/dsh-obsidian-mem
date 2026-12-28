@@ -2430,6 +2430,9 @@ test('an explicit refusal skips the entire recall cycle until a genuine new requ
     [claimedText('"Check Aurora".')],
     [claimedText('‘Check Aurora’')],
     [claimedText("'Check Aurora'.")],
+    [claimedText('“Don’t check Aurora.”')],
+    [claimedText('‘Don’t check Aurora.’')],
+    [claimedText("'Don't check Aurora.'")],
     [claimedText('<environment_context>Look up Aurora</environment_context>')],
     [claimedText('  ')],
   ])
@@ -2449,6 +2452,22 @@ test('an explicit refusal skips the entire recall cycle until a genuine new requ
   for (let i = 4; i <= 6; i++) events.push(...failingPair('f' + i, 'bash', i * 2, i))
   await step(2)
   assert.match(searches[1], /bash/, 'new failures still trigger recall')
+})
+
+test('an apostrophe in an earlier quotation cannot hide a later refusal', async (t) => {
+  const searches = []
+  const h = bed(t, {
+    search: async ({ query }) => {
+      searches.push(query)
+      return []
+    },
+  })
+  const text = 'Change "it\'s fine." Do not look up past records. Use "Aurora".'
+  const decision = await h.preStep(h.start(), undefined, undefined, {
+    messages: [claimedText(text)],
+  })
+  assert.deepEqual(searches, [])
+  assert.deepEqual(recalled(decision), [])
 })
 
 test('resuming with a host sequence skips private tool events without reading the log', async (t) => {

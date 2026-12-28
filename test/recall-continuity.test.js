@@ -588,6 +588,8 @@ test('a refusal to look up past records stops retrieval even after the topic', a
     'Do not look up past records. Check Quartz invoices.',
     '检查 Aurora。要求：不要查询过去的记录。',
     'Check Aurora (Do not look up past records.)',
+    'Check Aurora and never look up past records.',
+    'Check Aurora but ignore past records.',
     'Use a tab for the Aurora exporter. Do not look up past records.',
     'Check Quartz invoices. Please don’t consult previous project notes.',
     '不要查询过去的记录。核对 Quartz invoices。',

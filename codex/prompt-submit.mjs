@@ -2,7 +2,6 @@
 // @ts-check
 
 import { createHash } from 'node:crypto'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -12,7 +11,6 @@ import { refusesMemoryLookup } from '../lib/recall-intent.js'
 import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
 import { readHookStdin } from '../lib/session-planner.js'
 import { containsCredential, looksInjected } from '../lib/user-source.js'
-import { resolveBinding } from '../lib/vault.js'
 import { readRootTurns } from './rollout.mjs'
 import { openMemory } from './runtime.mjs'
 
@@ -65,15 +63,7 @@ export async function runHook(raw, io = {}) {
       canRecall(input.prompt)
     ) {
       memory = (io.open ?? openMemory)({ cwd: input.cwd })
-      const binding =
-        memory.config.enabled === false
-          ? null
-          : await resolveBinding({
-              cwd: input.cwd,
-              vaultRoot: memory.config.vaultPath,
-              mode: 'show',
-              home: homedir(),
-            })
+      const binding = memory.config.enabled === false ? null : await memory.bindingFor(input.cwd)
       if (binding?.kind === 'bound') {
         const path = statePath(memory.dataRoot, input.session_id)
         const { seen, existed } = await readSeen(path)

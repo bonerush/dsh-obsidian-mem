@@ -485,18 +485,23 @@ test('UserPromptSubmit honours an explicit refusal before opening memory', async
   await submit('请不要检索历史记录。检查导出格式。')
   await submit('检查 Aurora。要求：不要查询过去的记录。')
   await submit('Check Aurora (Do not look up past records.)')
+  await submit('Change "it\'s fine." Do not look up past records. Use "Aurora".')
+  await submit('Check Aurora and never look up past records.')
+  await submit('Check Aurora but ignore past records.')
   assert.equal(opens, 0)
   await submit('What is the history of the Aurora exporter?')
   await submit('Why do we never consult project notes?')
   await submit('Do not ignore project notes. Check Aurora.')
   await submit("Translate 'Please do not look up past records.' into Chinese.")
-  assert.equal(opens, 4)
+  await submit('Translate “Don’t look up past records.” into Chinese.')
+  assert.equal(opens, 5)
 })
 
 test('UserPromptSubmit excludes a refused previous request from follow-up context', async (t) => {
   const space = world()
   await bind(space)
   const searches = []
+  const bindings = []
   for (const message of ['Check Aurora', 'Check Aurora (Do not look up past records.)']) {
     const input = payload(space.repo, {
       hook_event_name: 'UserPromptSubmit',
@@ -510,11 +515,21 @@ test('UserPromptSubmit excludes a refused previous request from follow-up contex
       { type: 'event_msg', payload: { type: 'task_complete', turn_id: 'first' } },
     ]
     input.transcript_path = rolloutFile(t, rows.map((row) => JSON.stringify(row) + '\n').join(''))
+    const memory = openMemory({
+      cwd: space.repo,
+      dshHome: space.dsh,
+      vaultPath: space.vault,
+      home: space.home,
+    })
     await submitPrompt(JSON.stringify(input), {
       open: () => ({
-        config: { vaultPath: space.vault },
-        dataRoot: space.dsh,
+        ...memory,
+        bindingFor: (cwd) => {
+          bindings.push(cwd)
+          return memory.bindingFor(cwd)
+        },
         services: {
+          ...memory.services,
           search: async (args) => {
             searches.push(args)
             return []
@@ -524,6 +539,7 @@ test('UserPromptSubmit excludes a refused previous request from follow-up contex
       out: { write: () => {} },
     })
   }
+  assert.deepEqual(bindings, [space.repo, space.repo])
   assert.equal(searches.length, 2)
   assert.equal(searches[0].context, 'Check Aurora')
   assert.doesNotMatch(JSON.stringify(searches[1]), /Aurora/)
