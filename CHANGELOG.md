@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Show recent decisions and gotchas with the same day-only update stamp in descending file modification time. The previous path tie break could keep ADR-10 ahead of ADR-20 for the entire day. The full brief and its recent page use the same order. Equal file times, missing dates and matching precise timestamps retain path order. Restoring files can reset their clocks. The directory scan still considers at most 500 names per directory.
+
 ## 3.4.0 — 2026-12-27
 
 ### Fixed
