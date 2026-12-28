@@ -510,6 +510,31 @@ test('UserPromptSubmit honours an explicit refusal before opening memory', async
   assert.equal(opens, 11)
 })
 
+for (const [prompt, expectedOpens] of [
+  ['Do not retrieve any past conversations. Check Aurora.', 0],
+  ['Check Aurora.\nDo not retrieve any past conversations.', 0],
+  ['请勿调用记忆。核对 Aurora。', 0],
+  ['核对 Aurora。\n请勿调用记忆。', 0],
+  ['Check Aurora. Do not cite past conversations.', 1],
+  ['Check Aurora. Do not use this conversation.', 1],
+  ['请检索之前的聊天记录，核对 Aurora。', 1],
+  ['核对 Aurora。文中写着“请勿调用记忆。”', 1],
+]) {
+  test(`UserPromptSubmit checks the scope of the request before opening memory: ${prompt}`, async () => {
+    let opens = 0
+    const input = payload('/work/demo', { hook_event_name: 'UserPromptSubmit', prompt })
+    const answer = await submitPrompt(JSON.stringify(input), {
+      open: () => {
+        opens++
+        return { config: { enabled: false } }
+      },
+      out: { write: () => {} },
+    })
+    assert.deepEqual(answer, { continue: true })
+    assert.equal(opens, expectedOpens)
+  })
+}
+
 test('UserPromptSubmit excludes a refused previous request from follow-up context', async (t) => {
   const space = world()
   await bind(space)

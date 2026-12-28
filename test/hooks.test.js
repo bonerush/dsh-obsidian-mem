@@ -2539,6 +2539,32 @@ for (const [name, text] of [
   })
 }
 
+for (const prompt of [
+  'Do not retrieve any past conversations. Check Aurora.',
+  'Check Aurora.\nDo not retrieve any past conversations.',
+  '请勿调用记忆。核对 Aurora。',
+  '核对 Aurora。\n请勿调用记忆。',
+]) {
+  test(`DSH defers binding until the next request after: ${prompt}`, async (t) => {
+    const searches = []
+    const h = bed(t, {
+      search: async ({ query }) => {
+        searches.push(query)
+        return []
+      },
+    })
+    const agent = h.start()
+    const step = (...messages) => h.preStep(agent, undefined, undefined, { messages })
+    assert.deepEqual(recalled(await step(claimedText(prompt))), [])
+    assert.deepEqual(recalled(await step()), [])
+    assert.deepEqual(h.calls.resolveBinding, [])
+    assert.deepEqual(searches, [])
+    await step(claimedText('Please retrieve our past conversations about Aurora.'))
+    assert.equal(h.calls.buildBrief.length, 1)
+    assert.equal(searches.length, 1)
+  })
+}
+
 test('parenthesized Chinese refusals prevent even binding resolution', async (t) => {
   for (const text of [
     '核对 Aurora。请不要查询过去的记录（只使用本次的输入）。',

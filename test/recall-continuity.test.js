@@ -690,6 +690,68 @@ for (const [name, clause] of [
   })
 }
 
+for (const clause of [
+  'Do not retrieve any past conversations.',
+  'Please don’t read our previous chat!',
+  'Never search through older chats;',
+  'Do not access session history.',
+  'Please ensure we do not retrieve older chat histories.',
+  'Make sure that we do not consult past records.',
+  'Please see to it that we do not retrieve past records.',
+  'I don’t care but do not retrieve earlier chats.',
+  'Don’t access the previous session.',
+  'Do not retrieve earlier chats — use this input only.',
+  'Check the totals without retrieving prior sessions.',
+  '请勿调用记忆。',
+  '勿检索过往对话！',
+  '这次请勿检索之前的聊天记录。',
+  '请别查会话历史（只用本次输入）。',
+  '请勿查询历史对话——只看本轮。',
+  'Use `name`. Never retrieve chat history. Check `record`.',
+]) {
+  test(`a refusal stops the named lookup: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}.\r\n${clause}`
+    const result = await d.ask(prompt)
+    assert.deepEqual(d.calls, [])
+    assert.equal(result, '')
+    assert.equal(requestIntent(prompt).refused, true)
+  })
+}
+
+for (const clause of [
+  'Is it true that we do not retrieve past conversations?',
+  'Our previous conversations are archived.',
+  'We do not retrieve past conversations.',
+  'I don’t use chat history.',
+  'They do not look up previous sessions.',
+  // A two-word verb with all three source modifiers is still a declaration.
+  'They do not search through any previous project chat history.',
+  'Do not use the conversation.',
+  'Do not ignore prior sessions.',
+  'Compare `Do not retrieve any past conversations.` with the original.',
+  'Compare `Example: Do not retrieve past conversations.` with the original.',
+  '核对 `示例：请勿调用记忆。` 中的注释。',
+  'Do not delete the chat history.',
+  'Do not use this conversation.',
+  'Do not retrieve past conversations about Aurora.',
+  'Please retrieve any past conversations.',
+  'She wrote “Do not retrieve any past conversations.”',
+  '\n```text\n请勿调用记忆。\n```',
+  '请勿引用历史会话。',
+  '请勿查看当前对话。',
+  '请勿查看某个项目的聊天记录。',
+  '请查询之前的聊天记录。',
+]) {
+  test(`an unrelated note remains available: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    assert.match(await d.ask(prompt), /April/)
+    assert.equal(d.calls.length, 1)
+    assert.equal(requestIntent(prompt).refused, false)
+  })
+}
+
 test('a coordinated refusal works at sentence, line and inline boundaries', async (t) => {
   const d = await dialogue(t)
   for (const prefix of [
