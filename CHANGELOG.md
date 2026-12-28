@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Changed
+
+- Index cached frontmatter and tags by note ID. The private `fm_kv` table now copies only `created` and `status`. Older caches discard other copies once when adding the index. All source fields stay in Markdown. SQLite tests cover rollback, repeated opens, edits and duplicate tags. In a local 512-note fixture, a fresh cache used 434,176 bytes, down from 544,768. Upgrading the existing file left its size unchanged. Older versions can still write extra copies. Storage savings depend on note content.
+
 ## 3.4.0 — 2026-12-27
 
 ### Fixed

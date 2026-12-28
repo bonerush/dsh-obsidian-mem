@@ -1145,6 +1145,162 @@ test(
   },
 )
 
+function assertOwnerIndexes(db) {
+  for (const table of ['fm_kv', 'tags']) {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN DELETE FROM ${table} WHERE note_id = ?`).all('n')
+    assert.match(plan.map((row) => row.detail).join('\n'), /SEARCH .*USING .*INDEX .*note_id/iu)
+  }
+  assert.equal(db.prepare('PRAGMA index_info(tags_tag)').get().name, 'tag')
+}
+
+test('a fresh cache uses owner indexes for both per-note deletes', async (t) => {
+  const h = await harness(t)
+  const index = await h.open()
+  await ready(index)
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    assertOwnerIndexes(db)
+  } finally {
+    db.close()
+  }
+})
+
+test('the scalar cache keeps created and status without narrowing source reads or repeated tags', async (t) => {
+  const h = await harness(t)
+  const path = `${ALPHA_DIR}/Docs/metadata.md`
+  const source = `---
+title: Metadata
+project: "${ALPHA}"
+custom: preserved
+created: 2026-12-01
+status: active
+tags: [repeated, second, repeated]
+---
+ownerfixture
+`
+  await writeFile(at(h.vault, path), source)
+  const index = await h.open()
+  await ready(index)
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    // Without an explicit ID the path owns the rows.
+    const rows = () =>
+      db
+        .prepare('SELECT key, value FROM fm_kv WHERE note_id = ? ORDER BY key')
+        .all(path)
+        .map(({ key, value }) => [key, value])
+    assert.deepEqual(rows(), [
+      ['created', '2026-12-01'],
+      ['status', 'active'],
+    ])
+    assert.equal((await readNote(h.vault, path)).frontmatter.custom, 'preserved')
+    assert.equal(await readFile(at(h.vault, path), 'utf8'), source)
+    assert.deepEqual((await index.candidateNotes()).find((n) => n.path === path).tags, [
+      'repeated',
+      'second',
+      'repeated',
+    ])
+    assert.equal((await index.tagFrequencies()).items.find((i) => i.tag === 'repeated').n, 2)
+    const [hit] = await index.search({ query: 'ownerfixture' })
+    assert.equal(hit.path, path)
+    assert.equal(hit.hash, sha256(source))
+    const changed = source
+      .replace('2026-12-01', '42')
+      .replace('active', 'false')
+      .replace('[repeated, second, repeated]', '[replacement]')
+    await writeFile(at(h.vault, path), changed)
+    await index.refresh({ full: true })
+    assert.deepEqual(rows(), [
+      ['created', '42'],
+      ['status', 'false'],
+    ])
+    assert.deepEqual((await index.candidateNotes()).find((n) => n.path === path).tags, [
+      'replacement',
+    ])
+    await rm(at(h.vault, path))
+    await index.refresh()
+    assert.deepEqual(rows(), [])
+    assert.equal(db.prepare('SELECT 1 FROM tags WHERE note_id = ?').get(path), undefined)
+  } finally {
+    db.close()
+  }
+})
+
+test('legacy cache cleanup rolls back on refusal and runs only once on a successful upgrade', async (t) => {
+  const h = await harness(t)
+  const first = await h.open()
+  await ready(first)
+  const before = await first.search({ query: Q.threeCharCjk })
+  const frequencies = await first.tagFrequencies()
+  const original = await readFile(at(h.vault, N.alphaDecision))
+  const { dbPath } = first.status()
+  await first.close()
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(dbPath)
+  try {
+    // Recreate the previous schema and a scalar written by the previous writer.
+    const id = db.prepare('SELECT id FROM notes WHERE path = ?').get(N.alphaDecision).id
+    const addExtra = () => db.prepare("INSERT INTO fm_kv VALUES (?, 'trust', 'agent')").run(id)
+    const rows = () => db.prepare('SELECT * FROM fm_kv ORDER BY rowid').all()
+    db.exec('DROP INDEX IF EXISTS fm_kv_note; DROP INDEX IF EXISTS tags_note')
+    addExtra()
+    const legacy = rows()
+    // FAIL after a deletion leaves partial work until the transaction rolls back.
+    db.exec(`CREATE TRIGGER reject_cleanup AFTER DELETE ON fm_kv
+      BEGIN SELECT RAISE(FAIL, 'refused cleanup'); END;`)
+    await assert.rejects(() => h.open(), /refused cleanup/u)
+    assert.deepEqual(rows(), legacy)
+    assert.equal(
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE name IN ('fm_kv_note', 'tags_note')").get(),
+      undefined,
+    )
+    db.exec('DROP TRIGGER reject_cleanup')
+    const upgraded = await h.open()
+    await ready(upgraded)
+    assert.deepEqual(upgraded.status().quarantined, [])
+    // Read before EXPLAIN so this second connection sees the committed schema change.
+    assert.deepEqual(
+      rows(),
+      legacy.filter(({ key }) => key === 'created' || key === 'status'),
+    )
+    assertOwnerIndexes(db)
+    assert.deepEqual(await upgraded.search({ query: Q.threeCharCjk }), before)
+    assert.deepEqual(await upgraded.tagFrequencies(), frequencies)
+    await upgraded.close()
+
+    // A downgraded writer can add more scalar rows. Do not sweep them on every open.
+    addExtra()
+    const withExtra = rows()
+    const reopened = await h.open()
+    await ready(reopened)
+    assert.deepEqual(rows(), withExtra)
+    assert.equal(db.prepare("SELECT value FROM kv WHERE key = 'schema_version'").get().value, '2')
+    assert.deepEqual(await readFile(at(h.vault, N.alphaDecision)), original)
+    const changed = original.toString().replace('accepted', 'superseded')
+    await writeFile(at(h.vault, N.alphaDecision), changed)
+    await reopened.refresh({ full: true })
+    assert.deepEqual(
+      rows()
+        .filter((row) => row.note_id === id)
+        .map((row) => [row.key, row.value])
+        .sort(),
+      [
+        ['created', '2026-09-10'],
+        ['status', 'superseded'],
+      ],
+    )
+    assert.equal(
+      (await reopened.statusesForPaths([N.alphaDecision])).get(N.alphaDecision),
+      'superseded',
+    )
+    assert.equal(await readFile(at(h.vault, N.alphaDecision), 'utf8'), changed)
+  } finally {
+    db.close()
+  }
+})
+
 test('the query builder quotes and caps every token, and the path rule is a pure predicate', async () => {
   assert.equal(buildMatchQuery([]), null)
   assert.equal(buildMatchQuery(['调度', 'NEAR']), '"调度" OR "NEAR"')
