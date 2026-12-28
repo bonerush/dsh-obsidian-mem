@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 3.5.0 — 2026-12-28
+
 ### Fixed
 
 - Reset Antigravity recall context and pending failure hints when the conversation changes its bound project or vault. Keep a failed capture batch eligible for a later Stop. Tests cover moving to another project, losing the binding, a queue write failure and idempotent recovery. A future Stop is still required to retry. No live Antigravity model was used.
