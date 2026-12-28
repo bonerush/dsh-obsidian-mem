@@ -14,7 +14,8 @@ import {
   isMainEntry,
   mountPanelRoutes,
 } from '../adapters/panel-shell.mjs'
-import { reply, trusted } from '../lib/route-guard.js'
+import { hookSettings, saveHooks } from './settings.mjs'
+import { csrfJsonRefusal, payloadOf, reply, trusted } from '../lib/route-guard.js'
 import { resolveScope } from '../lib/search.js'
 import { openMemory, readSettings, saveSettings } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
@@ -148,6 +149,28 @@ export async function startPanel({
     }
     if (!request.headers.cookie?.split(/;\s*/u).includes(cookie))
       return reply(response, 403, { ok: false })
+    if (request.url === '/codex/hooks') {
+      if (request.method === 'GET') {
+        const raw = readSettings(dataRoot)
+        const captureReady =
+          raw.enabled !== false &&
+          raw.autoCapture !== false &&
+          raw.distill?.transport === 'http' &&
+          raw.distill.dryRun !== true
+        return reply(response, 200, { ok: true, value: await hookSettings(dataRoot), captureReady })
+      }
+      if (request.method !== 'POST') return reply(response, 405, { ok: false })
+      const blocked = csrfJsonRefusal(request, { header: 'x-obsidian-mem-panel', value: '1' })
+      if (blocked) return reply(response, blocked.status, { ok: false })
+      try {
+        const value = await saveHooks(dataRoot, await payloadOf(request, 512))
+        return reply(response, 200, { ok: true, value })
+      } catch (error) {
+        if (error instanceof SyntaxError || error instanceof RangeError)
+          return reply(response, 400, { ok: false })
+        throw error
+      }
+    }
     if (request.method === 'GET' && request.url === '/favicon.ico') {
       response.writeHead(204)
       return response.end()

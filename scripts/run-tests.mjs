@@ -71,7 +71,7 @@ process.stdout.write(`run-tests: DSH_HOME=${home} (${files.length} files)\n`)
 const concurrency = Math.min(2, availableParallelism())
 const child = spawn(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...files], {
   cwd: ROOT,
-  env: { ...process.env, DSH_HOME: home },
+  env: { ...process.env, DSH_HOME: home, CODEX_HOME: join(home, 'codex-test') },
   stdio: 'inherit',
 })
 
