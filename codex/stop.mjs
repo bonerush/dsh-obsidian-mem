@@ -2,11 +2,9 @@
 import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { enqueueTurn } from '../lib/capture.js'
-import { withVaultLock } from '../lib/transaction.js'
+import { resolveDataRoot } from '../lib/paths.js'
 import { readRootTurns } from './rollout.mjs'
-import { openMemory } from './runtime.mjs'
-import { wakeWorker } from './worker.mjs'
+import { readSettings } from './settings.mjs'
 
 const text = (value) => [{ type: 'text', text: value }]
 const REQUIRED_STOP_KEYS = [
@@ -41,7 +39,12 @@ async function snapshotOf(input) {
   }
 }
 
-export async function captureStop(input, { launch = wakeWorker } = {}) {
+/**
+ * Keep capture independent of recall. Load the heavy service only for a configured
+ * transport. The normal validator still checks the exact same settings snapshot.
+ * @param {any} input @param {{launch?:Function}} [options]
+ */
+export async function captureStop(input, { launch } = {}) {
   if (
     input?.hook_event_name !== 'Stop' ||
     input.stop_hook_active === true ||
@@ -51,7 +54,11 @@ export async function captureStop(input, { launch = wakeWorker } = {}) {
   ) {
     return null
   }
-  const memory = openMemory({ cwd: input.cwd })
+  const raw = readSettings(resolveDataRoot())
+  if (raw.enabled === false || raw.autoCapture === false || raw.distill?.transport !== 'http')
+    return null
+  const { openMemory } = await import('./runtime.mjs')
+  const memory = openMemory({ cwd: input.cwd, raw })
   try {
     const { config, queueRoot, queueHome, bindingFor } = memory
     if (!config.enabled || !config.autoCapture || config.distill.transport !== 'http') return null
@@ -59,6 +66,8 @@ export async function captureStop(input, { launch = wakeWorker } = {}) {
     if (snapshot === null) return null
     const binding = await bindingFor()
     if (binding.kind !== 'bound') return null
+    const { enqueueTurn } = await import('../lib/capture.js')
+    const { withVaultLock } = await import('../lib/transaction.js')
     const job = await withVaultLock(
       binding,
       () =>
@@ -79,7 +88,8 @@ export async function captureStop(input, { launch = wakeWorker } = {}) {
         }),
       { dataRoot: queueHome, lockTimeoutMs: 2000, home: memory.home },
     )
-    launch(input.cwd)
+    const wake = launch ?? (await import('./worker.mjs')).wakeWorker
+    wake(input.cwd)
     return job
   } finally {
     await memory.services.close()

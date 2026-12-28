@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { RECALL_GUIDE } from './project-guide.mjs'
 import { listTools } from './server.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -12,7 +13,7 @@ const REPO = resolve(HERE, '..')
 const PLUGIN = join(HERE, 'marketplace', 'plugins', 'dsh-obsidian-mem')
 const MCP_FILE = join(PLUGIN, '.mcp.json')
 const HOOKS_FILE = join(PLUGIN, 'hooks', 'hooks.json')
-const SKILL_FILE = join(PLUGIN, 'skills', 'obsidian-mem', 'SKILL.md')
+const SKILL = join('skills', 'obsidian-mem')
 const ENV_VARS = [
   'HOME',
   'USERPROFILE',
@@ -31,7 +32,6 @@ export function mcpConfig() {
       'obsidian-mem': {
         command: 'node',
         args: [join(HERE, 'server.mjs')],
-        cwd: REPO,
         env_vars: [...ENV_VARS],
         startup_timeout_sec: 20,
         tool_timeout_sec: 120,
@@ -48,31 +48,34 @@ export function hooksConfig() {
       ? `node "${path}"`
       : `node '${path.replaceAll("'", "'\\''")}'`
   }
-  const hook = (file, timeout, statusMessage) => ({
-    type: 'command',
-    command: command(file),
-    timeout,
-    statusMessage,
-  })
+  const hook = (file, timeout, statusMessage) => [
+    { type: 'command', command: command(file), timeout, statusMessage },
+  ]
   return {
     hooks: {
       SessionStart: [
         {
           matcher: '*',
-          hooks: [hook('session-start.mjs', 15, 'obsidian-mem: recalling project memory')],
+          hooks: hook('session-start.mjs', 15, 'obsidian-mem: recalling project memory'),
         },
       ],
       UserPromptSubmit: [
-        { hooks: [hook('prompt-submit.mjs', 15, 'obsidian-mem: finding relevant project notes')] },
+        { hooks: hook('prompt-submit.mjs', 15, 'obsidian-mem: finding relevant project notes') },
       ],
-      Stop: [{ hooks: [hook('stop.mjs', 10, 'obsidian-mem: capturing the finished turn')] }],
+      Stop: [{ hooks: hook('stop.mjs', 10, 'obsidian-mem: capturing the finished turn') }],
     },
   }
 }
 
-export function problems() {
+export function problems(skillDir = join(PLUGIN, SKILL)) {
   const found = []
-  if (!existsSync(SKILL_FILE)) found.push(`missing skill: ${SKILL_FILE}`)
+  for (const file of ['SKILL.md', 'references/protocol.md']) {
+    const path = join(skillDir, file)
+    const source = join(REPO, SKILL, file)
+    if (!existsSync(source)) found.push('missing skill: ' + source)
+    else if (!existsSync(path)) found.push('missing skill: ' + path)
+    else if (!readFileSync(source).equals(readFileSync(path))) found.push('stale skill: ' + path)
+  }
   for (const rel of ['server.mjs', 'session-start.mjs', 'prompt-submit.mjs', 'stop.mjs']) {
     if (!existsSync(join(HERE, rel))) found.push(`missing codex/${rel}`)
   }
@@ -125,5 +128,6 @@ export function main({
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main({ check: process.argv.includes('--check') })
+  if (process.argv.includes('--guide')) process.stdout.write(RECALL_GUIDE + '\n')
+  else process.exitCode = main({ check: process.argv.includes('--check') })
 }

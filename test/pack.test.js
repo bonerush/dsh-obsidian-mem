@@ -110,6 +110,7 @@ function baseManifest() {
     files: [
       'lib',
       'skills/obsidian-mem/SKILL.md',
+      'skills/obsidian-mem/references/protocol.md',
       'cordis.patch.yml',
       'dsh.plugin.json',
       'README.md',
@@ -158,6 +159,7 @@ function verify(t, options = {}) {
     'lib/tools.js': facadeSource(),
     'lib/tool-registry.js': registrySource(),
     'skills/obsidian-mem/SKILL.md': '---\nname: obsidian-mem\n---\n',
+    'skills/obsidian-mem/references/protocol.md': '# Memory protocol\n',
     'cordis.patch.yml': '- insert: []\n',
     'dsh.plugin.json': `${JSON.stringify(options.plugin ?? basePluginManifest(), null, 2)}\n`,
     'README.md': '# fixture\n',
@@ -202,6 +204,18 @@ test('a skill asset listed but absent on disk fails', (t) => {
   const run = verify(t, { omit: ['skills/obsidian-mem/SKILL.md'] })
   assert.notEqual(run.status, 0)
   assert.match(run.stdout + run.stderr, /skills\/obsidian-mem\/SKILL\.md/)
+})
+
+test('the referenced protocol must exist in the manifest, working tree and archive', (t) => {
+  const path = 'skills/obsidian-mem/references/protocol.md'
+  const pkg = baseManifest()
+  pkg.files = pkg.files.filter((file) => file !== path)
+  for (const run of [verify(t, { pkg }), verify(t, { omit: [path] })]) {
+    assert.notEqual(run.status, 0)
+    assert.ok((run.stdout + run.stderr).includes(path))
+  }
+  const entries = archiveListing().filter((file) => file !== 'package/' + path)
+  assert.ok(verifyTarballEntries(entries, LISTED_LIB).some((message) => message.includes(path)))
 })
 
 test('the diagnostic command must be present at the declared bin target', (t) => {

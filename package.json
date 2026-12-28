@@ -1,6 +1,6 @@
 {
   "name": "dsh-obsidian-mem",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "DeepSeek Harness host plugin that keeps project documents and long-term memory as plain Markdown in a dedicated Obsidian vault.",
   "keywords": [
     "dsh",
@@ -89,6 +89,7 @@
   "files": [
     "lib",
     "skills/obsidian-mem/SKILL.md",
+    "skills/obsidian-mem/references/protocol.md",
     "cordis.patch.yml",
     "dsh.plugin.json",
     "README.md",

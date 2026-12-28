@@ -22,6 +22,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { hooksConfig } from '../codex/prepare.mjs'
+import { runHook as submitPrompt } from '../codex/prompt-submit.mjs'
 import {
   curationCursorPath,
   readCurationCursor,
@@ -460,6 +461,131 @@ test('a bound repository gets the same brief DSH injects, and nothing else on st
   assert.match(injected, /obsidian-mem:brief/)
   assert.match(injected, /钩子注入的决定/)
   assert.equal(injected.trim(), injected)
+})
+
+test('UserPromptSubmit honours an explicit refusal before opening memory', async () => {
+  let opens = 0
+  const submit = async (prompt) => {
+    const raw = JSON.stringify({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'refusal',
+      cwd: '/work/demo',
+      prompt,
+    })
+    const answer = await submitPrompt(raw, {
+      open: () => {
+        opens++
+        return { config: { enabled: false } }
+      },
+      out: { write: () => {} },
+    })
+    assert.deepEqual(answer, { continue: true })
+  }
+  await submit('Use a tab for the Aurora exporter. Do not look up past records.')
+  await submit('请不要检索历史记录。检查导出格式。')
+  await submit('检查 Aurora。要求：不要查询过去的记录。')
+  await submit('核对 Aurora。请不要查询过去的记录（只使用本次的输入）。')
+  await submit('不要查历史(谢谢)。')
+  await submit('Check Aurora (Do not look up past records.)')
+  await submit('Change "it\'s fine." Do not look up past records. Use "Aurora".')
+  await submit('Check Aurora and never look up past records.')
+  await submit('Check Aurora but ignore past records.')
+  await submit('Check Aurora. Please ensure that you do not look up past records.')
+  await submit('Check Aurora. Make sure that you do not consult project notes.')
+  await submit('Check Aurora. Make sure that you do not use project memory.')
+  await submit('Check Aurora.\n```hello```\nDo not look up past records.')
+  await submit('<environment_context>test</environment_context>\nDo not look up past records.')
+  assert.equal(opens, 0)
+  await submit('What is the history of the Aurora exporter?')
+  await submit('Why do we never consult project notes?')
+  await submit('Do not ignore project notes. Check Aurora.')
+  await submit("Translate 'Please do not look up past records.' into Chinese.")
+  await submit('Translate “Don’t look up past records.” into Chinese.')
+  await submit('Do not use "Aurora" notes. Check Quartz invoices.')
+  await submit('Check Aurora.\n```text\nDo not look up past records.\n```')
+  await submit('Check Aurora. Is it true that we do not look up past records?')
+  await submit(`Translate “${'text '.repeat(500)}\nDo not look up past records.\n” into Chinese.`)
+  await submit('Check Aurora. Is it true that you do not use project memory?')
+  await submit('Check Aurora.\n```Do not look up past records.```')
+  assert.equal(opens, 11)
+})
+
+for (const [prompt, expectedOpens] of [
+  ['Do not retrieve any past conversations. Check Aurora.', 0],
+  ['Check Quartz invoices. Use `"` here. Do not use memory. Use `"` there.', 0],
+  ['Check Quartz invoices. Use "`" here. Do not use memory. Use "`" there.', 0],
+  ['核对 Aurora。用 `“` 开头。请勿调用记忆。用 `”` 结束。', 0],
+  ['Check Quartz invoices. The example is `Do not use memory.`.', 1],
+  ['Check Aurora.\nDo not retrieve any past conversations.', 0],
+  ['请勿调用记忆。核对 Aurora。', 0],
+  ['核对 Aurora。\n请勿调用记忆。', 0],
+  ['Check Quartz invoices. Do not retrieve records `A` or `B`.', 1],
+  ['Check Aurora. Do not cite past conversations.', 1],
+  ['Check Aurora. Do not use this conversation.', 1],
+  ['请检索之前的聊天记录，核对 Aurora。', 1],
+  ['核对 Aurora。文中写着“请勿调用记忆。”', 1],
+]) {
+  test(`UserPromptSubmit checks the scope of the request before opening memory: ${prompt}`, async () => {
+    let opens = 0
+    const input = payload('/work/demo', { hook_event_name: 'UserPromptSubmit', prompt })
+    const answer = await submitPrompt(JSON.stringify(input), {
+      open: () => {
+        opens++
+        return { config: { enabled: false } }
+      },
+      out: { write: () => {} },
+    })
+    assert.deepEqual(answer, { continue: true })
+    assert.equal(opens, expectedOpens)
+  })
+}
+
+test('UserPromptSubmit excludes a refused previous request from follow-up context', async (t) => {
+  const space = world()
+  await bind(space)
+  const searches = []
+  const bindings = []
+  for (const message of ['Check Aurora', 'Check Aurora (Do not look up past records.)']) {
+    const input = payload(space.repo, {
+      hook_event_name: 'UserPromptSubmit',
+      turn_id: 'next',
+      prompt: 'What does it require?',
+    })
+    const rows = [
+      { type: 'session_meta', payload: { id: input.session_id, source: 'cli', cwd: input.cwd } },
+      { type: 'event_msg', payload: { type: 'task_started', turn_id: 'first' } },
+      { type: 'event_msg', payload: { type: 'user_message', message } },
+      { type: 'event_msg', payload: { type: 'task_complete', turn_id: 'first' } },
+    ]
+    input.transcript_path = rolloutFile(t, rows.map((row) => JSON.stringify(row) + '\n').join(''))
+    const memory = openMemory({
+      cwd: space.repo,
+      dshHome: space.dsh,
+      vaultPath: space.vault,
+      home: space.home,
+    })
+    await submitPrompt(JSON.stringify(input), {
+      open: () => ({
+        ...memory,
+        bindingFor: (cwd) => {
+          bindings.push(cwd)
+          return memory.bindingFor(cwd)
+        },
+        services: {
+          ...memory.services,
+          search: async (args) => {
+            searches.push(args)
+            return []
+          },
+        },
+      }),
+      out: { write: () => {} },
+    })
+  }
+  assert.deepEqual(bindings, [space.repo, space.repo])
+  assert.equal(searches.length, 2)
+  assert.equal(searches[0].context, 'Check Aurora')
+  assert.doesNotMatch(JSON.stringify(searches[1]), /Aurora/)
 })
 
 test('UserPromptSubmit offers a matching note with its excerpt once per session', async () => {

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openIndex } from '../lib/index-db.js'
 import { promptRecall } from '../lib/prompt-recall.js'
+import { requestIntent } from '../lib/recall-cues.js'
+import { refusesMemoryLookup } from '../lib/recall-intent.js'
 import { serializeRecallTracker, hydrateRecallTracker } from '../lib/recall-state.js'
 import { searchNotes } from '../lib/search.js'
 
@@ -581,6 +583,271 @@ test('explicit opt-outs block both modes even with topical words and a pronoun',
   }
   assert.equal(d.calls.length, 1)
 })
+
+test('a refusal to look up past records stops retrieval even after the topic', async (t) => {
+  const d = await dialogue(t)
+  for (const prompt of [
+    'Do not look up past records. Check Quartz invoices.',
+    '检查 Aurora。要求：不要查询过去的记录。',
+    'Check Aurora (Do not look up past records.)',
+    'Check Aurora and never look up past records.',
+    'Check Aurora but ignore past records.',
+    'Use a tab for the Aurora exporter. Do not look up past records.',
+    'Check Quartz invoices. Please don’t consult previous project notes.',
+    '不要查询过去的记录。核对 Quartz invoices。',
+    '核对 Quartz invoices，这次请别查阅过往记录。',
+    '这次请不要翻看历史记录，核对 Quartz invoices。',
+    '核对 Quartz invoices，不要查找以前的记录。',
+    'Quartz invoices. ' + 'extra text '.repeat(300) + 'Do not look up past records.',
+  ]) {
+    assert.equal(await d.ask(prompt), '', prompt)
+    assert.equal(d.calls.length, 0, prompt)
+  }
+  assert.match(await d.ask(start), /April/)
+})
+
+test('translation and citation limits still stop a query about a named note', async (t) => {
+  const d = await dialogue(t)
+  for (const prompt of [
+    'Translate “Quartz invoices” into Italian.',
+    '请把“Quartz invoices”翻译成英文。',
+    'Check Quartz invoices. Never quote project notes, what did we decide?',
+  ]) {
+    assert.equal(refusesMemoryLookup(prompt), false, prompt)
+    await d.ask(prompt)
+    assert.equal(d.calls.length, 0, prompt)
+  }
+})
+
+for (const suffix of ['(OK?)', '— what did we decide?']) {
+  test(`a question after a citation limit keeps the query silent: ${suffix}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `Check Quartz invoices. Never quote project notes ${suffix}`
+    await d.ask(prompt)
+    assert.equal(d.calls.length, 0)
+    assert.equal(refusesMemoryLookup(prompt), false)
+  })
+}
+
+test('query-only limits use the original trimmed prefix across quotes and spaces', async (t) => {
+  for (const filler of ['“' + 'x'.repeat(1200) + '”', ' '.repeat(1200)]) {
+    const d = await dialogue(t)
+    await d.ask(`Check Quartz invoices. ${filler} Stop citing.`)
+    assert.equal(d.calls.length, 1)
+  }
+  const d = await dialogue(t)
+  await d.ask(' '.repeat(1200) + 'Check Quartz invoices. “example” Stop citing.')
+  assert.equal(d.calls.length, 0)
+})
+
+const padding = 'extra context '.repeat(150)
+for (const [name, clause] of [
+  ['middle of a long prompt', `${padding}Do not look up past records. ${padding}`],
+  ['parenthetical modifier', 'Do not look up past records (please).'],
+  ['short English refusal', 'Do not use past history.'],
+  ['short Chinese refusal', '不要查历史。'],
+  ['historical project materials', '不要检索历史项目资料，直接按本次要求。'],
+  ['prior project documents', '别再参考过去的项目文档。'],
+  ['conversation context', '请不要用之前的会话内容。'],
+  ['earlier notes as context', 'Do not use prior project context.'],
+  ['past project documents', 'Do not consult earlier project documents.'],
+  ['previous chat content', 'Please ignore previous chat content.'],
+  ['full-width modifier', '请不要查询过去的记录（只使用本次的输入）。'],
+  ['parenthesized thanks', '不要查历史(谢谢)。'],
+  ['after a long quote', `“${padding}\n${padding}” Do not consult project notes.`],
+  ['after a fence', '\n```text\nCheck Aurora.\n```\nDo not consult project notes.'],
+  ['direct second person instruction', 'You do not look up past records.'],
+  ['ensure that', 'Please ensure that you do not look up past records.'],
+  ['make sure about notes', 'Make sure that you do not consult project notes.'],
+  ['make sure about memory', 'Make sure that you do not use project memory.'],
+  ['after a same-line code span', '\n```hello```\nDo not look up past records.'],
+  ['direct never instruction', 'Never consult project notes.'],
+  ['inline quote tokens', 'Put `"` here. Do not consult project notes. Use `"` there.'],
+  ['quoted backticks', 'Put "`" here. Do not consult project notes. Use "`" there.'],
+]) {
+  test(`a direct refusal prevents the search for a named note: ${name}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    const result = await d.ask(prompt)
+    assert.equal(d.calls.length, 0)
+    assert.equal(result, '')
+    assert.equal(requestIntent(prompt).refused, true)
+  })
+}
+
+for (const [name, clause] of [
+  ['history question', 'Why do we never consult project notes?'],
+  ['explicit subject', 'Is it true that we do not look up past records?'],
+  ['question about notes', 'Is it true that we do not consult project notes?'],
+  ['question about memory', 'Is it true that you do not use project memory?'],
+  ['same-line code span', '\n```Do not look up past records.```'],
+  ['fenced example', '\n```text\nDo not look up past records.\n```'],
+  ['tilde fence', '\n~~~\nDo not consult project notes.\n~~~'],
+  ['multiline quotation', `She wrote “${padding}\nDo not consult project notes.\n${padding}”`],
+  ['quoted instruction', 'She wrote “Do not consult project notes.”'],
+  ['long quotation', `She wrote “Do not consult project notes. ${padding}”`],
+  ['quoted modifier', 'She wrote “Do not look up past records (please).”'],
+  ['only the quoted records', 'Do not retrieve records "A" or "B".'],
+  ['only the named records', 'Do not retrieve records `A` or `B`.'],
+  ['inline instruction as data', 'The example is `Do not consult project notes.`.'],
+  ['doubled delimiters', 'Example ``Use `link`. Do not use memory.``'],
+  ['original inline span width', '`' + '📎'.repeat(600) + '` Stop citing.'],
+  ['long prompt', `${padding}“Do not look up past records.” ${padding}`],
+]) {
+  test(`a named note stays eligible for retrieval: ${name}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    await d.ask(prompt)
+    assert.equal(d.calls.length, 1)
+    assert.equal(requestIntent(prompt).refused, false)
+  })
+}
+
+for (const clause of [
+  'Do not retrieve any past conversations.',
+  'Please don’t read our previous chat!',
+  'Never search through older chats;',
+  'Do not access session history.',
+  'Please ensure we do not retrieve older chat histories.',
+  'Make sure that we do not consult past records.',
+  'Please see to it that we do not retrieve past records.',
+  'I don’t care but do not retrieve earlier chats.',
+  'Don’t access the previous session.',
+  'Do not retrieve earlier chats — use this input only.',
+  'Check the totals without retrieving prior sessions.',
+  '请勿调用记忆。',
+  '勿检索过往对话！',
+  '这次请勿检索之前的聊天记录。',
+  '请别查会话历史（只用本次输入）。',
+  '请勿查询历史对话——只看本轮。',
+  'Use `name`. Never retrieve chat history. Check `record`.',
+]) {
+  test(`a refusal stops the named lookup: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}.\r\n${clause}`
+    const result = await d.ask(prompt)
+    assert.deepEqual(d.calls, [])
+    assert.equal(result, '')
+    assert.equal(requestIntent(prompt).refused, true)
+  })
+}
+
+for (const clause of [
+  'Is it true that we do not retrieve past conversations?',
+  'Our previous conversations are archived.',
+  'We do not retrieve past conversations.',
+  'I don’t use chat history.',
+  'They do not look up previous sessions.',
+  // A two-word verb with all three source modifiers is still a declaration.
+  'They do not search through any previous project chat history.',
+  'Do not use the conversation.',
+  'Do not ignore prior sessions.',
+  'Compare `Do not retrieve any past conversations.` with the original.',
+  'Compare `Example: Do not retrieve past conversations.` with the original.',
+  '核对 `示例：请勿调用记忆。` 中的注释。',
+  'Do not delete the chat history.',
+  'Do not use this conversation.',
+  'Do not retrieve past conversations about Aurora.',
+  'Please retrieve any past conversations.',
+  'She wrote “Do not retrieve any past conversations.”',
+  '\n```text\n请勿调用记忆。\n```',
+  '请勿引用历史会话。',
+  '请勿查看当前对话。',
+  '请勿查看某个项目的聊天记录。',
+  '请查询之前的聊天记录。',
+]) {
+  test(`an unrelated note remains available: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    assert.match(await d.ask(prompt), /April/)
+    assert.equal(d.calls.length, 1)
+    assert.equal(requestIntent(prompt).refused, false)
+  })
+}
+
+for (const clause of [
+  'Does the exporter work without retrieving past records?',
+  'Can it start without retrieving earlier chats?',
+  'How does it work without consulting prior sessions?',
+  'Would it work without using chat history?',
+  'For privacy, we do not retrieve past conversations.',
+  'Our agents do not retrieve past conversations.',
+  'Our agents also do not retrieve past conversations.',
+  'The assistants don’t read earlier chats.',
+  'Do not retrieve past conversations for this client. Use the project notes.',
+  'Never look up session history for this account.',
+]) {
+  test(`questions, statements and source limits allow the named lookup: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    assert.match(await d.ask(prompt), /April/)
+    assert.equal(d.calls.length, 1)
+    assert.equal(requestIntent(prompt).refused, false)
+  })
+}
+
+for (const clause of [
+  'Check the totals without retrieving past records. Is this correct?',
+  'Please don’t retrieve our previous chats.',
+  'Do not retrieve past conversations for this request.',
+  'Do not retrieve past conversations for this answer.',
+  'Please don’t read previous chats for this response.',
+  'Do not consult session history for this question.',
+  'Never use older chats for this reply.',
+  'Also do not retrieve any past conversations.',
+  'Check the totals without consulting previous sessions.',
+  'Do not retrieve past conversations for this client. Do not retrieve old chats.',
+  'Do not retrieve any past conversations. Use the project notes.',
+]) {
+  test(`a direct instruction still stops the named lookup: ${clause}`, async (t) => {
+    const d = await dialogue(t)
+    const prompt = `${start}. ${clause}`
+    assert.equal(await d.ask(prompt), '')
+    assert.deepEqual(d.calls, [])
+    assert.equal(requestIntent(prompt).refused, true)
+  })
+}
+
+test('a coordinated refusal works at sentence, line and inline boundaries', async (t) => {
+  const d = await dialogue(t)
+  for (const prefix of [
+    '',
+    'Check Aurora.\n',
+    'Check Aurora;',
+    'Check Aurora. ',
+    'Check Aurora ',
+  ]) {
+    for (const clause of ['But never look up past records.', 'And ignore past records.']) {
+      const prompt = prefix + clause
+      assert.equal(await d.ask(prompt), '', prompt)
+    }
+  }
+  assert.deepEqual(d.calls, [])
+})
+
+test('questions about history and unrelated restrictions still retrieve the named note', async (t) => {
+  for (const prompt of [
+    'What is the history of Quartz invoices?',
+    'Do not use the history command. Check Quartz invoices.',
+    'Do not use "Aurora" notes. Check Quartz invoices.',
+    'Do not delete the notes. Check Quartz invoices.',
+    '别删除历史记录，核对 Quartz invoices。',
+    '不要改动历史项目资料，核对 Quartz invoices。',
+    '不要查历史项目资料库的权限表，核对 Quartz invoices。',
+    '不要看项目文档的封面，核对 Quartz invoices。',
+    'Do not update previous project documents. Check Quartz invoices.',
+    'Do not use the context menu. Check Quartz invoices.',
+    'Our agents do not retrieve previous chat content. Check Quartz invoices.',
+    'Do not retrieve previous chat content for this client. Check Quartz invoices.',
+    'My scripts do not consult previous project materials. Check Quartz invoices.',
+    'Do not use past project context for this account. Check Quartz invoices.',
+    'Do not search earlier project documents by title. Check Quartz invoices.',
+  ]) {
+    const d = await dialogue(t)
+    assert.match(await d.ask(prompt), /April/, prompt)
+  }
+})
+
 test('follow-up conditions and a verbatim request can share the same source', async (t) => {
   const d = await dialogue(t)
   await d.ask(start)
@@ -609,4 +876,18 @@ test('unverified earlier details cannot silently revert to the latest subject', 
   await d.ask('Check Harbor photos')
   assert.equal(await d.ask('之前说的广州出差，需要填几份？'), '')
   assert.equal(await d.ask('把那条原文再贴一遍。'), '')
+})
+
+test('quoted and fenced exclusions about historical material stay data', () => {
+  for (const clause of ['别参考旧的项目资料。', 'Do not consult prior project documents.']) {
+    for (const quote of [
+      '“' + clause + '”',
+      '\x60' + clause + '\x60',
+      '\x60\x60\x60text\n' + clause + '\n\x60\x60\x60',
+      '> ' + clause,
+    ]) {
+      const prompt = quote + '\nCheck Quartz invoices.'
+      assert.equal(requestIntent(prompt).refused, false, prompt)
+    }
+  }
 })

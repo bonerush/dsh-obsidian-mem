@@ -83,6 +83,7 @@ const REQUIRED_ASSETS = [
   ['lib/graph-worker.js', 'the browser force simulator'],
   ['lib/graph-worker.LICENSE', 'the bundled D3 license notices'],
   ['skills/obsidian-mem/SKILL.md', 'the portable methodology skill'],
+  ['skills/obsidian-mem/references/protocol.md', 'the on-demand memory protocol'],
   ['cordis.patch.yml', 'the bundle patch that mounts the row'],
   ['dsh.plugin.json', 'the marketplace manifest'],
   ['README.md', 'the install and honest-limits documentation'],

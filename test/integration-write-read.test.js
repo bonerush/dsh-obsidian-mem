@@ -990,6 +990,11 @@ test('apply registers exactly the six tools, and nothing at all when enabled is 
     true,
     'and the sync finished before the fixture was torn down',
   )
+  const path = 'skills/obsidian-mem/references/protocol.md'
+  assert.deepEqual(
+    await readFile(join(dshHome, path)),
+    await readFile(new URL('../' + path, import.meta.url)),
+  )
 })
 
 test('apply hands one DSH_HOME-derived data root to the transaction engine and the index', async (t) => {
