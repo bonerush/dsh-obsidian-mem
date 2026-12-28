@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Preserve a verified SQLite cache when initialization fails. A second probe during an I/O failure could delete the existing database and its WAL files. An isolated test forced SQLite to roll back a metadata migration and simulated an I/O error on any further open. The cache survived and the retry succeeded. A separate test confirmed cleanup of an unusable new database. Physical disk failure was not tested.
+
 ### Changed
 
 - Index cached frontmatter and tags by note ID. The private `fm_kv` table now copies only `created` and `status`. Older caches discard other copies once when adding the index. All source fields stay in Markdown. SQLite tests cover rollback, repeated opens, edits and duplicate tags. In a local 512-note fixture, a fresh cache used 434,176 bytes, down from 544,768. Upgrading the existing file left its size unchanged. Older versions can still write extra copies. Storage savings depend on note content.

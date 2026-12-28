@@ -1301,6 +1301,57 @@ test('legacy cache cleanup rolls back on refusal and runs only once on a success
   }
 })
 
+test('a failed migration must not re-probe and unlink a verified cache after automatic rollback', async (t) => {
+  const h = await harness(t)
+  const first = await h.open()
+  await ready(first)
+  const { dbPath } = first.status()
+  await first.close()
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(dbPath)
+  try {
+    // Hold the WAL open. ROLLBACK ends the transaction before the error reaches JS,
+    // as can happen for an I/O failure or full disk.
+    db.exec(`DROP INDEX fm_kv_note;
+      DROP INDEX tags_note;
+      INSERT INTO fm_kv VALUES ('old-note', 'custom', 'original');
+      CREATE TRIGGER rollback_cleanup AFTER DELETE ON fm_kv
+      BEGIN SELECT RAISE(ROLLBACK, 'migration interrupted'); END;`)
+    const files = () => readdir(dirname(dbPath)).then((names) => names.sort())
+    const before = await files()
+    let opens = 0
+    const openDatabase = (path) => {
+      if (++opens > 2) {
+        throw Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_ERROR', errcode: 10 })
+      }
+      return new DatabaseSync(path)
+    }
+    await assert.rejects(() => h.open({ openDatabase }), /migration interrupted/u)
+    assert.deepEqual(await files(), before)
+    assert.equal(opens, 2, 'only the entry probe and the migration may open the database')
+    assert.equal(db.prepare("SELECT value FROM fm_kv WHERE key='custom'").get().value, 'original')
+    db.exec('DROP TRIGGER rollback_cleanup')
+  } finally {
+    db.close()
+  }
+  const retry = await h.open()
+  await ready(retry)
+  assert.deepEqual(retry.status().quarantined, [])
+})
+
+test('a failed fresh initialization still cleans up an unusable partial database', async (t) => {
+  const h = await harness(t)
+  const { DatabaseSync } = await import('node:sqlite')
+  const dbPath = await indexFilePath(h.vault, h.dataRoot)
+  const openDatabase = (path) => {
+    const db = new DatabaseSync(path)
+    db.exec('CREATE TABLE IF NOT EXISTS notes (path TEXT PRIMARY KEY)')
+    return db
+  }
+  await assert.rejects(() => h.open({ openDatabase }), /no such column: project/u)
+  assert.equal(existsSync(dbPath), false)
+})
+
 test('the query builder quotes and caps every token, and the path rule is a pure predicate', async () => {
   assert.equal(buildMatchQuery([]), null)
   assert.equal(buildMatchQuery(['调度', 'NEAR']), '"调度" OR "NEAR"')
