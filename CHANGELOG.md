@@ -11,6 +11,11 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Codex and Antigravity now take the MCP server name and version from the root `package.json` when the server starts. On the local 3.4.0 checkout a fresh Codex handshake reported 3.4.0 after previously reporting 3.0.0. The MCP protocol version is unchanged. Existing processes need a restart to report the new value.
+- Give the Codex prompt hook up to 1.5 seconds to finish an already scheduled loopback embedding refresh before shutdown. A cold hook previously cancelled its own cache writes on every invocation. The first lookup can still use lexical results. Large or slow batches may need a longer-lived MCP search to finish. Remote providers and ordinary shutdown retain immediate cancellation.
+
 ## 3.4.0 — 2026-12-27
 
 ### Fixed

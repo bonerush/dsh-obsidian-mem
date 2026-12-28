@@ -306,6 +306,17 @@ test('a failed readiness check cannot dispatch a background refresh', async (t) 
   assert.deepEqual(calls, [])
 })
 
+test('a short-lived hook can finish a local warm for the next process', async (t) => {
+  const { services, search, store, start, passages } = await fixture(t)
+  assert.deepEqual(await search({ query: weak }), [])
+  await services.close({ waitForLocalWarm: true })
+  assert.equal((await store.snapshot()).size, 2)
+  assert.deepEqual(passages(), ['alpha', 'target'])
+  const next = await start()
+  assert.equal((await next.search({ query: weak }))[0].path, pathOf(1))
+  assert.deepEqual(passages(), ['alpha', 'target'])
+})
+
 test('shutdown aborts in-flight work and prevents dispatch of the queued scope', async (t) => {
   const { search, services, control, passages, store } = await fixture(t)
   const gate = Promise.withResolvers()
