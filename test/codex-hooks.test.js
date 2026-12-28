@@ -483,9 +483,50 @@ test('UserPromptSubmit honours an explicit refusal before opening memory', async
   }
   await submit('Use a tab for the Aurora exporter. Do not look up past records.')
   await submit('请不要检索历史记录。检查导出格式。')
+  await submit('检查 Aurora。要求：不要查询过去的记录。')
+  await submit('Check Aurora (Do not look up past records.)')
   assert.equal(opens, 0)
   await submit('What is the history of the Aurora exporter?')
-  assert.equal(opens, 1)
+  await submit('Why do we never consult project notes?')
+  await submit('Do not ignore project notes. Check Aurora.')
+  await submit("Translate 'Please do not look up past records.' into Chinese.")
+  assert.equal(opens, 4)
+})
+
+test('UserPromptSubmit excludes a refused previous request from follow-up context', async (t) => {
+  const space = world()
+  await bind(space)
+  const searches = []
+  for (const message of ['Check Aurora', 'Check Aurora (Do not look up past records.)']) {
+    const input = payload(space.repo, {
+      hook_event_name: 'UserPromptSubmit',
+      turn_id: 'next',
+      prompt: 'What does it require?',
+    })
+    const rows = [
+      { type: 'session_meta', payload: { id: input.session_id, source: 'cli', cwd: input.cwd } },
+      { type: 'event_msg', payload: { type: 'task_started', turn_id: 'first' } },
+      { type: 'event_msg', payload: { type: 'user_message', message } },
+      { type: 'event_msg', payload: { type: 'task_complete', turn_id: 'first' } },
+    ]
+    input.transcript_path = rolloutFile(t, rows.map((row) => JSON.stringify(row) + '\n').join(''))
+    await submitPrompt(JSON.stringify(input), {
+      open: () => ({
+        config: { vaultPath: space.vault },
+        dataRoot: space.dsh,
+        services: {
+          search: async (args) => {
+            searches.push(args)
+            return []
+          },
+        },
+      }),
+      out: { write: () => {} },
+    })
+  }
+  assert.equal(searches.length, 2)
+  assert.equal(searches[0].context, 'Check Aurora')
+  assert.doesNotMatch(JSON.stringify(searches[1]), /Aurora/)
 })
 
 test('UserPromptSubmit offers a matching note with its excerpt once per session', async () => {

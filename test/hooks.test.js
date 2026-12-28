@@ -2427,6 +2427,9 @@ test('an explicit refusal skips the entire recall cycle until a genuine new requ
     [claimedText('Look up Aurora', 'user', 'tool')],
     [claimedText('> Look up Aurora')],
     [claimedText('“Look up Aurora”')],
+    [claimedText('"Check Aurora".')],
+    [claimedText('‘Check Aurora’')],
+    [claimedText("'Check Aurora'.")],
     [claimedText('<environment_context>Look up Aurora</environment_context>')],
     [claimedText('  ')],
   ])
@@ -2464,7 +2467,7 @@ test('resuming with a host sequence skips private tool events without reading th
   assert.deepEqual(reads, [25])
 })
 
-test('a refusal interrupts even a reused turn without blocking the next user prompt', async (t) => {
+test('a missing failure snapshot cannot replay a refused request on a later empty step', async (t) => {
   const searches = []
   const h = bed(t, {
     search: async ({ query }) => {
@@ -2473,9 +2476,41 @@ test('a refusal interrupts even a reused turn without blocking the next user pro
     },
   })
   const agent = h.start()
-  for (const text of ['Check Aurora', '导出用制表符，请不要查询过去的记录。', 'Check Harbor'])
-    await h.preStep(agent, undefined, undefined, { messages: [claimedText(text)] })
+  agent.session.snapshotEvents = () => null
+  await h.preStep(agent, undefined, undefined, { messages: [claimedText('Do not use memory.')] })
+  await h.preStep(agent, undefined, undefined, { messages: [claimedText('Check Harbor')] })
+  agent.session.snapshotEvents = () => [
+    ...failingPair('a', 'bash', 1, 1),
+    ...failingPair('b', 'bash', 3, 2),
+    ...failingPair('c', 'bash', 5, 3),
+  ]
+  await h.preStep(agent)
+  await h.preStep(agent)
+  assert.deepEqual(searches, ['Check Harbor'])
+})
+
+test('a refusal interrupts even a reused turn without blocking the next user prompt', async (t) => {
+  const searches = []
+  const h = bed(t, {
+    search: async ({ query }) => {
+      searches.push(query)
+      return Array.from({ length: 4 }, (_, i) => ({
+        path: `${RELATIVE_DIR}/Docs/${query}-${i}-${'x'.repeat(65)}.md`,
+        title: query,
+        snippet: String(i).repeat(320),
+        scoreSignals: ['title-exact'],
+      }))
+    },
+  })
+  const agent = h.start()
+  const step = (text) => h.preStep(agent, undefined, undefined, { messages: [claimedText(text)] })
+  const first = promptMaps(await step('Check Aurora'))[0].content[0].text
+  assert.ok(first.length > RECALL_BUDGET - 90 && first.length <= RECALL_BUDGET, first.length)
+  assert.deepEqual(recalled(await step('导出用制表符，请不要查询过去的记录。')), [])
+  const last = promptMaps(await step('Check Harbor'))
   assert.deepEqual(searches, ['Check Aurora', 'Check Harbor'])
+  assert.match(last[0].content[0].text, /Harbor/)
+  assert.ok(last[0].content[0].text.length <= RECALL_BUDGET)
   assert.equal(h.calls.buildBrief.length, 2)
 })
 
@@ -2486,6 +2521,9 @@ test('quoted refusals, transformations and narrow exclusions do not veto the bri
     claimedText(refusal, 'user', 'tool'),
     claimedText(`Translate "${refusal}" into Chinese`),
     claimedText('Translate “Please do not look up past records.” into Chinese'),
+    claimedText("Translate 'Please do not look up past records.' into Chinese."),
+    claimedText('Why do we never consult project notes?'),
+    claimedText('Do not ignore project notes. Check Aurora.'),
     claimedText('> Do not look up past records.'),
     claimedText('Do not cite this note. Check Aurora.'),
     claimedText('Do not use the history command. Check Aurora.'),
