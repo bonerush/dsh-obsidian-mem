@@ -604,6 +604,23 @@ test('a refusal to look up past records stops retrieval even after the topic', a
   assert.match(await d.ask(start), /April/)
 })
 
+test('a coordinated refusal works at sentence, line and inline boundaries', async (t) => {
+  const d = await dialogue(t)
+  for (const prefix of [
+    '',
+    'Check Aurora.\n',
+    'Check Aurora;',
+    'Check Aurora. ',
+    'Check Aurora ',
+  ]) {
+    for (const clause of ['But never look up past records.', 'And ignore past records.']) {
+      const prompt = prefix + clause
+      assert.equal(await d.ask(prompt), '', prompt)
+    }
+  }
+  assert.deepEqual(d.calls, [])
+})
+
 test('questions about history and unrelated restrictions still retrieve the named note', async (t) => {
   for (const prompt of [
     'What is the history of Quartz invoices?',
