@@ -656,6 +656,8 @@ for (const [name, clause] of [
   ['make sure about memory', 'Make sure that you do not use project memory.'],
   ['after a same-line code span', '\n```hello```\nDo not look up past records.'],
   ['direct never instruction', 'Never consult project notes.'],
+  ['inline quote tokens', 'Put `"` here. Do not consult project notes. Use `"` there.'],
+  ['quoted backticks', 'Put "`" here. Do not consult project notes. Use "`" there.'],
 ]) {
   test(`a direct refusal prevents the search for a named note: ${name}`, async (t) => {
     const d = await dialogue(t)
@@ -679,6 +681,11 @@ for (const [name, clause] of [
   ['quoted instruction', 'She wrote “Do not consult project notes.”'],
   ['long quotation', `She wrote “Do not consult project notes. ${padding}”`],
   ['quoted modifier', 'She wrote “Do not look up past records (please).”'],
+  ['only the quoted records', 'Do not retrieve records "A" or "B".'],
+  ['only the named records', 'Do not retrieve records `A` or `B`.'],
+  ['inline instruction as data', 'The example is `Do not consult project notes.`.'],
+  ['doubled delimiters', 'Example ``Use `link`. Do not use memory.``'],
+  ['original inline span width', '`' + '📎'.repeat(600) + '` Stop citing.'],
   ['long prompt', `${padding}“Do not look up past records.” ${padding}`],
 ]) {
   test(`a named note stays eligible for retrieval: ${name}`, async (t) => {

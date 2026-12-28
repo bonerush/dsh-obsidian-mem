@@ -2463,6 +2463,9 @@ for (const [name, ...texts] of [
   ['multiple lines', '“Check Aurora.\nReview prior invoice.”'],
   ['fenced sample', '```text\nLook up Aurora.\n```'],
   ['same-line code span', '```Look up Aurora.```'],
+  ['inline code', '`Check Aurora.`'],
+  ['inline code with punctuation', '`Check Aurora.` / `Review Harbor.`'],
+  ['doubled delimiter', '``Check `Aurora`.``'],
   ['context followed by a request in the same message', automatic + '\nCheck Aurora.'],
   ['quotation and injected context', '“Check Aurora.”', automatic],
   ['separate quotations', '“Check Aurora.”', '“Review prior invoice.”'],
@@ -2509,6 +2512,18 @@ for (const [name, ...texts] of [
   })
 }
 
+test('an inline sample and a tool-only step do not release the prior refusal', async (t) => {
+  const h = bed(t, { search: async () => [] })
+  const agent = h.start()
+  const step = (...messages) => h.preStep(agent, undefined, undefined, { messages })
+  await step(claimedText('Do not use memory.'))
+  assert.deepEqual(recalled(await step(claimedText('`Check Aurora.`'))), [])
+  assert.deepEqual(recalled(await step()), [])
+  assert.deepEqual(h.calls.resolveBinding, [])
+  await step(claimedText('Check the `Harbor` invoices.'))
+  assert.equal(h.calls.buildBrief.length, 1)
+})
+
 test('a refusal cannot be hidden between quotes from different messages', async (t) => {
   const h = bed(t)
   const messages = ['“Check Aurora.', 'Do not consult project notes.', 'Review taxes.”']
@@ -2542,6 +2557,8 @@ for (const [name, text] of [
 for (const prompt of [
   'Do not retrieve any past conversations. Check Aurora.',
   'Check Aurora.\nDo not retrieve any past conversations.',
+  'Check Quartz invoices. Use `"` here. Do not consult project notes. Escape `"` there.',
+  '核对 Aurora。用 `“` 开头。请勿调用记忆。用 `”` 结束。',
   '请勿调用记忆。核对 Aurora。',
   '核对 Aurora。\n请勿调用记忆。',
 ]) {
@@ -2675,6 +2692,7 @@ test('quoted refusals, transformations and narrow exclusions do not veto the bri
     claimedText(`Translate “${'text '.repeat(500)}\nDo not look up past records.\n” into Chinese.`),
     claimedText('Do not ignore project notes. Check Aurora.'),
     claimedText('> Do not look up past records.'),
+    claimedText('Check Quartz invoices. Do not retrieve records `A` or `B`.'),
     claimedText('Do not cite this note. Check Aurora.'),
     claimedText('Do not use the history command. Check Aurora.'),
     claimedText('Do not delete the notes. Check Aurora.'),

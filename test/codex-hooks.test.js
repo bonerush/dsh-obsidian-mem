@@ -512,9 +512,14 @@ test('UserPromptSubmit honours an explicit refusal before opening memory', async
 
 for (const [prompt, expectedOpens] of [
   ['Do not retrieve any past conversations. Check Aurora.', 0],
+  ['Check Quartz invoices. Use `"` here. Do not use memory. Use `"` there.', 0],
+  ['Check Quartz invoices. Use "`" here. Do not use memory. Use "`" there.', 0],
+  ['核对 Aurora。用 `“` 开头。请勿调用记忆。用 `”` 结束。', 0],
+  ['Check Quartz invoices. The example is `Do not use memory.`.', 1],
   ['Check Aurora.\nDo not retrieve any past conversations.', 0],
   ['请勿调用记忆。核对 Aurora。', 0],
   ['核对 Aurora。\n请勿调用记忆。', 0],
+  ['Check Quartz invoices. Do not retrieve records `A` or `B`.', 1],
   ['Check Aurora. Do not cite past conversations.', 1],
   ['Check Aurora. Do not use this conversation.', 1],
   ['请检索之前的聊天记录，核对 Aurora。', 1],
