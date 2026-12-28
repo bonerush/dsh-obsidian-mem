@@ -2401,6 +2401,103 @@ function failingPair(callId, name, seq, step) {
   ]
 }
 
+const claimedText = (text, kind = 'user', role = 'user') => ({
+  role,
+  source: { kind },
+  content: [{ type: 'text', text }],
+})
+
+test('an explicit refusal skips the entire recall cycle until a genuine new request', async (t) => {
+  const searches = []
+  const h = bed(t, {
+    search: async ({ query }) => {
+      searches.push(query)
+      return [{ path: `${RELATIVE_DIR}/Docs/Aurora.md`, scoreSignals: ['title-exact'] }]
+    },
+  })
+  const events = []
+  const agent = h.start(agentWithEvents(events))
+  const step = (turn, ...messages) => h.preStep(agent, undefined, undefined, { turn, messages })
+  const prompt = 'Use a tab for the Aurora exporter. Do not look up past records.'
+  assert.deepEqual(recalled(await step(1, claimedText(prompt))), [])
+  for (let i = 1; i <= 3; i++) events.push(...failingPair('f' + i, 'bash', i * 2, i))
+  for (const messages of [
+    [],
+    [claimedText('Look up Aurora', 'plugin:other')],
+    [claimedText('Look up Aurora', 'user', 'tool')],
+    [claimedText('> Look up Aurora')],
+    [claimedText('“Look up Aurora”')],
+    [claimedText('<environment_context>Look up Aurora</environment_context>')],
+    [claimedText('  ')],
+  ])
+    assert.deepEqual(recalled(await step(2, ...messages)), [])
+  assert.deepEqual(h.calls.resolveBinding, [])
+  assert.deepEqual(h.calls.buildBrief, [])
+  assert.deepEqual(searches, [])
+  const next = await step(2, claimedText('Check Aurora exporter'))
+  assert.equal(h.calls.buildBrief.length, 1)
+  assert.match(promptMaps(next)[0].content[0].text, /Aurora\.md/)
+  await step(2)
+  assert.deepEqual(
+    searches,
+    ['Check Aurora exporter'],
+    'old failures cannot start a deferred lookup',
+  )
+  for (let i = 4; i <= 6; i++) events.push(...failingPair('f' + i, 'bash', i * 2, i))
+  await step(2)
+  assert.match(searches[1], /bash/, 'new failures still trigger recall')
+})
+
+test('resuming with a host sequence skips private tool events without reading the log', async (t) => {
+  const h = bed(t, { search: async () => [] })
+  const agent = h.start()
+  const reads = []
+  agent.session.snapshotEvents = (start) => {
+    reads.push(start)
+    return []
+  }
+  await h.preStep(agent, undefined, undefined, { messages: [claimedText('Do not use memory.')] })
+  agent.session.seq = 25
+  await h.preStep(agent, undefined, undefined, { messages: [claimedText('Check Aurora')] })
+  assert.deepEqual(reads, [])
+  await h.preStep(agent)
+  assert.deepEqual(reads, [25])
+})
+
+test('a refusal interrupts even a reused turn without blocking the next user prompt', async (t) => {
+  const searches = []
+  const h = bed(t, {
+    search: async ({ query }) => {
+      searches.push(query)
+      return []
+    },
+  })
+  const agent = h.start()
+  for (const text of ['Check Aurora', '导出用制表符，请不要查询过去的记录。', 'Check Harbor'])
+    await h.preStep(agent, undefined, undefined, { messages: [claimedText(text)] })
+  assert.deepEqual(searches, ['Check Aurora', 'Check Harbor'])
+  assert.equal(h.calls.buildBrief.length, 2)
+})
+
+test('quoted refusals, transformations and narrow exclusions do not veto the brief', async (t) => {
+  const refusal = 'Do not look up past records.'
+  for (const message of [
+    claimedText(refusal, 'plugin:other'),
+    claimedText(refusal, 'user', 'tool'),
+    claimedText(`Translate "${refusal}" into Chinese`),
+    claimedText('Translate “Please do not look up past records.” into Chinese'),
+    claimedText('> Do not look up past records.'),
+    claimedText('Do not cite this note. Check Aurora.'),
+    claimedText('Do not use the history command. Check Aurora.'),
+    claimedText('Do not delete the notes. Check Aurora.'),
+    claimedText('Correction: that was wrong.'),
+  ]) {
+    const h = bed(t)
+    const result = await h.preStep(h.start(), undefined, undefined, { messages: [message] })
+    assert.equal(recalled(result)[0].content[0].text, 'BRIEF')
+  }
+})
+
 test('a run of tool failures retrieves on the next turn, and one failure does not', async (t) => {
   const path = `${RELATIVE_DIR}/Pitfalls/ENOENT-陷阱.md`
   const calls = []

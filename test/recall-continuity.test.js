@@ -581,6 +581,37 @@ test('explicit opt-outs block both modes even with topical words and a pronoun',
   }
   assert.equal(d.calls.length, 1)
 })
+
+test('a refusal to look up past records stops retrieval even after the topic', async (t) => {
+  const d = await dialogue(t)
+  for (const prompt of [
+    'Do not look up past records. Check Quartz invoices.',
+    'Use a tab for the Aurora exporter. Do not look up past records.',
+    'Check Quartz invoices. Please don’t consult previous project notes.',
+    '不要查询过去的记录。核对 Quartz invoices。',
+    '核对 Quartz invoices，这次请别查阅过往记录。',
+    '这次请不要翻看历史记录，核对 Quartz invoices。',
+    '核对 Quartz invoices，不要查找以前的记录。',
+    'Quartz invoices. ' + 'extra text '.repeat(300) + 'Do not look up past records.',
+  ]) {
+    assert.equal(await d.ask(prompt), '', prompt)
+    assert.equal(d.calls.length, 0, prompt)
+  }
+  assert.match(await d.ask(start), /April/)
+})
+
+test('questions about history and unrelated restrictions still retrieve the named note', async (t) => {
+  for (const prompt of [
+    'What is the history of Quartz invoices?',
+    'Do not use the history command. Check Quartz invoices.',
+    'Do not delete the notes. Check Quartz invoices.',
+    '别删除历史记录，核对 Quartz invoices。',
+  ]) {
+    const d = await dialogue(t)
+    assert.match(await d.ask(prompt), /April/, prompt)
+  }
+})
+
 test('follow-up conditions and a verbatim request can share the same source', async (t) => {
   const d = await dialogue(t)
   await d.ask(start)

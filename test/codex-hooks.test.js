@@ -22,6 +22,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { hooksConfig } from '../codex/prepare.mjs'
+import { runHook as submitPrompt } from '../codex/prompt-submit.mjs'
 import {
   curationCursorPath,
   readCurationCursor,
@@ -460,6 +461,31 @@ test('a bound repository gets the same brief DSH injects, and nothing else on st
   assert.match(injected, /obsidian-mem:brief/)
   assert.match(injected, /钩子注入的决定/)
   assert.equal(injected.trim(), injected)
+})
+
+test('UserPromptSubmit honours an explicit refusal before opening memory', async () => {
+  let opens = 0
+  const submit = async (prompt) => {
+    const raw = JSON.stringify({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'refusal',
+      cwd: '/work/demo',
+      prompt,
+    })
+    const answer = await submitPrompt(raw, {
+      open: () => {
+        opens++
+        return { config: { enabled: false } }
+      },
+      out: { write: () => {} },
+    })
+    assert.deepEqual(answer, { continue: true })
+  }
+  await submit('Use a tab for the Aurora exporter. Do not look up past records.')
+  await submit('请不要检索历史记录。检查导出格式。')
+  assert.equal(opens, 0)
+  await submit('What is the history of the Aurora exporter?')
+  assert.equal(opens, 1)
 })
 
 test('UserPromptSubmit offers a matching note with its excerpt once per session', async () => {

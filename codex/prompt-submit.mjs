@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 
 import { readPrivateJson, writePrivateJsonAtomic } from '../lib/private-state.js'
 import { promptRecall } from '../lib/prompt-recall.js'
+import { refusesMemoryLookup } from '../lib/recall-intent.js'
 import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
 import { readHookStdin } from '../lib/session-planner.js'
 import { containsCredential, looksInjected } from '../lib/user-source.js'
@@ -20,6 +21,11 @@ const CONTINUE = Object.freeze({ continue: true }),
   MAX_STATE_BYTES = 32768
 const DEBUG = process.env.OBSIDIAN_MEM_HOOK_DEBUG === '1'
 const nonEmpty = (v) => typeof v === 'string' && v.trim() !== ''
+const canRecall = (text) =>
+  typeof text === 'string' &&
+  !containsCredential(text) &&
+  !looksInjected(text) &&
+  !refusesMemoryLookup(text)
 const statePath = (root, id) =>
   join(root, 'prompt-recall', `${createHash('sha256').update(id).digest('hex')}.json`)
 
@@ -56,9 +62,7 @@ export async function runHook(raw, io = {}) {
       input?.hook_event_name === 'UserPromptSubmit' &&
       nonEmpty(input.cwd) &&
       nonEmpty(input.session_id) &&
-      typeof input.prompt === 'string' &&
-      !containsCredential(input.prompt) &&
-      !looksInjected(input.prompt)
+      canRecall(input.prompt)
     ) {
       memory = (io.open ?? openMemory)({ cwd: input.cwd })
       const binding =
@@ -74,10 +78,7 @@ export async function runHook(raw, io = {}) {
         const path = statePath(memory.dataRoot, input.session_id)
         const { seen, existed } = await readSeen(path)
         const prev = (await readRootTurns(input).catch(() => null))?.previousUser
-        const context =
-          typeof prev === 'string' && !containsCredential(prev) && !looksInjected(prev)
-            ? [...prev].slice(0, 800).join('')
-            : null
+        const context = canRecall(prev) ? [...prev].slice(0, 800).join('') : null
         const map = await promptRecall({
           prompt: input.prompt,
           search: memory.services.search,

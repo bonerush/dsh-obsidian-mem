@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Skip automatic recall for direct requests such as “Do not look up past records” and “不要查询过去的记录”. Isolated tests cover the Codex prompt hook before it opens memory and DSH brief, prompt and failure recall until the next user request. The check reads up to 1,200 UTF-16 units at each end of a long prompt and can miss indirect wording. It cannot retract a Codex startup brief or disable tools or writes. Live hosts were not tested for this change.
+
 ## 3.4.0 — 2026-12-27
 
 ### Fixed
