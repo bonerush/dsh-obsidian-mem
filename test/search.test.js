@@ -1145,6 +1145,33 @@ test(
   },
 )
 
+async function addOwnerNotes(vault, count = 256) {
+  await mkdir(vault, { recursive: true })
+  for (let i = 0; i < count; i++) await writeFile(join(vault, `owner-${i}.md`), 'Body\n')
+}
+
+function watchSql(DatabaseSync, observe) {
+  class ObservedDatabase extends DatabaseSync {
+    exec(sql) {
+      observe(sql)
+      return super.exec(sql)
+    }
+    prepare(sql) {
+      observe(sql)
+      return super.prepare(sql)
+    }
+  }
+  return (path) => new ObservedDatabase(path)
+}
+
+function assertNoOwnerIndexes(db) {
+  assert.deepEqual(
+    db.prepare("SELECT name FROM sqlite_schema WHERE name IN ('fm_kv_note', 'tags_note')").all(),
+    [],
+  )
+  assert.equal(db.prepare('PRAGMA index_info(tags_tag)').get().name, 'tag')
+}
+
 function assertOwnerIndexes(db) {
   for (const table of ['fm_kv', 'tags']) {
     const plan = db.prepare(`EXPLAIN QUERY PLAN DELETE FROM ${table} WHERE note_id = ?`).all('n')
@@ -1153,14 +1180,198 @@ function assertOwnerIndexes(db) {
   assert.equal(db.prepare('PRAGMA index_info(tags_tag)').get().name, 'tag')
 }
 
-test('a fresh cache uses owner indexes for both per-note deletes', async (t) => {
+test('a fresh small cache allocates neither owner index', async (t) => {
   const h = await harness(t)
   const index = await h.open()
   await ready(index)
   const { DatabaseSync } = await import('node:sqlite')
   const db = new DatabaseSync(index.status().dbPath)
   try {
+    assertNoOwnerIndexes(db)
+  } finally {
+    db.close()
+  }
+})
+
+test('concurrent fresh imports build owner indexes before writing the first of 256 notes', async (t) => {
+  const h = await harness(t)
+  const vaultRoot = join(h.root, 'plain')
+  await addOwnerNotes(join(vaultRoot, ALPHA_DIR, 'Docs'))
+  const { DatabaseSync } = await import('node:sqlite')
+  const actions = []
+  const openDatabase = watchSql(DatabaseSync, (sql) => {
+    if (/DELETE FROM fm_kv WHERE key/iu.test(sql)) actions.push('project')
+    if (/CREATE INDEX IF NOT EXISTS tags_note/iu.test(sql)) actions.push('index')
+    if (/INSERT INTO notes \(/iu.test(sql)) actions.push('note')
+  })
+  const open = () => h.open({ vaultRoot, openDatabase })
+  const indexes = await Promise.all([open(), open()])
+  for (const index of indexes) {
+    assert.equal((await ready(index, 60_000)).notes, 256)
+    assert.deepEqual(index.status().quarantined, [])
+  }
+  assert.equal(actions.filter((a) => a === 'project').length, 1)
+  assert.ok(actions.includes('index') && actions.indexOf('index') < actions.indexOf('note'))
+  assert.equal((await indexes[0].recent()).length, 8)
+  assert.equal((await indexes[0].listSources()).length, 200)
+  assert.equal((await indexes[0].listSources({ limit: 201 })).length, 201)
+  await assert.rejects(() => indexes[0].listSources({ limit: 202 }), RangeError)
+  const db = new DatabaseSync(indexes[0].status().dbPath)
+  try {
     assertOwnerIndexes(db)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM notes_fts').get().n, 256)
+  } finally {
+    db.close()
+  }
+})
+
+test('a competing writer can finish the migration between the growth check and the lock', async (t) => {
+  const h = await harness(t)
+  const vaultRoot = join(h.root, 'racing')
+  await addOwnerNotes(vaultRoot, 1)
+  const { DatabaseSync } = await import('node:sqlite')
+  let compete
+  const openDatabase = watchSql(DatabaseSync, (sql) => {
+    if (compete && /^BEGIN IMMEDIATE/iu.test(sql)) {
+      compete()
+      compete = null
+    }
+  })
+  const index = await h.open({ vaultRoot, openDatabase })
+  await ready(index)
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    compete = () => {
+      db.exec(`BEGIN IMMEDIATE;
+        CREATE INDEX fm_kv_note ON fm_kv(note_id);
+        CREATE INDEX tags_note ON tags(note_id);
+        INSERT INTO fm_kv VALUES ('owner-0.md', 'extra', 'after upgrade');
+        COMMIT;`)
+    }
+    await addOwnerNotes(vaultRoot)
+    await index.refresh()
+    assert.equal(compete, null)
+    assert.equal(
+      db.prepare("SELECT value FROM fm_kv WHERE key='extra'").get().value,
+      'after upgrade',
+    )
+    assertOwnerIndexes(db)
+  } finally {
+    db.close()
+  }
+})
+
+test('a small legacy cache waits for 256 files and recovers from a refused growth migration', async (t) => {
+  const h = await harness(t)
+  const vaultRoot = join(h.root, 'growing')
+  await addOwnerNotes(vaultRoot, 255)
+  const first = await h.open({ vaultRoot })
+  assert.equal((await ready(first, 60_000)).notes, 255)
+  await first.close()
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(first.status().dbPath)
+  let writes = 0
+  const openDatabase = watchSql(DatabaseSync, (sql) => {
+    if (/^BEGIN IMMEDIATE/iu.test(sql)) writes++
+  })
+  try {
+    assertNoOwnerIndexes(db)
+    const addExtra = () => db.exec("INSERT INTO fm_kv VALUES ('owner-0.md', 'old', 'extra')")
+    const extra = () => db.prepare("SELECT value FROM fm_kv WHERE key = 'old'").get()?.value
+    addExtra()
+    db.exec(`CREATE TRIGGER refuse_growth AFTER DELETE ON fm_kv
+      BEGIN SELECT RAISE(FAIL, 'growth refused'); END;`)
+    const index = await h.open({ vaultRoot, openDatabase })
+    await ready(index, 60_000)
+    assert.equal(extra(), 'extra')
+    assertNoOwnerIndexes(db)
+
+    const path = join(vaultRoot, 'next.md')
+    const source = '---\ntags: [first, second, first]\ncustom: kept\n---\nGrowing\n'
+    await writeFile(path, source)
+    await assert.rejects(() => index.refresh(), /growth refused/u)
+    assert.equal(index.status().stale, true)
+    assert.equal((await index.waitReady()).ready, false)
+    await assert.rejects(() => index.tagFrequencies(), { code: 'index-not-ready' })
+    assert.equal(extra(), 'extra')
+    assertNoOwnerIndexes(db)
+    db.exec('DROP TRIGGER refuse_growth')
+    assert.equal((await index.refresh()).added, 1)
+    assert.equal((await ready(index)).notes, 256)
+    assert.equal(index.status().stale, false)
+    assert.equal(extra(), undefined)
+    assertOwnerIndexes(db)
+    assert.deepEqual((await index.tagFrequencies({ scope: 'all' })).items, [
+      { tag: 'first', n: 2 },
+      { tag: 'second', n: 1 },
+    ])
+    assert.equal(await readFile(path, 'utf8'), source)
+    addExtra()
+    writes = 0
+    await index.refresh()
+    assert.equal(writes, 0, 'an unchanged plain cache needs no migration transaction')
+    for (const name of ['tags_note', 'fm_kv_note']) {
+      db.exec(`DROP INDEX ${name}`)
+      await index.refresh()
+      assert.equal(extra(), 'extra', 'repairing one missing index must not re-project')
+      assertOwnerIndexes(db)
+    }
+    await rm(path)
+    await index.refresh()
+    await index.close()
+    const reopened = await h.open({ vaultRoot })
+    assert.equal((await ready(reopened, 60_000)).notes, 255)
+    assert.equal(extra(), 'extra')
+    assertOwnerIndexes(db)
+  } finally {
+    db.close()
+  }
+})
+
+test('empty tags skip the join only after validation and honor later edits and project scope', async (t) => {
+  const h = await harness(t)
+  const vaultRoot = join(h.root, 'untagged')
+  await mkdir(vaultRoot)
+  await writeFile(join(vaultRoot, 'a.md'), `---\nid: a\nproject: ${ALPHA}\n---\nA`)
+  await writeFile(join(vaultRoot, 'b.md'), `---\nid: b\nproject: ${BETA}\n---\nB`)
+  const { DatabaseSync } = await import('node:sqlite')
+  const reads = []
+  const openDatabase = watchSql(DatabaseSync, (sql) => {
+    if (/SELECT .*FROM tags\b/isu.test(sql)) reads.push(sql)
+  })
+  const index = await h.open({ vaultRoot, openDatabase })
+  const unbound = await h.open({ vaultRoot, openDatabase, projectId: null })
+  await ready(index)
+  await ready(unbound)
+  reads.length = 0
+  await assert.rejects(() => unbound.tagFrequencies(), { code: 'project-unbound' })
+  await assert.rejects(() => index.tagFrequencies({ limit: 0 }), RangeError)
+  await assert.rejects(() => index.tagFrequencies({ scope: 'invalid' }), RangeError)
+  assert.deepEqual(reads, [])
+  const empty = { items: [], total: 0, distinct: 0 }
+  assert.deepEqual(await index.tagFrequencies(), empty)
+  assert.deepEqual(await unbound.tagFrequencies({ scope: 'all' }), empty)
+  assert.equal(
+    reads.some((sql) => /\bJOIN\b/iu.test(sql)),
+    false,
+  )
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    db.exec("INSERT INTO tags VALUES ('b', 'other'), ('b', 'other')")
+    assert.deepEqual(await index.tagFrequencies(), empty)
+    assert.deepEqual(await index.tagFrequencies({ scope: 'all' }), {
+      items: [{ tag: 'other', n: 2 }],
+      total: 2,
+      distinct: 1,
+    })
+    assert.ok(reads.some((sql) => /\bJOIN\b/iu.test(sql)))
+    db.exec('DELETE FROM tags')
+    reads.length = 0
+    assert.deepEqual(await index.tagFrequencies({ scope: 'all' }), empty)
+    assert.equal(
+      reads.some((sql) => /\bJOIN\b/iu.test(sql)),
+      false,
+    )
   } finally {
     db.close()
   }
@@ -1230,6 +1441,7 @@ ownerfixture
 
 test('legacy cache cleanup rolls back on refusal and runs only once on a successful upgrade', async (t) => {
   const h = await harness(t)
+  await addOwnerNotes(h.vault)
   const first = await h.open()
   await ready(first)
   const before = await first.search({ query: Q.threeCharCjk })
@@ -1303,6 +1515,7 @@ test('legacy cache cleanup rolls back on refusal and runs only once on a success
 
 test('a failed migration must not re-probe and unlink a verified cache after automatic rollback', async (t) => {
   const h = await harness(t)
+  await addOwnerNotes(h.vault)
   const first = await h.open()
   await ready(first)
   const { dbPath } = first.status()
@@ -1350,6 +1563,30 @@ test('a failed fresh initialization still cleans up an unusable partial database
   }
   await assert.rejects(() => h.open({ openDatabase }), /no such column: project/u)
   assert.equal(existsSync(dbPath), false)
+})
+
+test('a failed link refresh rolls back the reset and lets the next refresh resolve links', async (t) => {
+  const h = await harness(t)
+  const index = await h.open()
+  await ready(index)
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(index.status().dbPath)
+  try {
+    const resolved = () =>
+      db.prepare('SELECT * FROM links WHERE resolved_id IS NOT NULL ORDER BY rowid').all()
+    const before = resolved()
+    assert.ok(before.length > 0)
+    db.exec(`CREATE TRIGGER fail_resolution AFTER UPDATE ON links WHEN NEW.resolved_id IS NOT NULL
+      BEGIN SELECT RAISE(FAIL, 'resolution error'); END;`)
+    await assert.rejects(() => index.refresh(), /resolution error/u)
+    assert.deepEqual(resolved(), before)
+    db.exec('DROP TRIGGER fail_resolution')
+    await index.refresh()
+    assert.deepEqual(resolved(), before)
+    assert.equal(index.status().stale, false)
+  } finally {
+    db.close()
+  }
 })
 
 test('the query builder quotes and caps every token, and the path rule is a pure predicate', async () => {

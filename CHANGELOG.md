@@ -17,7 +17,9 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Changed
 
-- Index cached frontmatter and tags by note ID. The private `fm_kv` table now copies only `created` and `status`. Older caches discard other copies once when adding the index. All source fields stay in Markdown. SQLite tests cover rollback, repeated opens, edits and duplicate tags. In a local 512-note fixture, a fresh cache used 434,176 bytes, down from 544,768. Upgrading the existing file left its size unchanged. Older versions can still write extra copies. Storage savings depend on note content.
+- Index cached frontmatter and tags by note ID once there are 256 cached notes or candidate files. Delaying these indexes saved 8,192 bytes in local checks with 0, 1, 4 and 8 plain notes. Once built, they stay in place if the vault shrinks. SQLite tests cover growth, rollback, concurrent upgrades and repeated opens.
+- Copy only `created` and `status` on new writes to the private `fm_kv` table. Older caches discard other copies when first adding the indexes. All source fields stay in Markdown. In a local 512-note fixture, a fresh cache used 434,176 bytes, down from 544,768. Upgrading the existing file left its size unchanged. Older versions can still write extra copies. Storage savings depend on note content.
+- Skip the tag aggregation join when there are no tags anywhere in the cache. Local SQLite tests cover the empty result, project binding and scope, duplicate tags and subsequent changes to the table.
 
 ## 3.4.0 — 2026-12-27
 
