@@ -10,9 +10,11 @@ import {
   listTools,
   serveStdioMcp,
 } from '../adapters/mcp-server.mjs'
+import { workspaceDispatcher } from '../adapters/context-mcp.mjs'
 import { resolveDataRoot } from '../lib/paths.js'
-import { openMemory, readSettings } from './runtime.mjs'
+import { openMemory, readSettings, runtimeSettings } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
+import { codexTurn } from './turn-workspace.mjs'
 
 export { PROTOCOL_VERSION, SERVER_INFO, jsonSchemaFor, listTools, openMemory }
 
@@ -48,16 +50,15 @@ export async function serve(io = {}) {
   let memory = null
   /** @type {string|null} */
   let settingsVersion = null
-  let workspace = process.env.OBSIDIAN_MEM_CWD ?? null
-  const openOnce = async (awaitRoots) => {
-    const refreshed = await awaitRoots()
-    if (refreshed !== null) workspace = refreshed[0] ?? process.env.OBSIDIAN_MEM_CWD ?? null
-    const cwd = workspace ?? process.cwd()
-    const raw = readSettings(resolveDataRoot())
-    const version = JSON.stringify(raw)
+  const fixed = process.env.OBSIDIAN_MEM_CWD ?? null
+  const close = async () => {
+    await memory?.services.close()
+    memory = null
+  }
+  const openOnce = async (cwd, raw, generation) => {
+    const version = JSON.stringify([raw, generation])
     if (memory !== null && (settingsVersion !== version || memory.cwd !== cwd)) {
-      await memory.services.close()
-      memory = null
+      await close()
     }
     if (memory === null) {
       memory = open({ cwd, raw })
@@ -69,15 +70,23 @@ export async function serve(io = {}) {
     input: io.input,
     output: io.output,
     capabilities: { tools: {} },
-    fixedWorkspace: () => process.env.OBSIDIAN_MEM_CWD ?? null,
+    fixedWorkspace: () => fixed,
     warn,
-    async onCallTool({ name, args, abortSignal, awaitRoots }) {
-      const opened = await openOnce(awaitRoots)
-      return { value: await callMemoryTool(opened, name, args, { abortSignal }) }
-    },
-    async onClose() {
-      await memory?.services?.close?.()
-    },
+    onCallTool: workspaceDispatcher({
+      turnFor: codexTurn,
+      fixed,
+      close,
+      settings() {
+        const raw = readSettings(resolveDataRoot())
+        const { config, dataRoot, home } = runtimeSettings({ raw, cwd: fixed ?? '' })
+        return { raw, location: { vaultRoot: config.vaultPath, dataRoot, home } }
+      },
+      async invoke({ name, args, cwd, raw, abortSignal, policy }) {
+        const opened = await openOnce(cwd, raw, policy.generation)
+        return { value: await callMemoryTool(opened, name, args, { abortSignal }) }
+      },
+    }),
+    onClose: close,
   })
 }
 

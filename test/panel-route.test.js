@@ -141,7 +141,14 @@ function stubServices(overrides = {}) {
 /** One harness: a fake webServer, a real HTTP server, and a loopback fetch. */
 async function harness(
   t,
-  { services = stubServices().services, resolveBinding, assets, previewTokens, now } = {},
+  {
+    services = stubServices().services,
+    resolveBinding,
+    assets,
+    previewTokens,
+    now,
+    cwd = '/home/user/repo',
+  } = {},
 ) {
   const routes = new Map()
   const dispose = registerPanelRoute(
@@ -153,10 +160,7 @@ async function harness(
         },
       },
       sessions: {
-        get: (id) =>
-          id === SESSION || id === SESSION_TWO
-            ? { header: { id, cwd: '/home/user/repo' } }
-            : undefined,
+        get: (id) => (id === SESSION || id === SESSION_TWO ? { header: { id, cwd } } : undefined),
       },
     },
     {
@@ -287,6 +291,8 @@ test('method, fence, body cap and unknown action are refused before any read', a
   const { routes, origin } = h
   assert.ok(routes.has('/obsidian-mem/panel'))
   assert.ok(routes.has('/obsidian-mem/memory-panel.js'))
+  assert.ok(routes.has('/obsidian-mem/memory-style.js'))
+  assert.ok(routes.has('/obsidian-mem/memory-surface.js'))
   const getResponse = await h.get('/obsidian-mem/panel')
   assert.equal(getResponse.status, 405)
   const foreign = await h.post(
@@ -3056,4 +3062,48 @@ test('a confirm answer forwards a bounded relative path inside its 8 KiB ceiling
     confirm.bytes <= 8 * 1024,
     'the confirm answer fits its 8 KiB ceiling: ' + confirm.bytes,
   )
+})
+
+test('the project panel converts verified index facts into the same safe match labels as a scoped hit', async (t) => {
+  const stub = stubServices()
+  const index = await stub.services.indexForBinding(BOUND)
+  const services = {
+    ...stub.services,
+    indexForBinding: async () => ({
+      ...index,
+      search: async () => [
+        {
+          title: 'Agenda',
+          path: 'Projects/alpha--11111111/Docs/agenda.md',
+          type: 'doc',
+          status: 'active',
+          snippet: 'Agenda for today',
+          signals: {
+            titleExact: true,
+            tokenHits: 2,
+            matchedBy: 'tokens',
+            verifiedSource: true,
+            evidence: { digest: 'never-print' },
+            debugText: 'never-print',
+          },
+        },
+      ],
+    }),
+  }
+  const h = await harness(t, { services })
+  const value = (await h.post({ sessionId: SESSION, action: 'search', query: 'Agenda' })).body.value
+  assert.deepEqual(value.hits[0].scoreSignals, [
+    'matched-by:tokens',
+    'title-exact',
+    'token-hits:2',
+    'source-verified',
+  ])
+  assert.doesNotMatch(JSON.stringify(value), /never-print/u)
+})
+
+test('an existing session with no directory signals an invalid area instead of a form error', async (t) => {
+  const h = await harness(t, { cwd: '' })
+  const r = await h.post({ sessionId: SESSION, action: 'overview' })
+  assert.equal(r.status, 503)
+  assert.equal(r.body.error.code, 'cwd-missing')
 })

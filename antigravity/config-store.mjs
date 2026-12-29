@@ -271,6 +271,23 @@ export async function loadEffectiveConfig(options = {}) {
   return loadEffectiveConfigSync(options)
 }
 
+/** Re-read both profile and local settings at every worker handoff. */
+export function captureGuard(options, fingerprint) {
+  return async () => {
+    try {
+      const live = await loadEffectiveConfig(options)
+      return (
+        live.valid &&
+        live.config?.enabled !== false &&
+        live.config?.autoCapture !== false &&
+        live.fingerprint === fingerprint
+      )
+    } catch {
+      return false
+    }
+  }
+}
+
 export function resolveRuntimeEnv(options = {}) {
   const home = options.home ?? homedir()
   const dshHome = resolveDshHome(options.dshHome, home)

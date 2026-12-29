@@ -24,7 +24,12 @@ import { resolveScope } from '../lib/search.js'
 import { createMemoryServices } from '../lib/tools.js'
 import { resolveBinding } from '../lib/vault.js'
 
-import { createSettingsEditor, loadEffectiveConfig, resolveRuntimeEnv } from './config-store.mjs'
+import {
+  createSettingsEditor,
+  captureGuard,
+  loadEffectiveConfig,
+  resolveRuntimeEnv,
+} from './config-store.mjs'
 import { applyRetrievalCredentialEnv, buildDistillRoute } from './credentials.mjs'
 import {
   appendGraphActivity,
@@ -96,7 +101,7 @@ export async function createPanelRuntime(options = {}) {
     const state = await readConversationState({ dataRoot, conversationId: sessionId }).catch(
       () => null,
     )
-    const cwd = state?.cwd ?? state?.workspacePaths?.[0] ?? fallbackCwd
+    const cwd = options.workspace?.cwd ?? state?.cwd ?? state?.workspacePaths?.[0] ?? fallbackCwd
     const resolvedCwd =
       typeof cwd === 'string' && cwd.trim() !== ''
         ? cwd.trim()
@@ -107,6 +112,12 @@ export async function createPanelRuntime(options = {}) {
     return entry
   }
   async function resolvePanelSession({ conversationId = null, workspaceUri = null } = {}) {
+    if (options.workspace) {
+      const { cwd } = options.workspace
+      const sessionId = 'ag-current'
+      await ensureSession(sessionId, cwd)
+      return { sessionId, cwd, workspacePaths: [cwd] }
+    }
     const workspacePath = workspaceUriToPath(workspaceUri)
     if (typeof conversationId === 'string' && conversationId.trim() !== '') {
       const id = conversationId.trim()
@@ -154,16 +165,19 @@ export async function createPanelRuntime(options = {}) {
     }
     await curationRunner?.dispose?.()
     curationRunner = null
-    await queueWorker?.stop?.().catch(() => {})
+    queueWorker?.stop()
     queueWorker = null
     await services?.close?.().catch(() => {})
   }
   async function mountLayer() {
-    const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
+    const profile = { dshHome, dataRoot, profile: options.profile }
+    const loaded = await loadEffectiveConfig(profile)
     if (!loaded.valid || loaded.config === null)
       throw new Error(loaded.error ?? 'invalid obsidian-mem configuration')
     await teardownLayer()
-    config = loaded.config
+    config = options.workspace
+      ? { ...loaded.config, vaultPath: options.workspace.vaultPath }
+      : loaded.config
     applyRetrievalCredentialEnv(config, { dshHome, home })
     const sink = openSafeDiagnosticJournal({ dataRoot, config })
     diagnostics = createDiagnostics({ logger: { info: warn }, sink })
@@ -193,6 +207,7 @@ export async function createPanelRuntime(options = {}) {
     })
     if (shouldRunWorker && config.enabled !== false && config.autoCapture !== false) {
       queueWorker = startQueueWorkerInstance({
+        captureAllowed: captureGuard(profile, loaded.fingerprint),
         queueRoot: queueRootFor(dataRoot),
         dataRoot,
         config,
@@ -354,7 +369,7 @@ export async function createPanelRuntime(options = {}) {
       return createMemoryServices({
         config,
         dataRoot,
-        cwd: state.cwd ?? process.cwd(),
+        cwd: state.cwd ?? undefined,
         home,
         diagnostics,
       })

@@ -1134,6 +1134,7 @@ test('the shell keeps one persistent search box between the tab strip and the vi
   }
   tab('graph').props.onClick()
   assert.ok(component(panel(), 'GraphView'), '图谱 mounts the graph view')
+  assert.equal(panel().props['data-stage'], undefined)
   assert.ok(boxElement(), 'the search box survives the tab switch')
 
   // Submitting enters search mode: the shell replaces the view body with the
@@ -1151,6 +1152,12 @@ test('the shell keeps one persistent search box between the tab strip and the vi
   input().props.onChange({ target: { value: '绑定' } })
   assert.equal(submit(), 1, 'the form submit is consumed by the shell')
   assert.equal(component(panel(), 'GraphView'), undefined, 'a submitted query replaces the body')
+  assert.equal(panel().props['data-stage'], 'search')
+  assert.equal(
+    component(panel(), 'MemoryTabs').props.onRefresh,
+    null,
+    'search never shows a stale overview refresh action',
+  )
   // A tab click is the second exit: search mode drops even when the tab is the one
   // that is already mounted. The typed text survives a tab click by design, so the
   // field is emptied first for the empty-query guard below.
@@ -1168,6 +1175,11 @@ test('the shell keeps one persistent search box between the tab strip and the vi
   input().props.onKeyDown({ key: 'Escape', preventDefault: () => {} })
   assert.ok(component(panel(), 'GraphView'), 'Escape leaves search mode')
 
+  tab('health').props.onClick()
+  input().props.onChange({ target: { value: 'example' } })
+  submit()
+  assert.equal(component(panel(), 'MemoryTabs').props.onRefresh, null)
+  assert.equal(component(panel(), 'MemoryTabs').props.meta, null)
   // The served view is behind the dynamic import a vm context cannot resolve, so
   // the props contract across that seam is the source-shape seam: what it pins is
   // that the results page mounts with the shell's own state plus its callbacks,
@@ -2700,10 +2712,23 @@ test('the settings form renders the host fields grouped, labelled and with curre
     routeHint[0].includes('Base URL'),
     'the hint sends third-party API settings to the host model settings',
   )
+  const classes = new Set(
+    nodes(tree)
+      .map((node) => node?.props?.className)
+      .filter(Boolean),
+  )
+  assert.deepEqual(
+    [...classes].sort(),
+    ['mem-options', 'option-actions', 'option-field', 'option-group', 'option-links'],
+    'the responsive settings sheet owns only the scoped layout hooks',
+  )
+  const jumps = byClass(tree, 'option-links')[0]
+  const sections = byClass(tree, 'option-group')
+  assert.equal(nodes(jumps).filter((node) => node.type === 'button').length, sections.length)
+  assert.ok(sections.every((s) => s.props.tabIndex === -1 && s.props['data-option']))
   assert.equal(
-    nodes(tree).some((node) => typeof node?.props?.className === 'string'),
-    false,
-    'the form adds no stylesheet class — inline tokens only',
+    byClass(tree, 'option-field').length,
+    nodes(tree).filter((n) => n.type === 'label').length,
   )
 
   const control = (path) => settingsControl(tree, path)
@@ -2884,6 +2909,11 @@ test('a failed reload shows the host message', async (t) => {
   assert.ok(
     settingsStrings(next).some((value) => value.includes('loader rejected the row')),
     'the host failure message is shown verbatim',
+  )
+  const bar = byClass(next, 'option-actions')[0]
+  assert.ok(
+    settingsStrings(bar).some((value) => value.includes('loader rejected the row')),
+    'the status remains visible next to the action that failed',
   )
 })
 
@@ -3161,4 +3191,24 @@ test('an English host page renders the settings form and the summary in English'
     'Refresh',
   ])
     assert.ok(strings.includes(copy), 'the en form renders ' + copy)
+})
+
+test('a title or query from one session cannot auto-run or appear in another subject', async () => {
+  const { render } = await mountShell('one')
+  const box = component(render(), 'SearchBox')
+  box.props.onDraft('a private title')
+  box.props.onSubmit('a private title')
+  assert.equal(render().props['data-stage'], 'search')
+  const next = render({ sessionId: 'two' })
+  assert.equal(next.props['data-stage'], 'overview')
+  assert.equal(component(next, 'SearchBox').props.value, '')
+})
+
+test('the unified embedded settings form gives a local alternative without writable controls', async (t) => {
+  const { tree } = await mountSettingsPage(t, () =>
+    settingsRead({ writable: false, reason: 'workspace-read-only' }),
+  )
+  assert.equal(settingsControl(tree, 'vaultPath').props.disabled, true)
+  assert.equal(settingsButton(tree, '保存'), undefined)
+  assert.ok(settingsStrings(tree).some((s) => s.includes('内嵌') && s.includes('本地')))
 })

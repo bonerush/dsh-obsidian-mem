@@ -162,7 +162,25 @@ const LAYERS = {
   git: 1,
   registry: 1,
   routing: 1,
-  distill: 2,
+  // Context settings live outside the vault. Identity and permissions can be
+  // resolved without a service instance or a live capture queue.
+  'cjk-evidence': 1,
+  'context-policy': 2,
+  'context-cli': 3,
+  'context-map': 4,
+  'context-write': 4,
+  'context-identity': 5,
+  'context-index': 0,
+  'context-rank': 1,
+  'context-refresh': 1,
+  'context-search': 4,
+  'context-runtime': 6,
+  'context-workspace': 6,
+  'brief-text': 0,
+  'context-brief': 7,
+  'context-capture': 6,
+  // The queue owns durable target validation for distillation.
+  distill: 3,
   // The shared tokenizer both the index and the v0.4 sparse ranker call. A leaf
   // with no repository import, so `retrieval-rank` (L1) can use it without the
   // lateral edge into `index-db` (L2) that a same-file tokenizer would create.
@@ -192,7 +210,7 @@ const LAYERS = {
   // `note-health` (L0); nothing here imports a backend or a filesystem.
   'index-stats': 1,
   receipts: 2,
-  pending: 3,
+  pending: 2,
   search: 3,
   // The v0.4 sparse retrieval baseline. The ranker imports the shared tokenizer
   // from the `index-text` leaf (L0) so the lexical and sparse sides cannot drift
@@ -207,6 +225,8 @@ const LAYERS = {
   'retrieval-provider': 1,
   // Shared signal projection and evidence selection depend on tokenizer and note health (L0).
   'recall-cues': 1,
+  // A pure selector handed to the original excerpt gate only by verified search.
+  'quote-continuation': 1,
   'recall-evidence': 2,
   'prompt-recall': 3,
   'read-projection': 3,
@@ -327,12 +347,13 @@ const LAYERS = {
   // ownership and publishes through the L3 transaction engine, never by a direct
   // file write.
   'digest-write': 6,
-  // The one served browser module the panel shell imports at runtime. It has no
-  // repository import (React arrives through createMemoryViews), so its layer is
-  // the browser-entry layer rather than a host layer.
+  // The standalone browser views the panel shell imports at runtime have no
+  // host imports. React is supplied by the active adapter.
   'memory-panel': 1,
+  'memory-surface': 1,
+  'memory-style': 1,
   memory: 5,
-  capture: 6,
+  capture: 7,
   hot: 6,
   brief: 7,
   // `hooks` imports `DEFAULT_BRIEF_BUDGET_CHARS` from `brief` (L7), which puts it at
@@ -378,7 +399,7 @@ const BUDGETS = {
   'lib/assets.js': 300,
   'lib/brief.js': 1150,
   'lib/brief-coverage.js': 250,
-  'lib/capture.js': 1450,
+  'lib/capture.js': 1500,
   'lib/config.js': 325,
   'lib/note-health.js': 175,
   'lib/curation-state.js': 500,
@@ -412,17 +433,21 @@ const BUDGETS = {
   'lib/session-state.js': 250,
   'lib/convention-rotation.js': 200,
   'lib/route-guard.js': 175,
-  'lib/panel-route.js': 700,
+  'lib/panel-route.js': 780,
   'lib/panel-actions.js': 1000,
   'lib/panel-copy.js': 300,
   'lib/appraisal.js': 200,
   'lib/digest.js': 275,
   'lib/digest-write.js': 200,
-  'lib/memory-panel.js': 3250,
-  'lib/index-db.js': 1710,
+  // Bound scope checks, accessible charts and the responsive area dashboard.
+  'lib/memory-panel.js': 3550,
+  'lib/memory-surface.js': 430,
+  'lib/memory-style.js': 440,
+  // Apply scope to verified source bytes before scoring and select aligned CJK evidence.
+  'lib/index-db.js': 1750,
   'lib/index-stats.js': 125,
   'lib/index-text.js': 100,
-  'lib/client.js': 1900,
+  'lib/client.js': 1950,
   'lib/settings-route.js': 350,
   'lib/graph-renderer.js': 750,
   'lib/graph-palette.js': 100,
@@ -436,8 +461,9 @@ const BUDGETS = {
   'lib/memory.js': 950,
   'lib/naming.js': 125,
   'lib/note-style.js': 150,
-  'lib/paths.js': 175,
-  'lib/pending.js': 625,
+  // Verify each alternate Windows name against its own unlinked directory.
+  'lib/paths.js': 225,
+  'lib/pending.js': 700,
   'lib/pointer.js': 175,
   'lib/receipts.js': 225,
   'lib/registry.js': 275,
@@ -448,9 +474,11 @@ const BUDGETS = {
   'lib/retrieval-provider.js': 500,
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
-  'lib/recall-cues.js': 225,
+  // Preserve current request intent before token sampling.
+  'lib/recall-cues.js': 275,
+  'lib/quote-continuation.js': 350,
   'lib/recall-evidence.js': 230,
-  'lib/prompt-recall.js': 210,
+  'lib/prompt-recall.js': 240,
   'lib/read-projection.js': 200,
   'lib/recall-focus.js': 255,
   'lib/recall-intent.js': 120,
@@ -461,7 +489,8 @@ const BUDGETS = {
   'lib/tools.js': 25,
   'lib/tool-schema.js': 550,
   'lib/tool-registry.js': 225,
-  'lib/services.js': 1400,
+  // Shared context and admin verification across host and MCP tools.
+  'lib/services.js': 1500,
   'lib/transaction.js': 1450,
   'lib/vault.js': 1200,
   'lib/init-hint.js': 125,
@@ -824,7 +853,23 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Re-reading, disputed versions and local resolution of an earlier subject.
 // Cross-host recall policy, bounded project instructions, opt-out state and lazy capture.
 // Codex global instruction installer, hook preferences and standalone settings UI.
-const PROD_JS_BUDGET = 43650
+// Local identity, vault consent, scope-aware transactions, capture and lexical recall.
+// Bounded subject views and a trusted one-time Codex panel confirmation.
+// Shared MCP selection, Antigravity hook parity and navigation consistency.
+// Detect editor changes across short-lived clients without re-reading every body.
+// The native Codex CLI does not advertise roots. Match the hook's turn
+// to the process directory or a root without persisting raw paths.
+// Cross-check the physical subject before enrollment and inside the write lock.
+// Revalidate the in-flight workspace, legacy queue, and Antigravity turn
+// and worker settings before delivery. Separate recall from capture revisions.
+// Reserve the original lines before deciding whether one qualified quote
+// fits. Include whole-note revocation and field conflict checks. 49,020 lines.
+// Shared panel surfaces, read-only area projection and guarded title lookup.
+// Invalidate stale reads across polls, paging and embedded settings.
+// Measured 50,396 lines after Prettier.
+// Per-component Windows identity checks for policies, mappings and capture.
+// Measured 50,437 lines after Prettier.
+const PROD_JS_BUDGET = 50450
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

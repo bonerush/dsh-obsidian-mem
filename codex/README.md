@@ -22,6 +22,16 @@ checkout. In automatic mode the first hook can inject `brief.text` from `lib/bri
 The second uses `lib/prompt-recall.js`, also used by DSH. A fix in `lib/` reaches
 both harnesses.
 
+## Use a shared vault in nested folders
+
+Open the [unified memory preview](../README.md#unified-memory-preview) in the standalone panel's Settings. Enable it once for an existing vault. Opening an ordinary folder, a nested repository or a subdirectory then requires no new pointer. The panel shows the selected folder and how the plugin recognized it. Recall across projects asks once per vault and local settings store. Capture in new folders remains an independent opt-in.
+
+The working directory supplied to the hooks and the root advertised to MCP should identify the same folder. Use `mem_admin(action="bind", mode="show")` to inspect the tool's area. The prompt hook can verify the launch directory or disambiguate multiple roots when the host provides matching session and turn metadata. It stores one digest per session under the private `codex-turns` directory, including in autonomous mode. The digest cannot name a path. A mismatch with the fixed root or an earlier turn blocks the request. When no matching turn is available, use a single active root in the host or supply `OBSIDIAN_MEM_CWD` for that server. A terminal changing directories does not by itself update a running MCP server. A stale, invalid or missing selection can block access.
+
+In a temporary Codex CLI 0.177.4 run, the client launched MCP in the active folder without advertising roots. A plain folder in this configuration needs a trusted UserPromptSubmit hook or a fixed directory. The MCP-only variant cannot always verify a plain folder. Run `node scripts/check-context-codex.mjs` only in a trusted checkout on a test machine. This optional test uses a disposable Codex home, a loopback response fixture and the three commands from this checkout with per-invocation hook trust bypass. It never installs the plugin.
+
+For ordinary queries, omit scope. To review known child folders, ask for `mem_brief(section="workspace")`. Cross-project examples never establish current rules. Turn off **Recall across projects** to stop suggestions while retaining exclusions and private-note checks. Legacy mode and older clients cannot enforce those checks.
+
 ## Choose the recall path
 
 The standard installation retains six MCP tools and three compatibility hooks. Codex supplies the model name to each read hook. Under `auto`, the exact name `gpt-6.3-astra` selects agent-initiated reads. An unrecognized or missing model name retains the existing automatic behavior. This policy does not infer abilities from a name containing “astra” or from the embedding or distillation model.
@@ -166,7 +176,7 @@ The hook uses `lib/recall-policy.js` before reading the transcript. The autonomo
   rollout looks). The scan stays defensive anyway — it speaks only about a file whose
   first line parses as a `session_meta` record — and `unknown` still falls back to the
   old behaviour.
-- **A directory that resolves to no usable project** gets the same one-shot notice
+- **In legacy mode, a directory that resolves to no usable project** gets the same one-shot notice
   DSH injects, from the same module (`lib/init-hint.js`): this directory is not
   bound — or its recorded directory no longer exists — here is why, and, when
   binding is the fix, the call that answers it, `mem_admin(action="bind",
@@ -245,9 +255,9 @@ binary; what a model does with the context is not.
 | Vault | `~/Documents/dsh-memory` (the plugin's own default) | `OBSIDIAN_MEM_VAULT`, or `vaultPath` in the DSH row |
 | Index, locks, receipts | `$DSH_HOME/data/obsidian-mem` — shared with DSH | `DSH_HOME` |
 | Codex settings and pending jobs | `$DSH_HOME/data/obsidian-mem/codex/` | `DSH_HOME` |
-| Binding pointer | `<repository>/.obsidian-mem`, committed | — |
-| Working directory the tools bind | the first client root, then the server process working directory | `OBSIDIAN_MEM_CWD` |
-| Unbound-session notice (the `SessionStart` hook's "this project has no memory" message) | on | `OBSIDIAN_MEM_BIND_HINT=0`, or `bindHint` in the DSH row for DSH sessions |
+| Legacy binding pointer | `<repository>/.obsidian-mem`, committed | — |
+| Legacy working directory | the first client root, then the server process working directory | `OBSIDIAN_MEM_CWD` |
+| Legacy unbound-session notice (the `SessionStart` hook's "this project has no memory" message) | on | `OBSIDIAN_MEM_BIND_HINT=0`, or `bindHint` in the DSH row for DSH sessions |
 
 Sharing the data root is deliberate: one lock, one receipt set, one index for one
 vault whichever harness is writing.
@@ -258,7 +268,7 @@ vault whichever harness is writing.
   configured HTTP model. Manual memory writes are available through MCP.
 - **Project selection depends on the client.** The generated MCP declaration
   uses an absolute path to the server and lets Codex supply the working directory.
-  The server prefers `OBSIDIAN_MEM_CWD` if set, then the first `roots/list` entry
+  In legacy mode the server prefers `OBSIDIAN_MEM_CWD` if set, then the first `roots/list` entry
   it receives. It falls back to the process working directory. Check the returned
   project before relying on it. A client using a different directory may need an
   explicit override. Rerun preparation and refresh an older installation if its

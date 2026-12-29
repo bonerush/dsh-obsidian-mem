@@ -564,7 +564,7 @@ test('a credential hit on the final answer leaves the user message and no conclu
 // Bounds and the omission record
 // ---------------------------------------------------------------------------
 
-test('safeInput respects maxInputChars and records what it had to omit', async (t) => {
+test('safeInput respects maxInputChars and an omitted legacy turn stays separate', async (t) => {
   const queueRoot = await queueIn(t)
   const config = { captureIdleMs: 90000, distill: { maxInputChars: 256 } }
   const huge = 'X'.repeat(4000)
@@ -579,7 +579,7 @@ test('safeInput respects maxInputChars and records what it had to omit', async (
     turnEnd(7, COMPLETED, 2),
   ]
   const session = sessionOf(events)
-  await enqueueTurn({
+  const job = await enqueueTurn({
     session,
     event: events[3],
     binding: BINDING,
@@ -587,7 +587,7 @@ test('safeInput respects maxInputChars and records what it had to omit', async (
     config,
     now: 1_000_000,
   })
-  const job = await enqueueTurn({
+  const next = await enqueueTurn({
     session,
     event: events[7],
     binding: BINDING,
@@ -595,12 +595,26 @@ test('safeInput respects maxInputChars and records what it had to omit', async (
     config,
     now: 1_000_000 + 1_000,
   })
-  assert.equal(job.toSeq, 7, 'the two turns coalesced, so the budget covers both')
+  // Another turn could change which earlier messages fit. Preserve the
+  // original omission record and never recover their text by coalescing.
+  assert.equal(job.toSeq, 3)
   assert.ok([...job.safeInput].length <= 256, 'the hard bound holds even for oversized content')
   assert.equal(job.truncated, true)
   assert.ok(job.omitted !== null, 'what was dropped is recorded')
   assert.ok(job.omitted.seqs.includes(1) || job.omitted.seqs.includes(2))
   assert.ok(Number.isSafeInteger(job.omitted.fromSeq) && Number.isSafeInteger(job.omitted.toSeq))
+  assert.notEqual(next.jobId, job.jobId)
+  assert.equal(next.fromSeq, 4)
+  assert.equal(next.toSeq, 7)
+  assert.ok([...next.safeInput].length <= 256)
+  assert.ok(next.safeInput.includes('NEWER USER question'))
+  assert.ok(!next.safeInput.includes('OLDER'))
+  const saved = await loadPending(queueRoot)
+  assert.equal(saved.length, 2)
+  assert.deepEqual(
+    saved.find((entry) => entry.jobId === job.jobId),
+    job,
+  )
 })
 
 test('a turn with nothing left after scrubbing is not enqueued', async (t) => {

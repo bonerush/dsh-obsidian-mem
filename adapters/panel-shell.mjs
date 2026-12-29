@@ -33,6 +33,8 @@ const BROWSER_ESM_MODULES = Object.freeze([
   'graph-settings.js',
   'graph-renderer.js',
   'memory-panel.js',
+  'memory-surface.js',
+  'memory-style.js',
 ])
 
 export function readPanelCss() {

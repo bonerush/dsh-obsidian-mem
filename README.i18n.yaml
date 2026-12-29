@@ -16,5 +16,5 @@
 # Both anchors that exist are spelled with the English slug, so one anchor resolves
 # from either language.
 
-README.md: 6dde4b0a656a48c7ca4576523be1f1b05d6f618b
-README.zh.md: 71e9e5060c25933049d6e5a78e17296daade98f3
+README.md: 7a719a3c3d2cbd0ab369ac3653ea77f9ac938e4b
+README.zh.md: 7861a86e32d37bc3ef30f6f80d5d3c1126301944

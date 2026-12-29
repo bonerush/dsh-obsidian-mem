@@ -72,6 +72,7 @@ const FORBIDDEN_NAMES = [
 /** Assets the tarball must carry, and the reason each one is mandatory. */
 const REQUIRED_ASSETS = [
   ['lib/index.js', 'the plugin entry point'],
+  ['lib/context-cli.js', 'the local user control for unified memory'],
   ['lib/diagnose-cli.js', 'the standalone diagnostic command'],
   ['lib/curation-cli.js', 'the interactive review command that approves one proposal'],
   ['lib/client.js', 'the optional Better Sidebar browser entry'],
@@ -257,6 +258,9 @@ export function verifyPack(root) {
     problems.push(
       `entry disagreement: package.json main ${JSON.stringify(pkg.main)} is not dsh.plugin.json main ${JSON.stringify(plugin.main)}`,
     )
+  }
+  if (pkg.bin?.['dsh-obsidian-mem-context'] !== './lib/context-cli.js') {
+    problems.push('package.json bin.dsh-obsidian-mem-context must target ./lib/context-cli.js')
   }
   if (pkg.bin?.['dsh-obsidian-mem-diagnose'] !== './lib/diagnose-cli.js') {
     problems.push('package.json bin.dsh-obsidian-mem-diagnose must target ./lib/diagnose-cli.js')

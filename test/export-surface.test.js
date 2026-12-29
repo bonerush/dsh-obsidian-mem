@@ -14,7 +14,7 @@ import { registerTools } from '../lib/tool-registry.js'
 import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tool-schema.js'
 import { listTools } from '../codex/server.mjs'
 
-test('package roots and both CLI entrypoints remain resolvable', async () => {
+test('package roots and all three CLI entrypoints remain resolvable', async () => {
   for (const [specifier, path] of [
     ['dsh-obsidian-mem', '../lib/index.js'],
     ['dsh-obsidian-mem/client', '../lib/client.js'],
@@ -26,6 +26,7 @@ test('package roots and both CLI entrypoints remain resolvable', async () => {
   }
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.deepEqual(manifest.bin, {
+    'dsh-obsidian-mem-context': './lib/context-cli.js',
     'dsh-obsidian-mem-diagnose': './lib/diagnose-cli.js',
     'dsh-obsidian-mem-review': './lib/curation-cli.js',
   })

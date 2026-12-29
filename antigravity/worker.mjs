@@ -19,7 +19,7 @@ import { resolveDataRoot } from '../lib/paths.js'
 import { queueRootFor } from '../lib/pending.js'
 import { createMemoryServices } from '../lib/services.js'
 
-import { loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
+import { captureGuard, loadEffectiveConfig, resolveDshHome } from './config-store.mjs'
 import {
   applyRetrievalCredentialEnv,
   buildDistillRoute,
@@ -56,7 +56,8 @@ export async function drainAntigravityQueue(options = {}) {
   /** @type {any} */
   let services = null
   try {
-    const loaded = await loadEffectiveConfig({ dshHome, dataRoot, profile: options.profile })
+    const profile = { dshHome, dataRoot, profile: options.profile }
+    const loaded = await loadEffectiveConfig(profile)
     if (!loaded.valid || loaded.config === null) return skipped('config-invalid')
     const config = loaded.config
     if (config.enabled === false || config.autoCapture === false) return skipped('disabled')
@@ -82,6 +83,7 @@ export async function drainAntigravityQueue(options = {}) {
         : DEFAULT_MAX_WAIT_MS
     await recoverPending({ queueRoot, warn }).catch(() => {})
     return await runWorkerDrainLoop({
+      captureAllowed: captureGuard(profile, loaded.fingerprint),
       maxPasses,
       maxWaitMs,
       maxIdleEmptyPasses: 0,
