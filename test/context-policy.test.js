@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 import { readMemoryPolicy, updateMemoryPolicy } from '../lib/context-policy.js'
-import { resolveDataRoot } from '../lib/paths.js'
+import { matchesDirectoryPath, resolveDataRoot } from '../lib/paths.js'
 import { sha256Hex } from '../lib/registry.js'
 import {
   assertPrivateDirectory,
@@ -662,3 +662,54 @@ test('a first-preview settings record keeps its capture revision until a capture
     await assert.rejects(readMemoryPolicy(options), { code: 'policy-invalid' })
   }
 })
+
+test('a native temporary path and its physical spelling use one verified store', async (t) => {
+  // Hosted Windows runners can return RUNNER~1 for the user but an expanded
+  // name from realpath. Exercise that input before resolving the temp root.
+  const temp = await mkdtemp(join(tmpdir(), 'memory-alias-'))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const home = await realpath(temp)
+  const vaultRoot = join(home, 'Vault')
+  await mkdir(vaultRoot)
+  const opts = { home, vaultRoot, dataRoot: join(home, 'private', 'settings') }
+  const native = {
+    home: process.platform === 'win32' ? temp : home,
+    vaultRoot: join(temp, 'Vault'),
+    dataRoot: join(temp, 'private', 'settings'),
+  }
+  assert.ok(matchesDirectoryPath(native.vaultRoot, vaultRoot))
+  assert.equal(matchesDirectoryPath(temp, vaultRoot), false)
+  assert.equal(matchesDirectoryPath(native.dataRoot, vaultRoot), false)
+  assert.deepEqual(await readMemoryPolicy(native), empty)
+  await updateMemoryPolicy({ ...native, action: 'enable' })
+  const granted = await updateMemoryPolicy({
+    ...opts,
+    action: 'enable-history',
+    confirmHistory: true,
+  })
+  assert.deepEqual(await readMemoryPolicy(native), granted)
+  if (process.platform === 'win32') {
+    const other = join(home, 'vAULT')
+    if ((await realpath(other).catch(() => null)) === vaultRoot)
+      assert.deepEqual(await readMemoryPolicy({ ...opts, vaultRoot: other }), granted)
+  }
+  await updateMemoryPolicy({ ...native, action: 'disable-history' })
+  assert.equal((await readMemoryPolicy(opts)).history, false)
+})
+
+test(
+  'a junction cannot reuse the canonical spelling of a private store',
+  {
+    skip: skipWithoutDirectorySymlink(),
+  },
+  async (t) => {
+    const { home, options, cli } = await fixture(t)
+    const saved = result(cli('enable'))
+    const alias = join(home, 'other name')
+    await createDirectoryLink(dirname(options.dataRoot), alias)
+    const redirected = { ...options, dataRoot: join(alias, 'obsidian-mem') }
+    assert.equal(matchesDirectoryPath(redirected.dataRoot, options.dataRoot), false)
+    await assert.rejects(readMemoryPolicy(redirected), { code: 'policy-unsafe-path' })
+    assert.deepEqual(await readMemoryPolicy(options), saved)
+  },
+)

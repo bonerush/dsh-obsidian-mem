@@ -48,7 +48,7 @@ async function workspace(t) {
       action,
       ...extra,
     })
-  return { user, open, root, vaultPath, set, home, dataRoot: clients[0].dataRoot }
+  return { user, open, root, vaultPath, set, home, dataRoot: clients[0].dataRoot, clients }
 }
 
 const doc = {
@@ -359,7 +359,7 @@ test('a private note with a missing area cannot reappear as an unscoped legacy n
 })
 
 test('a rejected sessionless log cannot register a repository', async (t) => {
-  const { root, home, vaultPath } = await workspace(t)
+  const { root, home, vaultPath, clients } = await workspace(t)
   const m = openMemory({
     home,
     dshHome: join(home, '.dsh'),
@@ -367,7 +367,7 @@ test('a rejected sessionless log cannot register a repository', async (t) => {
     vaultPath,
     raw: { enabled: true, autoCapture: false, autoCurate: false },
   })
-  t.after(() => m.services.close())
+  clients.push(m)
   await assert.rejects(() => m.services.log({ text: 'missing session' }), /needs a session/)
   assert.deepEqual(await readdir(vaultPath), [])
 })

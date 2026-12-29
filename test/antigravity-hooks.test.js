@@ -690,13 +690,16 @@ test('an interrupted queue write leaves the Antigravity turn retryable and repla
 test('unified Antigravity sessions can use a plain subject and clear the old area on switch', async (t) => {
   const { updateMemoryPolicy } = await import('../lib/context-policy.js')
   const env = await makeHooksEnv()
-  t.after(env.cleanup)
+  let memory
+  t.after(async () => {
+    await memory?.services.close()
+    await env.cleanup()
+  })
   const { dataRoot, dshHome, home, vaultRoot } = env
   const cwd = join(home, 'library')
   await fs.mkdir(cwd)
   await updateMemoryPolicy({ dataRoot, home, vaultRoot, action: 'enable' })
-  const memory = await openMemory({ cwd, dshHome, home })
-  t.after(() => memory.services.close())
+  memory = await openMemory({ cwd, dshHome, home })
   await memory.services.log({ text: 'Antigravity scope experiment', section: 'hot' })
   const hook = (input) =>
     runHook(
