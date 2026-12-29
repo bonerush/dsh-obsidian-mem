@@ -1,0 +1,9 @@
+{
+  "name": "dsh-obsidian-mem",
+  "interface": {
+    "category": "Memory",
+    "composerIcon": "./assets/brain.svg",
+    "logo": "./assets/brain.svg",
+    "logoDark": "./assets/brain-dark.svg"
+  }
+}
