@@ -11,6 +11,12 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 4.0.0 — 2026-12-29
+
+**One vault across folders.** Open the standalone Codex panel and enable unified memory for the vault. Existing projects keep their IDs and notes. New folders can use the same vault without creating a pointer in each one. Existing installations keep their current mode until you opt in. Cross-project suggestions and automatic capture each have their own permission.
+
+**一个记忆库，多个目录。** 在 Codex 独立面板里按库开启统一记忆，旧项目保留原 ID 和笔记，新目录无需逐个配置指针。升级沿用原有模式。跨项目历史联想和新目录自动记录分别授权。
+
 ### Added
 
 - An opt-in unified memory preview uses the existing vault in Git repositories, linked worktrees and ordinary folders. The standalone Codex panel and `dsh-obsidian-mem-context` share settings across adapters using the same local user, data directory and vault. New locations need no workspace pointer. Existing pointers and project IDs remain in place. A separate confirmation allows historical suggestions across projects. It does not opt new folders into capture or start an embedding provider.
