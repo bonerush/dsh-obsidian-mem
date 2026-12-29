@@ -1275,3 +1275,26 @@ test('reopening a capture grant does not resume an older withdrawn turn', async 
   assert.notEqual(job.target.generation, fresh.target.generation)
   assert.equal((await w.jobs())[0].jobId, job.jobId)
 })
+
+test('a directory moved during a model call defers the job without spending its last attempt', async (t) => {
+  const w = await fixture(t)
+  const cwd = await w.dir('original')
+  await w.policy('enable')
+  await w.policy('enable-capture')
+  const job = await w.save(cwd)
+  assert.ok(job)
+  const result = await w.drain(
+    async (seq) => {
+      await rename(cwd, cwd + '-moved')
+      return answer(seq)
+    },
+    { config: { ...w.config, distill: { maxRetries: 1 } } },
+  )
+  const [pending] = await w.jobs()
+  assert.equal(result.deferred, 1, JSON.stringify(result))
+  assert.equal(result.nextDueAt, null)
+  assert.equal(pending.deferredReason, 'capture-target-changed')
+  assert.equal(pending.attempts, 0)
+  assert.equal(pending.output, null)
+  assert.deepEqual(await readdir(w.vaultRoot), [])
+})
