@@ -223,8 +223,8 @@ function overlap(hits, target) {
   }
 }
 
-function locate(doc, snippet) {
-  const s = [...clean(snippet ?? '')].slice(0, 120).join('').replace(/^…|…$/gu, '').trim()
+function locate(doc, snippet, cap) {
+  const s = [...clean(snippet ?? '')].slice(0, cap).join('').replace(/^…|…$/gu, '').trim()
   if (!s) return null
   const start = doc.text.indexOf(s)
   if (start < 0 || start !== doc.text.lastIndexOf(s)) return null
@@ -236,7 +236,7 @@ function locate(doc, snippet) {
  * Clipping counts code points, while offsets and turn overlap use UTF-16 units.
  * Path recall, strict evidence coverage and CMRC literal matches stay distinct.
  */
-export function describe(hits, docs, q) {
+export function describe(hits, docs, q, cap = 120) {
   if (q.target) return overlap(hits, q.target)
   const seen = new Set()
   let first = 0,
@@ -254,12 +254,12 @@ export function describe(hits, docs, q) {
     if (relevant && !first) first = i + 1
     if (!relevant) offPath++
     // The length diagnostic uses raw excerpt size. Alignment normalizes first.
-    chars += Math.min(120, [...(h.snippet ?? '')].length)
-    const loc = locate(doc, h.snippet)
+    chars += Math.min(cap, [...(h.snippet ?? '')].length)
+    const loc = locate(doc, h.snippet, cap)
     if (
       q.refs &&
       relevant &&
-      q.refs.some((a) => [...clean(h.snippet ?? '')].slice(0, 120).join('').includes(a.word))
+      q.refs.some((a) => [...clean(h.snippet ?? '')].slice(0, cap).join('').includes(a.word))
     )
       literal = 1
     if (!loc) {
@@ -297,7 +297,7 @@ export function describe(hits, docs, q) {
   }
 }
 
-async function openEngine(checkout, root, i, vaultRoot, strategy) {
+async function openEngine(checkout, root, i, vaultRoot, strategy, observe) {
   const lib = (name) => import(pathToFileURL(resolve(checkout, 'lib', name + '.js')).href)
   const { openIndex } = await lib('index-db')
   const { searchNotes } = await lib('search')
@@ -324,6 +324,7 @@ async function openEngine(checkout, root, i, vaultRoot, strategy) {
         path,
         snippet: parts[i].split('\n  > ')[1] ?? '',
       }))
+      observe?.(result, autoHits)
       return {
         manual: describe(hits, docs, q),
         auto: describe(autoHits, docs, q),
@@ -337,7 +338,7 @@ async function openEngine(checkout, root, i, vaultRoot, strategy) {
 }
 
 /** Pair strategies on the same input without exposing labels or model answers to the search. */
-export async function collect(batch, checkouts, offset, strategy = null) {
+export async function collect(batch, checkouts, offset, strategy = null, observe = null) {
   const root = await mkdtemp(join(tmpdir(), 'mem-evidence-'))
   const vaultRoot = join(root, 'notes'),
     engines = [],
@@ -355,7 +356,7 @@ export async function collect(batch, checkouts, offset, strategy = null) {
           'project: ' + projectId,
           'type: doc',
           'status: active',
-          'title: ' + d.title,
+          'title: ' + (/^[a-z0-9 ]+$/iu.test(d.title) ? d.title : JSON.stringify(d.title)),
           '---',
           d.body,
           '',
@@ -364,7 +365,7 @@ export async function collect(batch, checkouts, offset, strategy = null) {
     }
     assert.equal(docs.size, batch.docs.length)
     for (const [i, checkout] of checkouts.entries()) {
-      const engine = await openEngine(checkout, root, i, vaultRoot, strategy)
+      const engine = await openEngine(checkout, root, i, vaultRoot, strategy, observe)
       engines.push(engine)
       await engine.refresh()
     }
