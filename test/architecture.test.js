@@ -461,7 +461,8 @@ const BUDGETS = {
   'lib/memory.js': 950,
   'lib/naming.js': 125,
   'lib/note-style.js': 150,
-  'lib/paths.js': 175,
+  // Verify each alternate Windows name against its own unlinked directory.
+  'lib/paths.js': 225,
   'lib/pending.js': 700,
   'lib/pointer.js': 175,
   'lib/receipts.js': 225,
@@ -866,7 +867,9 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Shared panel surfaces, read-only area projection and guarded title lookup.
 // Invalidate stale reads across polls, paging and embedded settings.
 // Measured 50,396 lines after Prettier.
-const PROD_JS_BUDGET = 50400
+// Per-component Windows identity checks for policies, mappings and capture.
+// Measured 50,437 lines after Prettier.
+const PROD_JS_BUDGET = 50450
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

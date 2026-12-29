@@ -37,6 +37,7 @@ import { resolveDataRoot } from '../lib/paths.js'
 import { jobFileName, loadPending, markJob, readResultReceipts } from '../lib/pending.js'
 import { readRegistry } from '../lib/registry.js'
 import { bootstrapVault, resolveBinding } from '../lib/vault.js'
+import { registerTreeCleanup } from './platform-capabilities.js'
 
 const route = { provider: 'fixture', model: 'fixture' }
 
@@ -108,18 +109,19 @@ async function fixture(t) {
   const vaultRoot = await dir('vault')
   const env = {
     HOME: home,
+    USERPROFILE: home,
     DSH_HOME: await dir('dsh'),
     CODEX_HOME: await dir('codex'),
     OBSIDIAN_MEM_VAULT: vaultRoot,
   }
   const previous = Object.entries(env).map(([name]) => [name, process.env[name]])
   Object.assign(process.env, env)
-  t.after(async () => {
+  const cleanup = registerTreeCleanup(t, home)
+  t.after(() => {
     for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
     }
-    await rm(home, { recursive: true, force: true, maxRetries: 5 })
   })
   const dataRoot = resolveDataRoot()
   const scope = { home, vaultRoot, dataRoot }
@@ -158,7 +160,20 @@ async function fixture(t) {
       llm: model(reply),
       ...options,
     })
-  return { ...scope, config, queueRoot, jobs, dir, policy, context, legacy, capture, save, drain }
+  return {
+    ...scope,
+    config,
+    queueRoot,
+    jobs,
+    dir,
+    policy,
+    context,
+    legacy,
+    capture,
+    save,
+    drain,
+    cleanup,
+  }
 }
 
 test('existing pointers retain capture, history alone grants no new capture', async (t) => {
@@ -935,14 +950,14 @@ test('an unregistered legacy target lets the detached worker exit until an exter
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => new Promise((resolve) => server.close(resolve)))
+  w.cleanup(() => new Promise((resolve) => server.close(resolve)))
   saveSettings(w.dataRoot, {
     autoCurate: false,
     captureIdleMs: 1000,
     distill: { ...route, transport: 'http', endpoint: 'http://127.0.0.1:' + server.address().port },
   })
   const memory = openMemory({ cwd })
-  t.after(() => memory.services.close())
+  w.cleanup(() => memory.services.close())
   const { session, append } = turn(cwd)
   const queueRoot = memory.queueRoot
   await enqueueTurn({
@@ -968,7 +983,7 @@ test('Codex Stop and a fresh HTTP worker process ignore the wake-up directory', 
   const elsewhere = await w.dir('research/other')
   await w.policy('enable')
   const memory = openMemory({ cwd })
-  t.after(() => memory.services.close())
+  w.cleanup(() => memory.services.close())
   const requests = []
   const settings = { enabled: true, stop: true, sessionStart: true, userPromptSubmit: true }
   let pause = false
@@ -987,10 +1002,10 @@ test('Codex Stop and a fresh HTTP worker process ignore the wake-up directory', 
   const alternate = createServer(reply)
   alternate.listen(0, '127.0.0.1')
   await once(alternate, 'listening')
-  t.after(() => new Promise((resolve) => alternate.close(resolve)))
+  w.cleanup(() => new Promise((resolve) => alternate.close(resolve)))
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => new Promise((resolve) => server.close(resolve)))
+  w.cleanup(() => new Promise((resolve) => server.close(resolve)))
   const configure = (host) =>
     saveSettings(w.dataRoot, {
       autoCurate: false,
@@ -1098,7 +1113,7 @@ test('legacy recovery sends only its original evidence and never curates a scope
   const { openIndex } = await import('../lib/index-db.js')
   const idx = await openIndex({ ...w, projectId: binding.projectId, backend: 'sqlite' })
   await idx.waitReady()
-  t.after(() => idx.close())
+  w.cleanup(() => idx.close())
   let text = '',
     callbacks = 0,
     saved
@@ -1182,7 +1197,7 @@ test('project-wide curation is held while unified mode is on, including pre-exis
   assert.equal(calls, 0)
   assert.equal((await w.jobs())[0].attempts, 0)
   const services = createMemoryServices({ ...w, cwd: root })
-  t.after(() => services.close())
+  w.cleanup(() => services.close())
   assert.equal(await services.curateForBinding(binding, { force: true }), 'unbound')
   assert.equal((await services.autoReviewQueue(binding)).reason, 'unified-mode')
 })

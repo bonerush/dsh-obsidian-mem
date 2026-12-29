@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { callMemoryTool, openMemory } from '../codex/server.mjs'
 import { briefFor } from '../codex/session-start.mjs'
 import { runHook } from '../codex/prompt-submit.mjs'
 import { updateMemoryPolicy } from '../lib/context-policy.js'
+import { registerTreeCleanup } from './platform-capabilities.js'
 
 async function session(t) {
   const home = await mkdtemp(join(tmpdir(), 'memory-context-session-'))
@@ -76,13 +77,13 @@ async function session(t) {
     )
     return JSON.parse(answer).hookSpecificOutput?.additionalContext ?? ''
   }
-  t.after(async () => {
+  const cleanup = registerTreeCleanup(t, home)
+  t.after(() => {
     for (const [key, v] of Object.entries(before))
       if (v == null) delete process.env[key]
       else process.env[key] = v
-    await rm(home, { recursive: true, force: true })
   })
-  return { action, open, paths, call, prompt }
+  return { action, open, paths, call, prompt, cleanup }
 }
 
 test('Codex boots a plain subject quietly and recalls its own hot entries without a pointer', async (t) => {
@@ -99,7 +100,7 @@ test('Codex boots a plain subject quietly and recalls its own hot entries withou
 test('a DSH pre-step follows its session directory and clears prior-scope state', async (t) => {
   const { Context } = await import('@deepseek-ai/cordis')
   const { registerHooks } = await import('../lib/hooks.js')
-  const { paths, call, open } = await session(t)
+  const { paths, call, open, cleanup } = await session(t)
   await call('thesis', 'mem_log', { text: 'Thesis portrait trial', section: 'hot' })
   await call('review', 'mem_log', { text: 'Review benchmark', section: 'hot' })
   const host = new Context()
@@ -111,7 +112,7 @@ test('a DSH pre-step follows its session directory and clears prior-scope state'
     contextBrief: m.services.brief,
     search: m.services.search,
   })
-  t.after(async () => {
+  cleanup(async () => {
     for (const dispose of listeners) await dispose()
     await m.services.close()
   })
@@ -281,7 +282,8 @@ test('DSH tools cannot inherit the process or adapter directory when a session o
   }
 })
 
-async function dshStep(t, w, m, extra = {}) {
+async function dshStep(w, m, extra = {}) {
+  const { cleanup } = w
   const { Context } = await import('@deepseek-ai/cordis')
   const { registerHooks } = await import('../lib/hooks.js')
   const host = new Context()
@@ -293,7 +295,7 @@ async function dshStep(t, w, m, extra = {}) {
     search: m.services.search,
     ...extra,
   })
-  t.after(async () => {
+  cleanup(async () => {
     for (const dispose of listeners) await dispose()
     await m.services.close()
   })
@@ -327,7 +329,7 @@ for (const change of ['directory', 'header']) {
     })
     const m = w.open({ cwd })
     let delivered = false
-    const { agent, step } = await dshStep(t, w, m, {
+    const { agent, step } = await dshStep(w, m, {
       contextBrief: async (...args) => {
         const b = await m.services.brief(...args)
         delivered = b.text.includes('THESIS_ONLY')
@@ -350,7 +352,7 @@ test('autonomous DSH does not schedule project-wide curation on a scoped pre-ste
   const m = w.open({ cwd })
   process.env.OBSIDIAN_MEM_RECALL_MODE = 'autonomous'
   let scheduled = 0
-  const { step } = await dshStep(t, w, m, {
+  const { step } = await dshStep(w, m, {
     resolveBinding: async () => ({ kind: 'bound', projectId: 'bound' }),
     onCurationDue: () => scheduled++,
   })

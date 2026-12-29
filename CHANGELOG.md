@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Windows temporary folders and profile paths can use short names such as `RUNNER~1`. Memory settings and project mappings accept the expanded spelling only when the directory identities match. A junction cannot grant access through a different path. Windows tests close SQLite and worker resources before removing their directories.
+
 ## 4.0.0 — 2026-12-29
 
 **One vault across folders.** Open the standalone Codex panel and enable unified memory for the vault. Existing projects keep their IDs and notes. New folders can use the same vault without creating a pointer in each one. Existing installations keep their current mode until you opt in. Cross-project suggestions and automatic capture each have their own permission.
