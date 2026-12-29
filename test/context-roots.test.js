@@ -99,10 +99,11 @@ async function connect(
     timeout: 60000,
   })
   const closed = once(child, 'close')
-  f.cleanup(async () => {
-    child.stdin.end()
+  const close = async () => {
+    if (!child.stdin.writableEnded) child.stdin.end()
     await closed
-  })
+  }
+  f.cleanup(close)
   let logs = ''
   child.stderr.on('data', (bytes) => {
     logs += bytes
@@ -137,7 +138,7 @@ async function connect(
   })
   assert.equal((await next()).id, callId)
   send({ method: 'notifications/initialized' })
-  return { call, respond, changed, send }
+  return { call, respond, changed, send, close }
 }
 
 function value(result) {
@@ -581,6 +582,8 @@ test('a turn witness cannot nominate an unrelated workspace or survive a directo
   assert.equal(value(await client.call('mem_brief', {}, meta)).reason, 'turn-mismatch')
   const other = await connect(f, { cwd: work, declared: false, clientInfo: { name: 'other' } })
   assert.equal(value(await other.call('mem_brief', {}, meta)).reason, 'cwd-unverified')
+  // Windows holds a process's working directory until it exits.
+  await other.close()
   renameSync(work, work + '-old')
   mkdirSync(work)
   const replacement = await connect(f, { cwd: work, declared: false, clientInfo: nativeClient })
@@ -646,7 +649,8 @@ test('a replacement prompt before tool delivery withholds the old area including
 
 test('uncertain roots can be resolved by later turn evidence only if the directory set is unchanged', async (t) => {
   const f = await world(t)
-  const client = await connect(f, { clientInfo: nativeClient })
+  // Keep the same server and root evidence alive while replacing the child.
+  const client = await connect(f, { cwd: f.hub, clientInfo: nativeClient })
   await client.respond(roots(f.hub, f.child))
   await unbound(client, 'ambiguous')
   const choice = submit(f, f.child)
