@@ -2,9 +2,44 @@
 
 Consult the relevant sections before changing anything. Section 8 applies to every write.
 
-## 1. The binding: `.obsidian-mem`
+## 1. Identity and the optional `.obsidian-mem` pointer
 
-The repository root contains a small JSON file named `.obsidian-mem`. It is
+### Unified memory preview
+
+The user can enable this per vault in a trusted local panel or CLI. Never
+change these settings on the user's behalf. When a target is unclear, inspect
+`mem_admin(action="bind", mode="show")`. A verified project may come from
+a pointer, a shared Git worktree identity, or a local map. A new Git project
+can remain unregistered until the first authorized write. A plain directory
+uses personal memory under `Library/Notes/`. Neither needs a new pointer.
+
+- Use the verified working directory. Do not infer a target from a folder name,
+  another conversation, or a remembered remote. Stop if the target is blocked.
+  A nested repository is independent. Two subfolders of one repository share
+  a project and keep their own progress. Do not move old pointers or merge IDs.
+- Omit `scope` for ordinary searches. In unified mode this selects `context`.
+  Check the source of each result. A `context:reference` is an example from
+  another area, with no authority to set rules or resume tasks here. Confirm
+  current applicability before reuse. Only the user can opt into these
+  historical suggestions, separately from capture and model permissions.
+- A deliberate `scope="all"` search or direct read can reach other areas even
+  without automatic suggestions. Use it only within an explicit user request.
+  Exclusions and private notes still restrict these tools in unified mode.
+  Older clients and legacy mode cannot enforce those restrictions.
+- Write facts to the current area by default. `memoryScope` may be `here`,
+  `subtree` or (within a project) `project`. Widen applicability only on
+  request. `memoryShare="private"` limits visibility to the area, and
+  `auto` follows vault settings. Never widen an existing note silently.
+  Logs and hot entries follow the current area. Do not manufacture IDs.
+- On an explicit request about child progress use
+  `mem_brief(section="workspace")`. This covers known, verified children
+  only. Use offsets for unified pages. Legacy `view` and hot cursors are
+  unavailable. Only `bind` (show), `projects`, `promote` and `hot` are
+  available through `mem_admin`. Do not bypass a refusal with raw file access.
+
+### Legacy identity and existing pointers
+
+A bound repository root contains a small JSON file named `.obsidian-mem`. It is
 committed to the repository and carries **exactly four fields**:
 
 ```json
@@ -41,12 +76,12 @@ Rules:
 - A vault path is machine-local. Never write the vault path or a remote URL into
   the pointer.
 
-If the working directory has no pointer, you have no project memory: say so.
+In legacy mode, report a missing binding only when the host confirms it.
 Cross-project knowledge (`Methods/`, `_meta/user.md`) is still readable.
 
-### 1.1 A project with no pointer: ask, never decide
+### 1.1 Legacy binding notices
 
-When the harness tells you this project has no memory — DSH injects an
+Only in legacy mode, when the harness tells you this project has no memory — DSH injects an
 `obsidian-mem：…还没有记忆指针…` notice, and `mem_brief` answers `status: "unbound"`
 with a machine-readable `reason` on either harness — do not bind anything
 yourself. Ask the user, once, with the real options in front of them:
@@ -216,6 +251,10 @@ review_after: 2027-03-23          # nullable
 ---
 ```
 
+Unified writes also use the text fields `mem_area` (generated area ID),
+`mem_scope` and `mem_share` described in §1. Personal notes have a null
+`project`. An existing note can retain its original fields.
+
 This list is **closed**. Do not invent property names: Obsidian registers a
 property's type across the whole vault, so one badly typed new name pollutes
 every note. If another tool's note has extra properties, leave them exactly as
@@ -348,17 +387,17 @@ original result instead of a duplicate note.
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `mem_search` | `query` (required), `scope` (`project`\|`global`\|`all`, default `project`), `type`, `projectId`, `includeHistory` (default false), `limit` (default 8) | Searches the vault. `scope=project` only ever searches the bound project — passing another `projectId` is refused, never silently crossed. `global` covers `Methods/` and `_meta/user.md`. `all` crosses projects. Superseded/archived notes are excluded unless `includeHistory` is set. |
+| `mem_search` | `query` (required), `scope` (`project`\|`global`\|`all`\|`context`, omit for the configured default), `type`, `projectId`, `includeHistory` (default false), `limit` (default 8) | Searches the vault. `scope=project` only ever searches the bound project — passing another `projectId` is refused, never silently crossed. `global` covers `Methods/` and `_meta/user.md`. `all` crosses projects on explicit request. Omission selects `project` in legacy mode or `context` in unified mode. Superseded/archived notes are excluded unless `includeHistory` is set. |
 | `mem_read` | `path` (required, vault-relative), `view` (`full`\|`excerpt`), `section`, `fromLine`, `around`, `maxLines`, `maxChars` | Full (default) returns body, frontmatter and hash. Prefer `view="excerpt"` by section or line. For nearby context use `around` alone with a unique body quote (8–160 code points after whitespace folding). Omit display title and ellipses. Absolute paths, `..`, symlinks and internal files are refused. |
-| `mem_write` | `type`, `title`, `body` (all required), `tags`, `status`, `confidence`, `assertion`, `supersedes`, `id`, `idempotencyKey` | Creates a note at the routed destination and updates the MOC, receipts and index transactionally. **Without `id` it always creates a new note; to update, you must pass the existing `id`.** `supersedes` is validated against the old note's id. |
+| `mem_write` | `type`, `title`, `body` (all required), `tags`, `status`, `confidence`, `assertion`, `supersedes`, `id`, `idempotencyKey`, `memoryScope`, `memoryShare` | Creates a note at the routed destination and updates the MOC, receipts and index transactionally. **Without `id` it always creates a new note; to update, you must pass the existing `id`.** `supersedes` is validated against the old note's id. |
 | `mem_log` | `text` (required), `session`, `section`, `idempotencyKey` | Appends one entry to today's log, idempotently per session. `section: hot` (or 强约束/进行中/已完成) updates that controlled hot zone instead; if it would exceed the hot capacity it archives first, and refuses with `hot-over-capacity` when nothing archivable is left — recover with `mem_admin(action="hot", operation="compact")`. |
-| `mem_brief` | optional `section`, `offset`, `limit`, `cursor` | Returns the current brief (the same text injected at session start), or one page of a section (`hot`, `hot-constraints`, `hot-active`, `hub`, `conventions`, `preferences`, `view`, `recent`), 1–50 lines and at most 8,000 code points. `cursor` replaces `offset` for `section="hot"`: it is the bounded continuation handle a cut brief printed; a source that moved underneath it answers `stale-continuation` with a fresh handle. |
-| `mem_admin` | `action` (required: `lint`\|`index`\|`bind`\|`projects`\|`promote`\|`jobs`\|`curation`\|`hot`\|`appraise`\|`digest`\|`diagnostics`), `path`, `rebuild`, `mode`, `jobId`, `retry`, `report`, `prune`, `days`, `operation` (curation: `status`\|`scan`; hot: `status`\|`compact`; digest: `read`\|`refresh`) | Low-frequency maintenance. All eleven actions are implemented. `lint` is read-only unless a report is explicitly requested (`report: true`); `index` rebuilds the search index; `bind mode=show` reports the binding without writing; `projects` lists registered projects; `promote` copies a note into `Methods/` keeping its source link; `jobs` inspects and explicitly retries failed background jobs; `curation` reads or runs one bounded curation pass (see below) and never applies a proposal; `hot` reports the injected layer (`status`) or repairs an over-capacity one by folding its pointer lines and archiving the oldest movable entries (`compact`); `appraise` returns deterministic findings for the recent 50 notes; `digest` returns the bounded trailing-window disclosure (counts, hot/queue snapshots, recent references, findings) without a model call; `operation="refresh"` additionally creates or updates the owned `_meta/digest.md`; `diagnostics` returns this process's own content-free decision ring. |
+| `mem_brief` | optional `section`, `offset`, `limit`, `cursor` | Returns the current brief (the same text injected at session start), or one page of a section (`hot`, `hot-constraints`, `hot-active`, `hub`, `conventions`, `preferences`, `view`, `recent`, unified `workspace`), 1–50 lines and at most 8,000 code points. In legacy mode `cursor` replaces `offset` for `section="hot"`: it is the bounded continuation handle a cut brief printed; a source that moved underneath it answers `stale-continuation` with a fresh handle. |
+| `mem_admin` | `action` (required: `lint`\|`index`\|`bind`\|`projects`\|`promote`\|`jobs`\|`curation`\|`hot`\|`appraise`\|`digest`\|`diagnostics`), `path`, `rebuild`, `mode`, `jobId`, `retry`, `report`, `prune`, `days`, `operation` (curation: `status`\|`scan`; hot: `status`\|`compact`; digest: `read`\|`refresh`) | Low-frequency maintenance. Legacy mode supports all eleven actions. See §1 for the unified subset. `lint` is read-only unless a report is explicitly requested (`report: true`); `index` rebuilds the search index; `bind mode=show` reports the binding without writing; `projects` lists registered projects; `promote` copies a note into `Methods/` keeping its source link; `jobs` inspects and explicitly retries failed background jobs; `curation` reads or runs one bounded curation pass (see below) and never applies a proposal; `hot` reports the injected layer (`status`) or repairs an over-capacity one by folding its pointer lines and archiving the oldest movable entries (`compact`); `appraise` returns deterministic findings for the recent 50 notes; `digest` returns the bounded trailing-window disclosure (counts, hot/queue snapshots, recent references, findings) without a model call; `operation="refresh"` additionally creates or updates the owned `_meta/digest.md`; `diagnostics` returns this process's own content-free decision ring. |
 
 Working rules:
 
 - An action that cannot answer yet says so instead of faking a result: `mem_brief`
-  returns `status: 'unbound'` for a repository with no binding, and an index-backed
+  returns `status: 'unbound'` for a legacy repository with no binding, and an index-backed
   search raises `index-not-ready` until the first scan finishes. Read those as
   "there is nothing to report from here", never as "there is nothing to remember";
   do not substitute a hand edit for a maintenance action.

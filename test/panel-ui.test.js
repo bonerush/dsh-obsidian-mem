@@ -421,7 +421,7 @@ test('the overview reports project, clock and refresh to the shell and bands its
   assert.equal(byClass(tree, 'mem-bar-fill').length, 3, 'the three type segments are drawn')
   assert.deepEqual(
     byClass(tree, 'mem-comp-name').map((node) => node.props.children[0]),
-    ['约定', '决策', 'hub'],
+    ['约定', '决策', '目录页'],
   )
   assert.deepEqual(
     byClass(tree, 'mem-comp-value').map((node) => node.props.children[0]),
@@ -545,10 +545,8 @@ test('composed, the tab names the page: no duplicate heading and no search jump'
   })
   assert.equal(byClass(composed, 'mem-viewhead').length, 0, 'no page heading when composed')
   assert.equal(byText(composed, '去检索').length, 0, 'no jump to a box that is always visible')
-  // The composed body opens on a block, and that block paints the KPI band. The
-  // panel stylesheet's first-block rule targets exactly that chain
-  // (`.mem-view > .mem-ledger > .mem-block:first-child > .mem-kpiline`), so a
-  // wrapper inserted between them would silently bring back the doubled inset.
+  // Identify the bound project without repeating the tab label. The first
+  // data block remains the KPI row, even when the ledger has a heading.
   const renderChildren = (node) => {
     const expand = (value) => {
       if (value === null || value === undefined || value === false || value === true) return []
@@ -561,11 +559,17 @@ test('composed, the tab names the page: no duplicate heading and no search jump'
   }
   const ledger = byClass(composed, 'mem-ledger')[0]
   assert.ok(ledger, 'the composed body is the ledger')
-  const firstBlock = renderChildren(ledger)[0]
+  const [identity, firstBlock] = renderChildren(ledger)
+  assert.equal(identity.props.className, 'area-hero')
+  assert.equal(
+    nodes(identity).find((n) => n.type === 'h1').props.children[0],
+    overviewValue().project.name,
+  )
+  assert.equal(byText(identity, '概览').length, 0)
   assert.equal(
     firstBlock?.props?.className,
     'mem-block',
-    'the body opens on a block, not a heading',
+    'the project identity is followed by the first block',
   )
   assert.equal(
     renderChildren(firstBlock)[0]?.props?.className,
@@ -645,12 +649,15 @@ test('the activity heat map is a fixed GitHub-style calendar of every served day
       false,
       'no inert <title> inside an HTML cell',
     )
-    assert.equal(typeof cell.props.onMouseEnter, 'function', 'hover handlers live on the cells')
-    assert.equal(typeof cell.props.onMouseLeave, 'function')
+    assert.equal(typeof cell.props.onPointerEnter, 'function', 'hover handlers live on the cells')
+    assert.equal(typeof cell.props.onPointerLeave, 'function')
   }
   // The GitHub form: a months row above, the sticky weekday gutter beside a fixed
   // 10px-cell grid, all of it inside its own horizontal scroll box.
   assert.equal(byClass(tree, 'mem-heat-scroll').length, 1, 'the calendar scrolls in its own box')
+  const heatScroll = byClass(tree, 'mem-heat-scroll')[0]
+  assert.equal(heatScroll.props.tabIndex, 0)
+  assert.ok(heatScroll.props['aria-label'])
   const canvas = byClass(tree, 'mem-heat-canvas')
   assert.equal(canvas.length, 1)
   assert.match(String(canvas[0].props.style.width), /^\d+px$/u, 'the canvas width is computed')
@@ -856,7 +863,7 @@ test('the heat map tooltip is the only hover reading, and scrolling hides it', a
   assert.equal(byClass(tree, 'mem-heat-tip').length, 0, 'no tooltip before a hover')
   const busy = real.find((cell) => /· [1-9]\d* 条$/u.test(String(cell.props['aria-label'])))
   assert.ok(busy, 'the fixture has busy days')
-  busy.props.onMouseEnter()
+  busy.props.onPointerEnter({ pointerType: 'mouse' })
   tree = render(chartProps())
   const tip = byClass(tree, 'mem-heat-tip')
   assert.equal(tip.length, 1, 'the styled tooltip renders while a cell is hovered')
@@ -867,13 +874,13 @@ test('the heat map tooltip is the only hover reading, and scrolling hides it', a
   // A quiet day says 无记录 in the tooltip while its aria-label keeps the honest count.
   const quiet = real.find((cell) => /· 0 条$/u.test(String(cell.props['aria-label'])))
   assert.ok(quiet, 'the fixture has quiet days')
-  quiet.props.onMouseEnter()
+  quiet.props.onPointerEnter({ pointerType: 'mouse' })
   tree = render(chartProps())
   assert.match(String(byClass(tree, 'mem-heat-tip')[0].props.children[0]), /· 无记录$/u)
-  quiet.props.onMouseLeave()
+  quiet.props.onPointerLeave({ pointerType: 'mouse' })
   tree = render(chartProps())
   assert.equal(byClass(tree, 'mem-heat-tip').length, 0, 'mouseleave hides the tooltip')
-  busy.props.onMouseEnter()
+  busy.props.onPointerEnter({ pointerType: 'mouse' })
   tree = render(chartProps())
   assert.equal(byClass(tree, 'mem-heat-tip').length, 1)
   byClass(tree, 'mem-heat-scroll')[0].props.onScroll()
@@ -885,7 +892,7 @@ test('the heat map tooltip is the only hover reading, and scrolling hides it', a
   // was the unclamped box hanging ~44px outside the panel at both ends.
   const scroll = byClass(tree, 'mem-heat-scroll')[0]
   scroll.props.ref.current.scrollLeft = 0
-  real.at(-1).props.onMouseEnter()
+  real.at(-1).props.onPointerEnter({ pointerType: 'mouse' })
   render(chartProps())
   tree = render(chartProps())
   assert.equal(
@@ -893,7 +900,7 @@ test('the heat map tooltip is the only hover reading, and scrolling hides it', a
     '226px',
     'the right edge of the box is clamped inside the scroll box',
   )
-  real[0].props.onMouseEnter()
+  real[0].props.onPointerEnter({ pointerType: 'mouse' })
   render(chartProps())
   tree = render(chartProps())
   assert.equal(
@@ -933,7 +940,7 @@ test('a panel wider than the fixed calendar centres the calendar and its tooltip
   // a real scroll box clamps that to 0 when the centred calendar fits, which is the
   // state this test is about. The stub stores the raw number, so put it back at 0.
   scroll.props.ref.current.scrollLeft = 0
-  real[0].props.onMouseEnter()
+  real[0].props.onPointerEnter({ pointerType: 'mouse' })
   // Two frames: the first applies the hovered state with the glyph-estimate tip
   // width, the second is the one whose measured width this test asserts.
   render(chartProps())
@@ -1782,6 +1789,7 @@ test('the tag frequency chart is a treemap whose areas are the tag counts', asyn
   const treemap = byClass(tree, 'mem-treemap')
   assert.equal(treemap.length, 1, 'one treemap surface')
   assert.equal(treemap[0].props.role, 'img', 'the whole map is one image')
+  assert.ok(treemap[0].props.ref, 'the tag map measures its own allocated width')
   assert.equal(
     treemap[0].props['aria-label'],
     '标签频率：10 个标签，共 50 次',
@@ -1908,7 +1916,7 @@ test('without a flow, the composition falls back to the capped bar and legend', 
   )
   // The two largest keep their own names; the rest fold into one honest 其他.
   const names = byClass(tree, 'mem-comp-name').map((node) => node.props.children[0])
-  assert.deepEqual(names, ['约定', '决策', '文档', '踩坑', 'hub', '术语表', 'misc'])
+  assert.deepEqual(names, ['约定', '决策', '文档', '踩坑', '目录页', '术语表', 'misc'])
   // The legend still lists every type with its exact count, and the segments add up:
   // 30 + 20 + (10+6+3+2+1).
   const values = byClass(tree, 'mem-comp-value').map((node) => node.props.children[0])
@@ -4192,7 +4200,7 @@ test('an explicit en locale renders the overview chrome in English', async (t) =
   )
   assert.ok(
     strings.some((value) =>
-      /^Last \d+ weeks \(\d+ days\) · \d+ active days this week · \d+ entr(?:y|ies) total$/u.test(
+      /^Last \d+ weeks \(\d+ days\) · (?:1 active day|(?!1 )\d+ active days) this week · \d+ entr(?:y|ies) total$/u.test(
         value,
       ),
     ),
@@ -4515,6 +4523,8 @@ test('an en locale measures the Sankey columns and scrolls the whole chart', asy
   const canvas = byClass(tree, 'mem-sankey-canvas')
   const svg = byClass(tree, 'mem-sankey-svg')
   assert.equal(scroll.length, 1, 'the chart sits in its own scroller')
+  assert.equal(scroll[0].props.tabIndex, 0)
+  assert.ok(scroll[0].props['aria-label'])
   assert.equal(canvas.length, 1, 'and on a measured canvas')
   assert.equal(svg.length, 1)
   const order = nodes(tree)
@@ -5464,4 +5474,355 @@ test('the static decision labels carry no stray ellipsis, and no row opens witho
   )
   assert.equal(byText(readOnlyCard, '批准').length, 0, 'and no decision control appears')
   assert.equal(byText(readOnlyCard, '忽略').length, 0)
+})
+
+test('unified results distinguish the visible area from an explicitly allowed history reference', async (t) => {
+  stubFetch(t, () =>
+    ok({
+      query: 'range',
+      limit: 25,
+      hasMore: false,
+      tookMs: 1,
+      hits: [
+        {
+          path: 'a',
+          title: 'Local',
+          source: 'agent',
+          type: 'hub',
+          status: 'proposed',
+          scoreSignals: ['context:here', 'token-hits:4'],
+        },
+        {
+          path: 'b',
+          title: 'Other',
+          type: 'decision',
+          status: 'accepted',
+          scoreSignals: [
+            'context:reference',
+            'token-hits:4',
+            'bm25:-1.0279329112181',
+            'relevance:1.0279329112181',
+            'type-weight:2',
+          ],
+        },
+      ],
+    }),
+  )
+  const render = mount(t, 'SearchView', { locale: 'zh' })
+  const props = { ...searchProps(), contextual: true, scope: 'all' }
+  render(props)
+  await setImmediate()
+  const tree = render(props)
+  const labels = byClass(tree, 'mem-filter-option').flatMap(texts)
+  assert.ok(labels.includes('当前范围') && labels.includes('全部可见'))
+  const rows = byClass(tree, 'mem-result')
+  assert.ok(texts(rows[0]).includes('当前目录'))
+  assert.ok(texts(rows[0]).includes('目录页'))
+  assert.ok(texts(rows[0]).includes('提议中'))
+  assert.ok(texts(rows[1]).includes('跨项目参考'))
+  assert.equal(nodes(rows[1]).filter((x) => x?.type === 'details').length, 1)
+  assert.equal(texts(rows[1]).includes('context:reference'), false)
+  assert.ok(texts(rows[1]).includes('命中词数 4'))
+  assert.ok(texts(rows[1]).includes('相关度 1.028'))
+  assert.ok(texts(rows[1]).includes('BM25 -1.028'))
+  assert.ok(texts(rows[1]).includes('类型权重 2'))
+  assert.ok(nodes(rows[1]).some((n) => n?.props?.title === 'relevance:1.0279329112181'))
+})
+
+test('one tab stop for the activity heat map supports daily readings with arrows, Home, End and touch', async (t) => {
+  const activity = activityFixture(42)
+  stubFetch(t, () => ok(overviewValue({ activity })))
+  const draw = mount(t, 'OverviewView')
+  const tree = () => draw(chartProps())
+  tree()
+  await setImmediate()
+  const scroll = () => byClass(tree(), 'mem-heat-scroll')[0]
+  const press = (key) =>
+    scroll().props.onKeyDown({
+      key,
+      preventDefault() {},
+      currentTarget: scroll().props.ref.current,
+    })
+  const reading = () => String(byClass(tree(), 'mem-heat-tip')[0]?.props.children[0] ?? '')
+  press('Home')
+  assert.ok(reading().startsWith(activity.days[0]))
+  press('ArrowRight')
+  assert.ok(reading().startsWith(activity.days[7]))
+  press('ArrowDown')
+  assert.ok(reading().startsWith(activity.days[8]))
+  press('End')
+  assert.ok(reading().startsWith(activity.days.at(-1)))
+  press('Escape')
+  assert.equal(reading(), '')
+  const first = byClass(tree(), 'mem-heat-cell').find((n) => n.props['aria-label'])
+  first.props.onPointerUp({ pointerType: 'touch', currentTarget: {} })
+  first.props.onPointerLeave({ pointerType: 'touch' })
+  assert.equal(byClass(tree(), 'mem-heat-cell').filter((n) => n.props['data-read']).length, 1)
+  assert.equal(
+    first.props.onMouseEnter,
+    undefined,
+    'no compatibility mouse event may erase touch state',
+  )
+  assert.ok(reading().startsWith(activity.days[0]))
+  scroll().props.onBlur()
+  assert.equal(reading(), '')
+})
+test('a title search never widens on unbound and clears the last page on a changed area', async (t) => {
+  const asked = []
+  let response = ok({
+    query: 'binding',
+    hits: [{ title: 'Last private result', path: 'a', scoreSignals: ['context:explicit'] }],
+    limit: 25,
+  })
+  const sent = stubFetch(t, () => response)
+  const props = searchProps({
+    contextual: true,
+    contextKey: 'selection-a',
+    onFilter: (...args) => asked.push(args),
+  })
+  const draw = mount(t, 'SearchView', { locale: 'en' })
+  draw(props)
+  await setImmediate()
+  const first = draw(props)
+  assert.equal(sent[0].body.contextKey, 'selection-a')
+  assert.ok(texts(first).includes('Other visible area'))
+  assert(!texts(first).includes('context:explicit'))
+  response = failure(409, 'context-changed', 'session changed')
+  const next = { ...props, limit: 50 }
+  draw(next)
+  await setImmediate()
+  const state = texts(draw(next)).join(' ')
+  assert.doesNotMatch(state, /Last private result/u)
+  assert.match(state, /area changed|scope changed/iu)
+  response = failure(409, 'unbound', 'legacy')
+  const other = { ...props, contextKey: 'selection-b', limit: 50 }
+  draw(other)
+  await setImmediate()
+  assert.deepEqual(asked, [])
+  assert.equal(sent.length, 3)
+  assert.equal(sent[2].body.contextKey, 'selection-b')
+  assert.equal(sent[2].body.scope, 'project')
+})
+test('a keyboard heat reading expires after a subject or activity snapshot changes', async (t) => {
+  const activity = activityFixture(42)
+  stubFetch(t, () => ok(overviewValue({ activity })))
+  const draw = mount(t, 'OverviewView')
+  const state = chartProps()
+  draw(state)
+  await setImmediate()
+  const scroll = byClass(draw(state), 'mem-heat-scroll')[0]
+  scroll.props.onKeyDown({
+    key: 'End',
+    preventDefault() {},
+    currentTarget: scroll.props.ref.current,
+  })
+  assert.equal(byClass(draw(state), 'mem-heat-tip').length, 1)
+  const next = { ...state, sessionId: 'session-b' }
+  draw(next)
+  await setImmediate()
+  assert.equal(byClass(draw(next), 'mem-heat-tip').length, 0)
+})
+test('returning from settings validates a scoped title again before showing the previous result', async (t) => {
+  let response = ok({
+    hits: [{ path: 'secret', title: 'Reserved header', scoreSignals: ['context:here'] }],
+    limit: 25,
+  })
+  const sent = stubFetch(t, () => response)
+  const checks = []
+  const props = searchProps({
+    contextual: true,
+    contextKey: 'old',
+    onTitleCheck: (state) => checks.push(state),
+  })
+  const draw = mount(t, 'SearchView', { locale: 'en' })
+  draw(props)
+  await setImmediate()
+  assert.ok(texts(draw(props)).includes('Reserved header'))
+  draw({ ...props, visible: false })
+  response = failure(409, 'context-changed', 'not available')
+  assert(!texts(draw(props)).includes('Reserved header'))
+  await setImmediate()
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1].body.contextKey, 'old')
+  assert.deepEqual(checks, ['valid', 'hidden', 'rejected'])
+  const denied = draw({ ...props, query: '' })
+  assert.equal(byText(denied, 'Retry').length, 0)
+  assert.equal(byText(denied, 'Back').length, 1)
+  assert.match(texts(draw(props)).join(' '), /area changed/iu)
+})
+test('a scope rejection clears the previous dashboard even when the session ID was reused', async (t) => {
+  let response = ok(
+    overviewValue({
+      activity: activityFixture(42),
+      project: { name: 'Hidden ledger', state: 'bound', displayName: 'Hidden ledger' },
+    }),
+  )
+  stubFetch(t, () => response)
+  const draw = mount(t, 'OverviewView')
+  const state = chartProps()
+  draw(state)
+  await setImmediate()
+  assert.equal(byClass(draw(state), 'mem-heat-scroll').length, 1)
+  response = failure(409, 'context-unavailable', 'Area unavailable')
+  const next = { ...state, refreshKey: 4242 }
+  draw(next)
+  await setImmediate()
+  assert.equal(byClass(draw(next), 'mem-heat-scroll').length, 0)
+})
+
+for (const code of [
+  'session-missing',
+  'cwd-missing',
+  'policy-identity',
+  'policy-invalid',
+  'policy-unsafe-path',
+  'context-disabled',
+]) {
+  test('a scoped result and its title retire together on ' + code, async (t) => {
+    let response = ok({
+      hits: [{ path: 'private', title: 'Note before change', scoreSignals: ['context:here'] }],
+      limit: 25,
+    })
+    const checks = []
+    const sent = stubFetch(t, () => response)
+    const draw = mount(t, 'SearchView', { locale: 'en' })
+    const props = searchProps({
+      contextual: true,
+      contextKey: 'old',
+      onTitleCheck: (v) => checks.push(v),
+    })
+    draw(props)
+    await setImmediate()
+    assert.ok(texts(draw(props)).includes('Note before change'))
+    response = failure(503, code, 'unavailable')
+    const next = { ...props, limit: 50 }
+    draw(next)
+    await setImmediate()
+    assert.doesNotMatch(texts(draw(next)).join(' '), /Note before change/u)
+    assert.deepEqual(checks, ['valid', 'rejected'])
+    assert.equal(sent.length, 2)
+  })
+}
+
+for (const code of ['context-changed', 'policy-invalid', 'key-mismatch']) {
+  test('a child progress refusal also retires the parent area on ' + code, async (t) => {
+    const state = chartProps()
+    const sent = stubFetch(t, (request) =>
+      request.workspace
+        ? code === 'key-mismatch'
+          ? ok({ project: { key: 'another' }, workspace: { items: [] } })
+          : failure(409, code, 'The workspace changed')
+        : ok({
+            project: { name: 'Confidential area', key: 'before', state: 'context' },
+            summary: 'Personal record',
+          }),
+    )
+    const draw = mount(t, 'OverviewView', { locale: 'en' })
+    draw(state)
+    await setImmediate()
+    const first = draw(state)
+    assert.ok(texts(first).includes('Personal record'))
+    await byText(first, 'Show child progress')[0].props.onClick()
+    const next = draw(state)
+    assert.equal(sent[1].body.workspace, true)
+    assert.doesNotMatch(texts(next).join(' '), /Confidential area|Personal record/u)
+    assert.equal(byText(next, 'Retry').length, 1)
+  })
+}
+
+test('the current area offers reviewable local statuses and inherited results use scope-neutral copy', async (t) => {
+  stubFetch(t, () =>
+    ok({
+      hits: [{ title: 'Shared by the project', path: 'a', scoreSignals: ['context:ancestor'] }],
+    }),
+  )
+  const draw = mount(t, 'SearchView', { locale: 'zh' })
+  const props = searchProps({ contextual: true })
+  draw(props)
+  await setImmediate()
+  const page = draw(props)
+  const shown = texts(page).join(' ')
+  assert.match(shown, /继承/u)
+  assert.doesNotMatch(shown, /上级目录|待确认|有争议/u)
+  assert.equal(byText(page, '已采纳').length, 1)
+  assert.equal(byText(page, '提议中').length, 1)
+  const all = draw({ ...props, scope: 'all' })
+  assert.equal(byText(all, '待确认').length, 1)
+  assert.equal(byText(all, '已采纳').length, 1)
+})
+
+test('a poll started before a workspace denial cannot put back the invalid overview', async (t) => {
+  const initial = ok({
+    project: { state: 'context', name: 'Retired area', key: 'old' },
+    summary: 'Earlier private summary',
+  })
+  const pending = deferred()
+  const state = chartProps()
+  stubFetch(t, (payload, n) =>
+    payload.workspace
+      ? failure(409, 'context-changed', 'rejected')
+      : n === 1
+        ? initial
+        : pending.promise,
+  )
+  const draw = mount(t, 'OverviewView', { locale: 'en' })
+  draw(state)
+  await setImmediate()
+  const refreshed = { ...state, refreshKey: 1 }
+  const before = draw(refreshed)
+  await byText(before, 'Show child progress')[0].props.onClick()
+  pending.resolve(initial)
+  await setImmediate()
+  assert.doesNotMatch(texts(draw(refreshed)).join(' '), /Earlier private summary|Retired area/u)
+})
+test('an empty scoped response retains its boundary on return and drops incompatible all-visible status filters', async (t) => {
+  const filtered = []
+  const draw = mount(t, 'SearchView', { locale: 'en' })
+  const props = searchProps({
+    scope: 'all',
+    status: 'contested',
+    onFilter: (...args) => filtered.push(args),
+  })
+  let response = ok({ contextual: true, hits: [] })
+  const sent = stubFetch(t, () => response)
+  draw(props)
+  await setImmediate()
+  const first = draw(props)
+  assert.equal(byText(first, 'Current area').length, 1)
+  byText(first, 'Current area')[0].props.onClick()
+  assert.deepEqual(filtered, [['scope', 'project', true]])
+  const local = { ...props, scope: 'project', status: null }
+  draw(local)
+  await setImmediate()
+  draw({ ...local, visible: false })
+  response = failure(409, 'unbound', 'unbound')
+  draw(local)
+  await setImmediate()
+  assert.equal(sent.length, 3)
+  assert.equal(sent[2].body.scope, 'project')
+  assert.equal(filtered.length, 1, 'never widen a scoped query as a fallback')
+})
+
+test('transport failure keeps a stale overview and a later policy failure drops it', async (t) => {
+  let response = ok({
+    project: { state: 'context', key: 'same', name: 'Export area' },
+    summary: 'Private overview',
+  })
+  const draw = mount(t, 'OverviewView', { locale: 'en' })
+  stubFetch(t, () => response)
+  const drawAfter = async (refreshKey) => {
+    const state = chartProps({ refreshKey })
+    draw(state)
+    await setImmediate()
+    return texts(draw(state)).join(' ')
+  }
+  assert.match(await drawAfter(0), /Private overview/u)
+  response = failure(503, 'unavailable', 'Network timeout')
+  const held = await drawAfter(1)
+  assert.match(held, /Private overview/u)
+  assert.match(held, /stale/iu)
+  response = failure(503, 'policy-invalid', 'Policy invalid')
+  const cleared = await drawAfter(2)
+  assert.doesNotMatch(cleared, /Private overview|Export area|stale/iu)
+  assert.match(cleared, /Policy invalid/u)
 })

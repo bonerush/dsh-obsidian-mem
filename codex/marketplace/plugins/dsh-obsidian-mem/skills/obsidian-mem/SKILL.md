@@ -1,6 +1,6 @@
 ---
 name: obsidian-mem
-description: "Project memory as plain Markdown in a dedicated Obsidian vault. Use it whenever the working directory has a `.obsidian-mem` pointer, when the user asks to recall or save project knowledge (决策 / 踩坑 / 约定 / 文档 / 术语表), or when you are about to repeat a mistake the project already recorded. Covers the four-field binding, type routing, the six mem_* tools, the evidence/supersede/contested lifecycle, the document-authority path, and the safety rules that must never be broken."
+description: "Project memory as plain Markdown in a dedicated Obsidian vault. Use it in a unified memory workspace or a project with a `.obsidian-mem` pointer, when the user asks to recall or save project knowledge (决策 / 踩坑 / 约定 / 文档 / 术语表), or when you are about to repeat a mistake the project already recorded. Covers the four-field binding, type routing, the six mem_* tools, the evidence/supersede/contested lifecycle, the document-authority path, and the safety rules that must never be broken."
 ---
 
 # Obsidian project memory
@@ -23,7 +23,7 @@ evidence already in view.
 
 ## Resolve the missing fact
 
-- Use `mem_search` in the bound project. Include the object and the missing
+- Use `mem_search` without a scope to respect the vault preference. Include the object and the missing
   decision or field. For an ambiguous follow-up, reuse the earlier request
   in `context` when dense retrieval is available. After three hard failures,
   search project gotchas before retrying. Use only the tool name and a safe
@@ -41,9 +41,12 @@ evidence already in view.
 
 ## Binding, writing and maintenance
 
-Use the repository root's `.obsidian-mem` identity. Worktrees share it.
-Never invent or silently change it. If unbound, offer to enable memory
-or leave it off. Ask once and wait before binding. Respect `bindHint`.
+In unified mode, use the current area without requesting a pointer. Check
+`mem_admin(action="bind", mode="show")` if the target is unclear. Treat
+cross-project references as background. Reserve `scope="all"` and the
+`workspace` brief for explicit requests. Never enable sharing or capture.
+In legacy mode respect the shared repository identity and `bindHint`.
+On a binding notice, ask once and wait before binding.
 Report corrupt or unsupported pointers and missing directories without
 trying to repair them.
 

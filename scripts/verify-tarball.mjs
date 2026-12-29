@@ -27,6 +27,7 @@ export const REQUIRED_ENTRIES = [
   ['package/package.json', 'the manifest npm publishes'],
   ['package/lib/index.js', 'the plugin entry point'],
   ['package/lib/diagnose-cli.js', 'the standalone diagnostic command'],
+  ['package/lib/context-cli.js', 'the user-controlled unified memory command'],
   ['package/lib/client.js', 'the optional browser entry'],
   ['package/lib/graph-renderer.js', 'the cached graph labels and viewport renderer'],
   ['package/lib/graph-palette.js', 'the graph theme color slots'],

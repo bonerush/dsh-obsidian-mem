@@ -103,6 +103,7 @@ function baseManifest() {
     version: '0.1.0',
     main: 'lib/index.js',
     bin: {
+      'dsh-obsidian-mem-context': './lib/context-cli.js',
       'dsh-obsidian-mem-diagnose': './lib/diagnose-cli.js',
       'dsh-obsidian-mem-review': './lib/curation-cli.js',
     },
@@ -146,6 +147,7 @@ function verify(t, options = {}) {
   const omit = new Set(options.omit ?? [])
   const assets = {
     'lib/index.js': "export const name = 'obsidian-mem'\n",
+    'lib/context-cli.js': "#!/usr/bin/env node\nprocess.stdout.write('context fixture')\n",
     'lib/diagnose-cli.js': "#!/usr/bin/env node\nprocess.stdout.write('diagnose fixture')\n",
     'lib/curation-cli.js': "#!/usr/bin/env node\nprocess.stdout.write('review fixture')\n",
     'lib/client.js': '// browser fixture\n',
@@ -216,6 +218,17 @@ test('the referenced protocol must exist in the manifest, working tree and archi
   }
   const entries = archiveListing().filter((file) => file !== 'package/' + path)
   assert.ok(verifyTarballEntries(entries, LISTED_LIB).some((message) => message.includes(path)))
+})
+
+test('the context command ships at its declared path', (t) => {
+  const missing = verify(t, { omit: ['lib/context-cli.js'] })
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stdout + missing.stderr, /lib\/context-cli\.js/)
+  const pkg = baseManifest()
+  delete pkg.bin['dsh-obsidian-mem-context']
+  const dropped = verify(t, { pkg })
+  assert.notEqual(dropped.status, 0)
+  assert.match(dropped.stdout + dropped.stderr, /dsh-obsidian-mem-context/)
 })
 
 test('the diagnostic command must be present at the declared bin target', (t) => {
@@ -622,4 +635,24 @@ test('the harness peer range opts each measured prerelease tuple in explicitly',
       )
     }
   }
+})
+
+test('host React can use either verified generation without changing the standalone runtime', () => {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
+  const lock = JSON.parse(readFileSync(join(REPO_ROOT, 'package-lock.json'), 'utf8')).packages['']
+  const range = pkg.peerDependencies.react
+  // npm resolves the sidebar's compatible React before omitting optional peers,
+  // even when there is no React install in the consuming profile.
+  for (const version of ['18.2.0', '18.3.1', '19.0.0', '19.3.1'])
+    assert.ok(satisfies(version, range), 'host React ' + version + ' is excluded by ' + range)
+  assert.ok(!satisfies('18.1.0', range) && !satisfies('20.0.0', range))
+  assert.equal(lock.peerDependencies.react, range)
+  assert.equal(pkg.peerDependenciesMeta.react.optional, true)
+  assert.equal(lock.peerDependenciesMeta.react.optional, true)
+  assert.equal(pkg.dependencies.react, undefined)
+  assert.equal(pkg.devDependencies.react, pkg.devDependencies['react-dom'])
+  assert.ok(
+    satisfies(pkg.devDependencies.react, '^18.2.0'),
+    'the local UMD shell stays on React 18',
+  )
 })

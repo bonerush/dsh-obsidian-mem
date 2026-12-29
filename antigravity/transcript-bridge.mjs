@@ -162,7 +162,7 @@ function extractToolCalls(step) {
 }
 
 /**
- * @param {{ conversationId: string, cwd: string, steps: object[], afterStepIndex?: number, forceCompleteLastTurn?: boolean, routeModel?: string|null }} input
+ * @param {{ conversationId: string, cwd: string, steps: object[], afterStepIndex?: number, forceCompleteLastTurn?: boolean, latestTurnOnly?: boolean, routeModel?: string|null }} input
  * @returns {{session: object, turnEnds: object[], highestStepIndex: number}}
  */
 export function toDshSession({
@@ -171,12 +171,19 @@ export function toDshSession({
   steps,
   afterStepIndex = -1,
   forceCompleteLastTurn = false,
+  latestTurnOnly = false,
   routeModel = null,
 }) {
   const ordered = Array.isArray(steps) ? steps : []
+  // Select the raw input first. Filtering to completed turns first could
+  // attribute an earlier identical prompt to the current workspace.
+  const start = latestTurnOnly
+    ? ordered.findLastIndex((step) => step?.type === 'USER_INPUT' && step.source !== 'SYSTEM')
+    : 0
   const rawTurns = []
   let current = null
   for (const [idx, step] of ordered.entries()) {
+    if (idx < start) continue
     const stepIdx = stepIndexOf(step, idx)
     if (step?.type === 'USER_INPUT' && step?.source !== 'SYSTEM') {
       const userText = extractUserRequest(step.content)
@@ -203,7 +210,11 @@ export function toDshSession({
   let highestStepIndex = -1
   for (const [turnOffset, turnGroup] of rawTurns.entries()) {
     highestStepIndex = Math.max(highestStepIndex, turnGroup.endStepIndex)
-    if (turnGroup.endStepIndex <= afterStepIndex) continue
+    if (
+      turnGroup.endStepIndex <= afterStepIndex ||
+      (latestTurnOnly && turnGroup.startStepIndex <= afterStepIndex)
+    )
+      continue
     const isLastTurn = turnOffset === rawTurns.length - 1
     const lastModelStep =
       [...turnGroup.steps].reverse().find(({ step }) => step?.type === 'PLANNER_RESPONSE') ?? null

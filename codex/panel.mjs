@@ -17,7 +17,8 @@ import {
 import { hookSettings, saveHooks } from './settings.mjs'
 import { csrfJsonRefusal, payloadOf, reply, trusted } from '../lib/route-guard.js'
 import { resolveScope } from '../lib/search.js'
-import { openMemory, readSettings, saveSettings } from './runtime.mjs'
+import { openMemory, readSettings, runtimeSettings, saveSettings } from './runtime.mjs'
+import { contextSettings } from './context-settings.mjs'
 import { wakeWorker } from './worker.mjs'
 
 const PANEL_BROWSER_PATH = fileURLToPath(new URL('./panel-browser.mjs', import.meta.url))
@@ -149,6 +150,10 @@ export async function startPanel({
     }
     if (!request.headers.cookie?.split(/;\s*/u).includes(cookie))
       return reply(response, 403, { ok: false })
+    if (request.url === '/codex/context')
+      return contextSettings(request, response, () =>
+        runtimeSettings({ cwd, raw: readSettings(dataRoot) }),
+      )
     if (request.url === '/codex/hooks') {
       if (request.method === 'GET') {
         const raw = readSettings(dataRoot)

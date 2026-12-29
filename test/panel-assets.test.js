@@ -42,17 +42,27 @@ test('polling is one AbortController per run, visible-gated and stale-safe', asy
   assert.ok(text.includes('visibilitychange'), 'returning to the tab resumes immediately')
   assert.ok(text.includes('setInterval('), 'a visible-gated interval drives refresh')
   assert.match(text, /if \(!visible \|\| !sessionId\) return undefined/u)
-  assert.match(text, /if \(disposed \|\| cause\?\.name === 'AbortError'\) return/u)
+  assert.match(
+    text,
+    /if \(disposed \|\| epoch\.current !== started \|\| cause\?\.name === 'AbortError'\) return/u,
+  )
   assert.match(text, /controller\?\.abort\(\)/u, 'cleanup aborts the in-flight run')
   assert.ok(text.includes('setFailure({ identity, error: cause })'), 'a failure is recorded')
   const posted = text.indexOf('const next = await post(')
-  const guarded = text.indexOf('if (disposed) return', posted)
+  const guarded = text.indexOf('if (disposed || epoch.current !== started) return', posted)
   const stored = text.indexOf('setSnapshot({ identity, value: next })', posted)
   assert.ok(posted > 0 && guarded > posted && stored > guarded, 'stale responses are rejected')
+  // A transport error can keep the last reading. A rejected scope must
+  // clear it and prevent a previous in-flight poll from restoring it.
+  const boundary = text.indexOf('if (areaInvalid(code)) return retire(cause)', stored)
+  assert.ok(
+    boundary > stored && boundary < text.indexOf('setFailure({ identity, error: cause })', stored),
+  )
+  const retirement = text.slice(text.indexOf('const retire = (error)'), posted)
+  assert.ok(retirement.includes('epoch.current++') && retirement.includes('setSnapshot(null)'))
   assert.equal(
-    text.includes('setSnapshot(null)'),
+    text.slice(posted, text.indexOf('const wake =', posted)).includes('setSnapshot(null)'),
     false,
-    'a failed run never clears the last good data',
   )
 })
 

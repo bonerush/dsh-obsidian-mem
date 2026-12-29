@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { isAbsolute, relative, resolve } from 'node:path'
+import { workspaceDispatcher } from '../adapters/context-mcp.mjs'
 
 import {
   PROTOCOL_VERSION,
@@ -140,6 +141,7 @@ export async function serve(io = {}) {
   const pool = createMemoryPool({ home, dshHome, dataRoot }, io.open ?? openMemory)
   /** @type {ReturnType<typeof createMcpAppController> | null} */
   let mcpApp = null
+  let appTarget = null
   const fixedCwd = process.env.OBSIDIAN_MEM_CWD ?? null
   /** @type {string[]|null} */
   let clientRoots = null
@@ -168,14 +170,22 @@ export async function serve(io = {}) {
     if (active?.cwd) return { cwd: active.cwd, conversationId: active.conversationId }
     return { cwd: process.cwd(), conversationId: fallbackId }
   }
-  const getMcpApp = () =>
-    (mcpApp ??= createMcpAppController({
+  const getMcpApp = async (workspace) => {
+    const key = JSON.stringify(workspace)
+    if (mcpApp && key !== appTarget) {
+      await mcpApp.close()
+      mcpApp = null
+    }
+    appTarget = key
+    return (mcpApp ??= createMcpAppController({
       home,
       dshHome,
       dataRoot,
+      workspace,
       resolveContext: () => resolveContext(undefined),
       getMemoryHandle: (opts) => pool.acquire(opts),
     }))
+  }
   const cleanup = async () => {
     if (mcpApp !== null) await mcpApp.close().catch(() => {})
     await pool.close()
@@ -219,12 +229,33 @@ export async function serve(io = {}) {
         }
       },
     },
-    async onCallTool({ name, args, abortSignal, awaitRoots }) {
-      if (isUiTool(name)) return { raw: true, value: await getMcpApp().callTool(name, args) }
-      const { cwd, conversationId } = await resolveContext(awaitRoots)
-      const opened = await pool.acquire({ cwd, conversationId })
-      return { value: await callMemoryTool(opened, name, args, { conversationId, abortSignal }) }
-    },
+    onCallTool: workspaceDispatcher({
+      fixed: fixedCwd,
+      close: cleanup,
+      async settings() {
+        const { config, fingerprint } = await loadAntigravityConfig({ dshHome, dataRoot, home })
+        return { raw: fingerprint, location: { vaultRoot: config.vaultPath, dataRoot, home } }
+      },
+      async invoke({ name, args, cwd, roots, policy, location, abortSignal }) {
+        const chosen = policy.enabled
+          ? { cwd, conversationId: null }
+          : await resolveContext(() => roots?.paths)
+        if (isUiTool(name)) {
+          const workspace = policy.enabled
+            ? { cwd, vaultPath: location.vaultRoot, generation: policy.generation }
+            : null
+          const app = await getMcpApp(workspace)
+          return { raw: true, value: await app.callTool(name, args) }
+        }
+        const opened = await pool.acquire(chosen)
+        return {
+          value: await callMemoryTool(opened, name, args, {
+            conversationId: chosen.conversationId,
+            abortSignal,
+          }),
+        }
+      },
+    }),
     onClose: cleanup,
   })
   return {

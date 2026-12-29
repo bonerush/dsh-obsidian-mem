@@ -8,18 +8,37 @@ import {
   recoverPending,
   runWorkerDrainLoop,
 } from '../adapters/worker-runtime.mjs'
+import { resolveDataRoot } from '../lib/paths.js'
+import { readPendingJobs } from '../lib/pending.js'
+import { isUuidV4 } from '../lib/pointer.js'
 import { withVaultLock } from '../lib/transaction.js'
 import { distillRoute, openMemory, readSettings } from './runtime.mjs'
+import { hookEnabled } from './settings.mjs'
 
-export function wakeWorker(cwd) {
-  return launchDetachedWorker({ scriptPath: fileURLToPath(import.meta.url), args: [cwd] })
-}
+/**
+ * Existing callers may pass cwd. Never put it on the detached command line.
+ * @type {(cwd?: string) => boolean}
+ */
+export const wakeWorker = () => launchDetachedWorker({ scriptPath: fileURLToPath(import.meta.url) })
 
+/** Drain this adapter's vault queue independently of the directory waking it. */
 export async function drainQueue(cwd) {
-  let memory = openMemory({ cwd })
+  const initial = readSettings(resolveDataRoot())
+  let memory = openMemory({ cwd, raw: initial })
+  let version = JSON.stringify(initial)
   try {
-    const binding = await memory.bindingFor()
-    if (binding.kind !== 'bound' || !memory.config.enabled) return
+    if (!memory.config.enabled || !memory.config.autoCapture || !(await hookEnabled('stop'))) return
+    // Only the vault identity matters for these two locks. Each job must
+    // independently prove its own target before processing.
+    const { jobs } = await readPendingJobs(memory.queueRoot)
+    const first = jobs.find((job) => job.target?.kind === 'library' || isUuidV4(job.projectId))
+    if (!first) return
+    const binding = {
+      kind: first.target?.kind === 'library' ? 'library' : 'bound',
+      projectId: first.projectId,
+      areaId: first.areaId,
+      vaultRoot: memory.config.vaultPath,
+    }
     const queueHome = memory.queueHome
     const startedAt = new Map()
     await withVaultLock(
@@ -29,18 +48,31 @@ export async function drainQueue(cwd) {
           dataRoot: queueHome,
           home: memory.home,
         })
-        let version = JSON.stringify(readSettings(memory.dataRoot))
         await runWorkerDrainLoop({
           startedAt,
           maxIdleEmptyPasses: 1,
           emptyDelayMs: 1000,
           minDelayMs: 100,
           maxDelayMs: 5000,
+          // A pass can contain many jobs. A pause or route change cannot
+          // wait until the next pass to invalidate this settings snapshot.
+          captureAllowed: async () => {
+            try {
+              return (
+                (await hookEnabled('stop')) &&
+                JSON.stringify(readSettings(memory.dataRoot)) === version
+              )
+            } catch {
+              return false
+            }
+          },
           getPass: async () => {
             const { config, queueRoot, services, dataRoot, home, diagnostics } = memory
             if (
               memory.queueHome !== queueHome ||
               !config.enabled ||
+              !config.autoCapture ||
+              !(await hookEnabled('stop')) ||
               config.distill.transport !== 'http'
             ) {
               return null

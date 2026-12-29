@@ -2,7 +2,7 @@
 
 > Long-term project memory as plain Markdown in an Obsidian vault: readable by people, diffable by git, readable by any tool. The AI is only one adapter that writes and maintains it.
 
-`3.0.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
+`3.6.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
 
 ---
 
@@ -10,7 +10,7 @@
 
 Most "AI memory" is a store you cannot open, cannot move, and cannot audit: context gets truncated, summaries get overwritten, and a retrieval result is just a score. This project does the opposite: **the memory medium is an ordinary Markdown repository**.
 
-Each project commits a `.obsidian-mem` pointer at the repo root (only a stable `projectId` and a display name — no local path). The plugin writes that project's decisions, conventions, pitfalls, documents, daily log and hot layer as notes in the vault; DSH sessions receive a budgeted navigation brief plus a few relevant snippets, so "what was remembered, and why it was recorded that way" stays readable by both the model and the user. Turn the plugin off and the vault still reads, diffs, greps and clones. Change the harness and the memory is still there.
+The default mode uses a repository-root `.obsidian-mem` pointer for a stable project ID, names and format version. It contains no local path. The [unified memory preview](#unified-memory-preview) supports new folders without pointers. The plugin writes that project's decisions, conventions, pitfalls, documents, daily log and hot layer as notes in the vault; DSH sessions receive a budgeted navigation brief plus a few relevant snippets, so "what was remembered, and why it was recorded that way" stays readable by both the model and the user. Turn the plugin off and the vault still reads, diffs, greps and clones. Change the harness and the memory is still there.
 
 Three chains make up the whole system:
 
@@ -75,7 +75,9 @@ Explicitly unmeasured: live trigger rate, the real effect of the 900-code-point 
 
 **Keeping notes current.** An old embedding cannot support a modified file. Curation recalculates due reminders by date, checks timestamps and size in batches, and rereads changes within the existing budget. When automatic review is enabled, pending candidates take turns. A proposed replacement attributed to the user without a supporting user event becomes an inference for human review. Navigation pages and automatic summaries leave room for notes in automatic recall and remain searchable manually. Settings stay the same. An HTTP 504 now triggers the existing timeout handling for embedding batches. Retrying smaller batches can increase cold start time. A timeout on a single text stops the attempt.
 
-**Finding the relevant lines.** A release note might mention a rollout in its introduction and give the rollback retention period much later. In a lexical project search, the plugin can show the later passage if it contains more distinct terms from your question. It looks within the first 16,384 UTF-16 units of the verified body. When several better passages tie for the most matches, terms that occur less often in this part of the note carry more weight. A replacement is a continuous excerpt with whitespace folded, capped at 120 code points and the length of the original excerpt. Before using it, the plugin removes partial non-CJK words at its edges and checks the match again. Exact phrase hits and dedicated follow-ups keep their existing handling. A passage can omit a qualification, an exception or the end of a value. Check the source with `mem_read` before acting on it.
+**Finding the relevant lines in default mode.** A release note might mention a rollout in its introduction and give the rollback retention period much later. In a lexical project search, the plugin can show the later passage if it contains more distinct terms from your question. It looks within the first 16,384 UTF-16 units of the verified body. When several better passages tie for the most matches, terms that occur less often in this part of the note carry more weight. A replacement is a continuous excerpt with whitespace folded, capped at 120 code points and the length of the original excerpt. Before using it, the plugin removes partial non-CJK words at its edges and checks the match again. Exact phrase hits and dedicated follow-ups keep their existing handling. A passage can omit a qualification, an exception or the end of a value. Check the source with `mem_read` before acting on it.
+
+**Completing an automatic excerpt in unified memory.** A question about the upload limit per file might receive a quote cut off after “24”. If exactly one source qualifies and it belongs to this folder, the plugin may complete the value to “24 MiB” from that sentence. It reserves space for the original selections in order before using spare capacity. The completed line keeps the original text and fits within 120 code points. The plugin keeps the original excerpt when it detects ambiguous locations, conflicting values or mismatched parameters, or when it handles cross-area references, follow-ups or warnings. This step reads only a verified body up to 16,384 UTF-16 code units. It runs locally without a model. The check looks for corrections and competing settings throughout the title and body. Even an unrelated negation or a second number can prevent completion. Check the full source for consequential values.
 
 **Read around a quote.** Suppose an excerpt says “The Pine trial held out whole batches” and you need the threshold in the next sentence. Call `mem_read(path=hit.path, view="excerpt", around="The Pine trial held out whole batches", maxLines=5, maxChars=1600)`. This optional second read spends additional context. Use `fromLine=1` when the opening lines are enough.
 
@@ -116,31 +118,28 @@ Boundaries: human files (`trust: owner`, no plugin ownership record, or edited s
 
 - The first ESLint run caught a published defect: `lib/vault.js:504` referenced a `TransactionError` that was re-exported but never imported, so a short-circuit left a `ReferenceError` path on registry-transaction failure (present since 8c988dd, untested).
 - `engines.node >=22.22.2` is a measurement: SQLite 3.47.2 in Node 22.13.0 has **no FTS5**; 22.22.2 and 25.9.0 do; 22.14–22.21 are untested.
-- Architecture and size are tests: `test/architecture.test.js` reads the real import graph, requires no cycles, downward-only edges and no same-layer imports, and enforces a budget of "measured lines + 30, rounded up to 50" so no module grows silently.
+- `test/architecture.test.js` checks the real import graph for cycles and enforces downward-only imports. It also checks per-module and aggregate line limits.
 - Dogfooding really does falsify the README: the 12-item checklist passed 10, and item F1 falsified the "binding happens on first write" claim → an automatic binding path and 15 real-seam cases were added, 558/558.
-- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 113 archive entries, including 103 lib modules.
+- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 134 archive entries, including 123 lib modules.
 
 ---
 
-## Visualization: background-written memory needs an audit surface
+## Browse and manage memory
 
-### Why it is needed
+Open **Memory** to check the current folder, search original notes and inspect the index. **Settings** shows the selected vault and plugin options. The panel supports English and Chinese in light and dark themes. See [Unified memory preview](#unified-memory-preview) to open it.
 
-Memory is not written by the user in the moment: the plugin captures, distils and curates it in the background and writes it into the vault. Readable Markdown is not enough — the user needs to see **what was recorded, how far curation got, why retrieval answered the way it did, and which actions can write**. The panel addresses four real problems:
+### Unified memory
 
-- **Recall quality is not visible**: diagnostics are deliberately content-blind; hybrid recall has a measured gain (P@3 44.4→61.25%) but the user cannot see why a recall happened.
-- **Curation approval was terminal-only**: at ADR-282 the queue held 20 pending and 16 rejected items. Most curation needs no human, but the small part that does should not require a terminal. Now the panel, the CLI, and bounded automatic review all funnel into the same write entry point.
-- **Background maintenance is opaque**: index, queue, hot layer and today's digest are four gauges. One real production defect only appeared once rendered — the route asked for 371 days of activity while `MAX_ACTIVITY_DAYS` was still 365, so a `RangeError` turned `activity` into `null`.
-- **Memory changes must be visible without restarting DSH**: the server rescans the index at most every 5 seconds and the client polls every 15 seconds; only a plugin upgrade needs a restart.
+- **Overview** shows how the folder was identified and whether history is enabled. Switch between Type and Source, then select a row of dots to filter recent notes. Inherited notes can come from an ancestor folder or a project-wide rule. Select a title to search within the current area. If the folder or permissions changed, return to Overview and refresh. Only **Show child progress** requests known, verified subfolders.
+- **Health** shows index readiness, folder identity, history and the share of visible notes with a valid update date. Choose a date category to see the records. The sample begins with up to 100 recent candidates, checks permissions and Markdown sources, and may shrink to meet the response budget. Progress, constraints and preferences each show up to six items. Project-wide maintenance pauses in unified mode.
+- **Search** starts in the current area. Filter by status before paging through results, including accepted decisions and local proposals. **All visible** widens this particular request subject to exclusions and privacy rules. Expand **Match details** to see available title, term and source checks. A manual result does not predict whether automatic recall will cite it next turn.
+- **Settings** groups controls by task. The standalone Codex panel also offers memory scope and hook controls. Enabling historical references asks once per vault. Existing pointers keep working. Antigravity’s embedded settings are read-only in unified mode. Use the local settings panel for edits. Other controls depend on the host.
 
-In one sentence: the panel is the **audit surface** for background-written memory, not decoration.
+### Project mode and graph
 
-### What the panel shows today
+Project mode retains project totals, a 371-day heatmap, activity and composition charts, tags and a timeline. Focus the heatmap and use arrow keys, Home or End, or tap a day. Health still requires preview and confirmation to requeue, compact the hot layer, publish a digest, or approve or reject a proposal. A manually typed search in an unbound project can still fall back to all projects.
 
-- **Overview**: KPI band (notes / links / orphans / pending + sparkline) → a fixed 371-day / 53-week activity heatmap → new-vs-updated flow bars → type × status composition (falls back to a stacked bar when real joint counts are unavailable — it does not fake flows) → tag-frequency treemap → recent-changes timeline. The overview has a 20 KiB payload budget; real 371-day answers measure 13,910–14,138 B.
-- **Graph**: **no truncation** within scope — every node is drawn. The force layout is a 1:1 port of Obsidian 1.14.4's D3 fallback (after 300 ticks on a 400-node/592-edge graph the max deviation from Obsidian is **0.000**, versus 530.1 for the earlier worker). Default colours are five Morandi groups; the label layer has 60/200/240 guards so dense graphs stay responsive.
-- **Health**: four gauges plus index / pending jobs / hot layer / today's digest / diagnostics sections and a "pending review" card. There are **five write actions** (retry job, compact hot, publish digest, approve proposal, reject proposal), all preview → confirm with a single-use 60-second token bound to session / project / operation / arguments / preview fingerprint.
-- **Search**: retired from a tab to the shell search box; its results page is **lexical FTS5** (`index.search`) — it answers "which text matches", it does **not** run hybrid semantic recall. Do not equate the two.
+The graph retains the D3 layout, group colors and interactions modeled on Obsidian 1.14.4. In unified mode it displays nodes visible in the current area.
 
 ### Evolution: every round driven by measurement
 
@@ -156,11 +155,26 @@ The revert removed only the visualization (`lib/semantic-map.js`, `lib/recall-tr
 
 ### Screenshots
 
-![Overview: KPIs, 371-day heatmap, composition and recent changes](assets/panel-overview.png)
-![Graph: an untruncated link graph within scope](assets/panel-graph.png)
-![Search: lexical results page with filter chips](assets/panel-search.png)
+The standalone panel is shown with a temporary sample vault. The light overview filters by note type. Health shows update-date coverage in dark mode.
 
-> These screenshots were captured in the 2026-10-31 content round. Since then the health page gained four gauges and a review card, and the graph defaults to Morandi group colours; when this README was rewritten these images were known not to be pixel-accurate for 2.2.0.
+![Unified overview with type and source filters](assets/memory-overview-en.png)
+
+![Health and date coverage in unified memory](assets/memory-health-en.png)
+
+<details>
+<summary>Show project mode, search, settings and graph</summary>
+
+![Activity and composition in project mode](assets/memory-project-en.png)
+
+![Search results and match details](assets/memory-search-en.png)
+
+![Memory scope and hook preferences](assets/memory-settings-en.png)
+
+![Historical link graph screenshot](assets/panel-graph.png)
+
+The original graph screenshot dates from 2026-10-31. The default palette later changed to Morandi groups. This revision leaves the graph unchanged.
+
+</details>
 
 ---
 
@@ -272,7 +286,7 @@ sequenceDiagram
 
 ### Layers
 
-`lib/` has 104 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
+`lib/` has 123 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
 ### Three entry points
 
@@ -341,21 +355,52 @@ The host environment variable `OBSIDIAN_MEM_RECALL_MODE` accepts `auto` (default
 | Check | Expected |
 |---|---|
 | Plugin mounted | an `obsidian-mem` row in the plugin list |
-| Project bound | the first `mem_write` / `mem_log` binds a pointerless Git repo; reads never auto-bind; a non-Git directory stays read-only until an explicit `mem_admin` bind |
+| Project bound in default mode | the first `mem_write` / `mem_log` binds a pointerless Git repo; reads never auto-bind; a non-Git directory stays read-only until an explicit `mem_admin` bind |
 | Brief injected | once per session, ≤`briefBudgetChars` |
-| Hot continuation | ≤2 automatic continuations, without changing the session generation |
-| Convention preview | rotates from a persisted anchor; a 176-convention vault is fully visible across session starts |
+| Hot continuation in default mode | ≤2 automatic continuations, without changing the session generation |
+| Convention preview in default mode | rotates from a persisted anchor; a 176-convention vault is fully visible across session starts |
 | Recall | at most 3 matching notes per turn, ≤900 code points |
 | CJK search | single-character and multi-character CJK queries both hit |
 | Vault files | real Markdown you can open, not a database export |
 
 ---
 
+## Unified memory preview
+
+Enable this once for an existing vault in **Settings → Unified memory** in the standalone Codex panel (`node codex/panel.mjs /path/to/workspace`). It starts off for existing installations. The local CLI below controls the same preference for DSH, Codex and Antigravity when they use the same user, data directory and vault. No per-folder setup is required.
+
+| Opened folder | Where a new note goes | What resumes |
+|---|---|---|
+| A repository with an existing pointer | Its original project ID and directory | Original project material and the current area's progress |
+| A new Git repository, including one nested under another project | Its own local project mapping on the first authorized write | Its own progress |
+| Two folders in one repository | One project, separate areas | Each folder's progress plus applicable project or ancestor rules |
+| A folder outside Git without an inherited binding | `Library/Notes/<id>.md` in the same vault | Its own progress and applicable ancestor rules |
+
+The plugin keeps existing Markdown, links, receipts and pointers in place. It creates no new workspace pointer. New Git mappings rely on local directory identity. Keep the private data directory when upgrading. A move, copy or fresh clone may need identity verification. Existing pointers remain useful for portable identity. If a former standalone folder is now inside a Git project, a verified earlier ID can appear as `previousProjectId` in `mem_admin(action="bind", mode="show")`. Its notes stay at their original paths. IDs are never merged by folder name.
+
+Omit the search scope for everyday use. Unified mode looks for current evidence and shared methods locally. **Recall across projects** requires one confirmation for the vault. It can suggest relevant past and future pitfalls and accepted decisions, with a source. Rules, raw logs, private notes and open tasks stay out of those suggestions. References can reach the current conversation model. The setting does not grant new recording or indexing permissions. Automatic capture in new locations has its own switch and still requires the host's capture settings. Older bound projects retain eligible capture.
+
+**Existing queues** keep their original project IDs. Unified processing uses the evidence from the captured turn, omits new habits from other areas and pauses project-wide curation. Changing suggestions alone leaves approved recordings intact. Switching unified mode, capture permissions or exclusions can leave queued area jobs on this machine without further automatic processing. Re-enabling capture does not backfill withdrawn turns.
+
+- Ask for a child progress overview to use `mem_brief(section="workspace")`. This on-demand view lists known, verified children only. Other projects require cross-project recall. Opening a folder does not crawl its descendants.
+- Use `memoryScope` on `mem_write` for `here` (default on create), `subtree` or `project` (within one project). `memoryShare="private"` confines the note to its area in unified mode. The setting `auto` follows vault policy.
+- Explicit searches (`project`, `global`, `all`) and direct reads retain their wider uses even with suggestions off. A project exclusion blocks reads across its boundary in unified mode. This is a plugin visibility rule. Anyone with file access can read the Markdown.
+- The preview uses local lexical search and source-checked excerpts. The optional embedding route, broad reports and automatic curation are outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. MCP-only clients without roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
+
+```sh
+node lib/context-cli.js --vault "/absolute/path/to/vault" enable
+node lib/context-cli.js --vault "/absolute/path/to/vault" status
+```
+
+Only after deciding to share, use the panel confirmation or `enable-history --confirm-history` in place of `status`. To stop new references, use `disable-history`. This preserves area and exclusion checks. It cannot recall excerpts already sent. Run the command with `--help` to see capture and exclusion controls.
+
+**Before rollback**, stop writers and preserve the vault, queues, receipts and private settings first. Use `disable` to clear all three switches and restore legacy behavior. No note or pointer is removed. Older clients and legacy mode can read private notes and ignore project exclusions. Avoid mixing clients when you rely on those limits. Leave interrupted area jobs for a compatible worker and check their status before downgrading.
+
 ## Configuration
 
 ### Edit from the plugin page
 
-The DSH plugin detail page's configuration section edits every field (Basic / Capture and curation / Context budget / Model distillation / Retrieval / Other). Saves go to `$DSH_HOME/profiles/<profile>/cordis.patch.yml` and reload in about 1–2 seconds; the page switch is `enabled`, which is not part of the form.
+The DSH plugin detail page's configuration section edits the host configuration fields (Basic / Capture and curation / Context budget / Model distillation / Retrieval / Other). Saves go to `$DSH_HOME/profiles/<profile>/cordis.patch.yml` and reload in about 1–2 seconds; the page switch is `enabled`, which is not part of the form.
 
 - A row supplied by the home layer `$DSH_HOME/cordis.patch.yml` overrides the profile row, and the page is read-only in that case.
 - Patch layers do **not** deep-merge: an inline `config:` must list the whole object (including `distill`).
@@ -429,7 +474,7 @@ These are design boundaries, written down so you can judge the tool before enabl
 | hot-over-capacity | `mem_admin` hot status → hot compact; still full → raise `hotCapacityChars` |
 | The repository refuses writes | remote mismatch / projectId conflict / sibling worktree: `mem_admin` bind show / retain / fork; the plugin never edits the pointer automatically |
 | A plain directory stays read-only | `mem_admin` bind local |
-| Memory silently absent | unbound reads never build memory; check `mem_admin` projects. Reads never bind; the first write does |
+| Memory silently absent | Inspect the target and reason with `mem_admin` bind show. In default mode a first Git write can bind. In unified mode check the area and vault settings |
 | A curation proposal stays pending | by design; `dsh-obsidian-mem-review --vault <path> <id>` or the panel's pending-review card |
 | The brief looks stale | client cache; the next complete scan rebuilds it |
 
@@ -445,7 +490,7 @@ npm run prepack         # read-only: suite + package contract, never builds, nev
 ```
 
 - `npm run types` is a **per-file ratchet**: only files listed in `tsconfig.json` and marked `// @ts-check` are checked, and `test/repo-hygiene.test.js` keeps the two lists equal.
-- Architecture rules live in `test/architecture.test.js`: real import graph, L0–L12 layers, downward-only, no cycles, no same-layer imports, and line budgets (measured + 30, rounded up to 50).
+- Keep imports within the L0–L12 boundaries defined in `test/architecture.test.js`. Review any change to the per-file and total line limits.
 - Releases are not `npm publish`: a release is a git tag plus a GitHub Release. `release.yml` runs `npm run check`, asks the remote whether this version already has a tag, and if not bootstraps: tags the commit, publishes the Release with `dsh-obsidian-mem-<version>.tgz`, and moves the marketplace entry. If the tag exists, a lib/ change without a real Unreleased entry is refused, the patch is bumped and the changelog section is moved. Since 1.0.0, the six tool names/parameters, the vault protocol and the config keys are SemVer compatibility promises.
 - The README pair is bilingual: `README.md` and `README.zh.md` change in the same commit, then `git hash-object README.md README.zh.md` is written back into `README.i18n.yaml`.
 

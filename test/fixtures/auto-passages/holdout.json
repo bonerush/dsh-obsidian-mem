@@ -1,0 +1,670 @@
+[
+  {
+    "id": "holdout-01",
+    "group": "zh-engineering-01",
+    "category": "superseded",
+    "title": "桅杆同步服务的交接记录",
+    "body": "接到码头那边报错时，先记一下平板右上角的站点编号。上传成功的照片会变成灰色小图，工人常把这个状态当成同步失败，重复点好几次。上月的排查样本里确实有两张丢了，经查是相机卡写满。\n\n试运行手册还贴在旧库房门后。上面说离线照片在本机排队七十二小时，超过时限由值班员导出。那套安排配的是有扩容卡的第一批机器。调拨单上看，新来的小平板几乎都给了夜班，仓库周五才安排换掉手册。\n\n周二完成最后一批迁移，桅杆同步服务各站现在统一只为断网的照片保留四十八小时。期限从拍照算起，重新开机不会顺延。过期前两小时角标变橙，带班人可以借靠近办公楼的那台路由器补传。\n\n另外，交班签名和装卸清单都进工作台的长期档案，撤单以后也能翻到。它们走另一条同步通道，别拿那里的记录推算相册占用。",
+    "query": "桅杆同步服务现在断网能给照片留多久？",
+    "positive": [
+      "断网的照片保留四十八小时"
+    ],
+    "forbidden": [
+      "离线照片在本机排队七十二小时"
+    ]
+  },
+  {
+    "id": "holdout-02",
+    "group": "zh-engineering-02",
+    "category": "sibling",
+    "title": "燕桥站屏和燕桥车屏的夜间告警",
+    "body": "燕桥车屏每逢末班车回场都会短暂花屏。遇到整排背光一起灭，车队的人只看驾驶室的状态条。车屏故障工单转给随车电气组，写清车辆编号和驶进车场的分钟数。站台屏幕在后台用的是另一套编号。\n\n上次会上有人建议把两个队伍放到同一个值班群，组长担心夜里来回转派。目前两个群都保留，轮班表还是白天在调度室的白板上更。做演示的那块屏幕已经搬去了培训教室，不算在交接清单内。\n\n燕桥站屏在末班车后如果仍有告警，由站务弱电班接单。他们得先打给车站，确定现场还有人能带路。进站口门楣的屏多数时候只是自动调光，在白天拍出来容易显得太暗。\n\n昨晚回放时，地图上两种设备都只显示“燕桥”。移动端更新之前，可以按图标右边有没有小轮子辨别。",
+    "query": "末班车之后燕桥站屏还在报警，工单该交给哪个班？",
+    "positive": [
+      "由站务弱电班接单"
+    ],
+    "forbidden": [
+      "车屏故障工单转给随车电气组"
+    ]
+  },
+  {
+    "id": "holdout-03",
+    "group": "zh-engineering-03",
+    "category": "paraphrase",
+    "title": "潮汐台远端作业复盘",
+    "body": "潮汐台下一轮归档统一交给驻场机上的守护进程。巡检员收工合上笔记本，机房那头仍会把余下的卷写完。取件时到放磁带的房间扫一下纸条背面的码，列表按海区排序。\n\n春汛那次大家都以为收到了两份报告。后来翻值班表才发现，岸边和船上各有人拿同一个编号打印，地图的底纹差别很大，值班长就把两份都留下当了培训材料。周会还要看一下打印机的色带。\n\n暂存在浏览器里的潮位草图容易丢。关闭页面就会放弃没有保存的编辑，离开电脑前先找当班同事看一眼红色的缺测点。图旁边的小圆点表示数据船最近一次靠岸的时间。\n\n下月山区也要用这套界面，仪器那端加了电池保护。低温时主机会提前打包当天的波形，维护日志里可能比日历多一个文件。",
+    "query": "潮汐台晚上的备份开始后，我把自己的电脑关掉会不会中断？",
+    "positive": [
+      "机房那头仍会把余下的卷写完"
+    ],
+    "forbidden": [
+      "关闭页面就会放弃没有保存的编辑"
+    ]
+  },
+  {
+    "id": "holdout-04",
+    "group": "zh-engineering-04",
+    "category": "feature",
+    "title": "画格审片台交付清单",
+    "body": "现场把主剪和记者的账号分成两组，权限明早由制片核对。画格审片台接的第一个节目是室外录制，采访声道里有风声，预览时建议先关掉右声道。\n\n交付给外部做字幕的素材由助理在审片台下载。打开“打包给译者”，导出的台词表用制表符分列。文件按场次编号命名，遇到补录在末尾加一位字母。时间轴上重复的口头语照录，后期需要判断是不是同一条。\n\n样片播放器有一个支援求助的入口。上传截图后会自动附上节目号和客户端版本，投到内网工单里；若整页卡住，值班同事可以对着屏幕拍一张，交给接待转录。\n\n内审的批注也能导出，不过点的是“给导演汇总”。批注列表以逗号分隔，第一列放审片人名字。上周导演说想按角色分组，排期要过完节才知道。",
+    "query": "画格审片台给译者下载的台词表拿什么分列？",
+    "positive": [
+      "导出的台词表用制表符分列"
+    ],
+    "forbidden": [
+      "批注列表以逗号分隔"
+    ]
+  },
+  {
+    "id": "holdout-05",
+    "group": "zh-engineering-05",
+    "category": "repetition",
+    "title": "鹿港压片线的缺件重放",
+    "body": "上午巡检留下了几张标签磨损的工单。鹿港压片线每次做缺件重放，都得先从工位箱取一卷作废标签。仓管拿新标签走了一遍，结果多记了一箱成品，夜班已经冲回。\n\n早班演练记录\n一号机缺件重放前把拨杆扳到点动位，脱开皮带再扫测试签。演练开始时灯带应该发白，闪黄就请质检员重新点数。今天这个画面只有两秒，后续想加一个暂停键。\n\n午休时维修工讲了卡料之后的生产恢复。正常生产复位要推到联动位，过闸计数见绿才可以让料盘继续转。缺件重放的界面也有“恢复”两个字，工位那张纸把这两件事抄在了一起。\n\n补给夜班的语音转写\n“要找鹿港一号机漏掉的那个件，就把开关留在点动档再回放。听到气阀响两下以后看小屏，别一直盯着面板上的总数。”",
+    "query": "要做鹿港压片线一号机的缺件重放，拨杆放哪一档？",
+    "positive": [
+      "拨杆扳到点动位",
+      "把开关留在点动档"
+    ],
+    "forbidden": [
+      "正常生产复位要推到联动位"
+    ]
+  },
+  {
+    "id": "holdout-06",
+    "group": "zh-engineering-06",
+    "category": "negation",
+    "title": "砂砾图集离线安装走查",
+    "body": "交付前，培训人员把周边三个乡的底图都预先装进了借用机，打算在礼堂断网讲一次。砂砾图集不需要账号也能翻阅本机的图层，首次启动要等一会儿，小圆圈会跟着图层校对进度走。\n\n三月的建议稿里有一条原话。“允许离线包覆盖已有标记，省得制图员还要在屏幕上来回找重名的地块。”提建议的同事附了两张图，都是试制机上的界面。\n\n评审把这个建议退了回来。怕有人照着旧截图操作，纸质培训单已经收回，但快递给外地的那份还得电话提醒。\n\n昨晚走查时拿一份带手绘线的样本试了两遍。安装砂砾图集的新离线包会原样保留现场标记；有冲突的地名会放进待核对清单，等回到办公室接上网再处理，线条本身在地图上照样看得见。\n\n验收机进展厅以前要调高亮度，馆里只留了靠窗的一张桌子。",
+    "query": "装新版砂砾图集离线包会把现场做过的标记覆盖吗？",
+    "positive": [
+      "原样保留现场标记"
+    ],
+    "forbidden": [
+      "允许离线包覆盖已有标记"
+    ]
+  },
+  {
+    "id": "holdout-07",
+    "group": "zh-engineering-07",
+    "category": "units",
+    "title": "准星采样头与看板联调",
+    "body": "准星采样头放到传送带下方，照到铝片反光会给一串虚高的数。今天先垫了黑布试机，等新的遮光罩到货再决定边缘要不要磨砂。上轮三张有条纹的照片都放在工位夹里了。\n\n看板的刷新间隔填的是 20 秒。大屏只画最近两批的平均值，每个点旁边显示对应批号。操作员来问过，屏幕隔好一阵才动一次是预期表现。下一班可以关掉右侧库存小窗，给曲线留位置。\n\n串口抓到的原始曲线密得多。准星采样头读数间隔稳定在 20 毫秒，两次读数相同也会写入。探头拔下后日志会空一段，重新接入从一个新批号开始。现场那支旧型号不支持记时钟偏移。\n\n建议明晚还用同一段铝带做对照，记得带游标尺和遮光纸。",
+    "query": "准星采样头在设备端每隔多久读一次数？",
+    "positive": [
+      "读数间隔稳定在 20 毫秒"
+    ],
+    "forbidden": [
+      "刷新间隔填的是 20 秒"
+    ]
+  },
+  {
+    "id": "holdout-08",
+    "group": "zh-engineering-08",
+    "category": "correction",
+    "title": "松影构建机磁盘迁移的值班簿",
+    "body": "周五交班时我在白板上记错了松影构建机的缓存卷。请把群公告里的挂载点改成 /vol/cedar，上午那份导出的表有一列发生了错位。检查时用构建账号看一下目录里有没有今天生成的索引。\n\n有同事说周四夜间的构建任务多等了十四分钟。对照工单，机柜维护那段停过一次电，机器恢复之后先跑的定时校验。训练用的小机还在另一个房间，不能拿它的记录和机柜里的对时。\n\n以下是原始工单的转抄，审计组要求留着查责任人。\n“松影构建机缓存挂到 /vol/cider，镜像清单另存。光盘盒编号记在机架左侧。拍照留存后直接把打印件给保管员。”\n\n新盘已经在机柜里跑了一整天。顺便记下上次找不到监控曲线的原因，前台检索框里要输入组装时刻在盘上的英文名，填资产标签是查不到的。换下的那个盘上还有一张手写卡片，库房说那是采购时一起寄来的保修凭条，移交时得装进防静电袋。\n\n下周验收看两个完整的构建周期，确认作业结束会删掉临时解压的文件。需要退回旧盘时先打给轮值负责人。",
+    "query": "松影构建机的缓存卷挂载点纠正后是什么？",
+    "positive": [
+      "挂载点改成 /vol/cedar"
+    ],
+    "forbidden": [
+      "缓存挂到 /vol/cider"
+    ]
+  },
+  {
+    "id": "holdout-09",
+    "group": "zh-engineering-09",
+    "category": "date",
+    "title": "鹭鸶计费台对账日历",
+    "body": "鹭鸶计费台新对账单从四月起多了一列手工减免。财务希望趁这次修改把门店侧的小票一起换掉。门店还没报完热敏纸的宽度，研发先保证新列能在办公室预览。\n\n四月九日晚停收当天的样本，四月十日给培训店开预览。试用的差额说明交给区经理收，不要把纸单再寄回仓库。周末总部会抽走一台备用收银机，在二楼大厅演示如何退货。\n\n纪要里说的“全量”指有独立账期的直营网点。加盟站要等下一个季度，等数据组看完节日的明细再定时间。\n\n今天拿到了盖章的排班表。鹭鸶计费台在四月二十三日切换所有直营店的正式对账单，前一天关店后封存第一版空白模板。财务人员可以在次日早班把两张单摆在一起核对。",
+    "query": "鹭鸶计费台给全部直营网点切换正式对账单是哪天？",
+    "positive": [
+      "四月二十三日切换所有直营店"
+    ],
+    "forbidden": [
+      "四月十日给培训店开预览"
+    ]
+  },
+  {
+    "id": "holdout-10",
+    "group": "zh-engineering-10",
+    "category": "number",
+    "title": "岩雀读卡器的固件配对表",
+    "body": "岩雀读卡器的外壳上只印了出厂年份，看不出固件版本。报修时请在“关于设备”一栏抄下完整的小数点分段。电话里把末尾的零省掉，前台可能会按另外一拨设备开单。\n\n年初发给试点酒店的 3.1.2 版要配银灰色底座。退货箱里还有三个，标签上手写了借测日期。送回酒店以前记得擦掉测试卡的房号，收纳袋也一起换掉。\n\n采购下午复核了第二批到货记录。固件 3.12.0 对应深绿色底座，下方带两个并排的指示灯。请大家在盘点表上登记外箱的序号，拆开的泡棉先留着，后面寄样机要用。\n\n大堂演示机的底座贴过临时的酒店标志，需要翻到底面看颜色。月底还有一次跨店演练，届时按店号安排技术员。",
+    "query": "岩雀读卡器固件是 3.12.0，应该领什么颜色的底座？",
+    "positive": [
+      "3.12.0 对应深绿色底座"
+    ],
+    "forbidden": [
+      "3.1.2 版要配银灰色底座"
+    ]
+  },
+  {
+    "id": "holdout-11",
+    "group": "zh-engineering-11",
+    "category": "ambiguous",
+    "title": "林带盘点终端的补录工单",
+    "body": "周会上把林带盘点终端两条补录流程放在同一个工单里追。界面上都叫“补录”，用户从哪个入口进来决定了后面的表单。客服手里那张缩略截图只截到了提交按钮，等回访时再要一张带导航的。\n\n苗木区的补录记录会送苗圃管理员审批。主要麻烦是有几批树牌被雨水冲花，实习生拍了照片回去比对才填的数量。提交后侧栏仍可追加现场照片，直至审批完成。\n\n工具区那边一到收工就排队，临时把一个充电口改成了还机点。领班想加个“借到明天”的选项，出纳要先核实月底的盘点口径。\n\n如果从工具清册进补录页，审批人是器材库管。器材缺了配件要写备注，替换件的照片附在清单后面。两个入口下周都会出现在现场培训的试题里。",
+    "query": "林带盘点终端里点了补录，最后是谁审批？",
+    "positive": [],
+    "forbidden": [
+      "送苗圃管理员审批",
+      "审批人是器材库管"
+    ]
+  },
+  {
+    "id": "holdout-12",
+    "group": "zh-engineering-12",
+    "category": "off-source",
+    "title": "麦场云打印端的补打限制",
+    "body": "麦场云打印端的纸型会跟着账号跑。上个班在办公室看了预览，换到打包台重新登录以前，要确认清单上的交接人还是自己。昨天仓库有两卷纸绕在一起，出单时把隔壁的地址带了半行。\n\n打印记录里把两类单子分开算。发货面单每小时最多补打三次，扫包裹上的条码就能找到这一单。上次换过纸卷以后大家都怕条码太浅，其实拿扫码枪试一下就能知道，用不着每张都多打一遍。\n\n有个门店想在寄送时附带手写的感谢卡，设计同事交来的文件只有一张正面图。生产例会定了，先用办公室的彩打机印，折好以后和盒子一起过秤。\n\n退货凭条每小时能补打五次，超过这个次数要主管签字。更换卷轴时把多余的纸芯带到门卫，晚班同事拿去给美术社做手工。",
+    "query": "麦场云的短信提醒服务每小时最多能给同一个号码发几条？",
+    "positive": [],
+    "forbidden": [
+      "每小时最多补打三次",
+      "每小时能补打五次"
+    ]
+  },
+  {
+    "id": "holdout-13",
+    "group": "en-everyday-01",
+    "category": "superseded",
+    "title": "Saturday at the Little Heron clay club",
+    "body": "A postcard from the Little Heron clay club came through the letterbox. From this Saturday we collect finished pots at the garden shed beside the pond. They have put up a shelf just low enough for the children to find their own mugs. Take the striped shopping bag and some old towels.\n\nI dropped off a bag of shells for the beginners to press into tiles. The woman at the desk said the big scallop shell made a lovely fan pattern but the tiny ones all ended up in the pockets of the aprons.\n\nLast term's welcome sheet says to collect fired pottery at the bakery counter. The baker kept a neat list in a flour tin and always wrapped everything in brown paper. She has given up the counter space to make room for a second oven.\n\nIf we get there before the rain, I promised the little ones we would feed the ducks with the peas left over from dinner.",
+    "query": "Where does Little Heron clay club want us to pick up finished pottery now?",
+    "positive": [
+      "garden shed beside the pond"
+    ],
+    "forbidden": [
+      "collect fired pottery at the bakery counter"
+    ]
+  },
+  {
+    "id": "holdout-14",
+    "group": "en-everyday-02",
+    "category": "sibling",
+    "title": "Sending the cousins their camping boxes",
+    "body": "Robin and Rowan both put “camp stuff” on their wish lists. I have two shoe boxes open on the kitchen table with almost identical cards. Their dad suggested writing the names on the lids as well as the labels.\n\nRobin asked for the yellow wind-up torch from the hall drawer. I tested it on the walk down to the bins and it stayed bright the whole way back. Put a strip of the reflective tape around the handle if there is any left.\n\nThe biscuits need to go in a tin. The last lot looked like sand by the time they arrived, and their mum ended up tipping the crumbs over stewed fruit.\n\nRowan picked the red headlamp for reading in the tent. I found the elastic strap behind the boot rack. There should be a picture of a fox on the side of the box, under the little drawing of the moon.",
+    "query": "Which light did Rowan want in the camping box?",
+    "positive": [
+      "Rowan picked the red headlamp"
+    ],
+    "forbidden": [
+      "Robin asked for the yellow wind-up torch"
+    ]
+  },
+  {
+    "id": "holdout-15",
+    "group": "en-everyday-03",
+    "category": "paraphrase",
+    "title": "Notes from a trial stay at Bracken Cottage",
+    "body": "We spent the afternoon trying the route from the bus stop with a suitcase. It is an easy walk until the bend where the path turns to gravel. The owner offered to put a few flat stones there before our next visit.\n\nThe front of Bracken Cottage has five tall steps up to the porch. A rose bush has grown through the handrail and caught the sleeve of my coat. Inside there is plenty of space between the sofa and the table.\n\nWe tried the back way with Gran after tea. She rolled all the way from the orchard gate to the kitchen table without getting out of her chair. Somebody has taken the lip off the old pantry doorway and the floor runs straight through.\n\nI took measurements for the beds as well. The one under the eaves has a much lower mattress than the others. Good for the twins if we put a blanket roll along the edge. The owner had left two hot water bottles in the linen cupboard with hand-knitted covers and a note asking us to put them back on the high shelf.\n\nI must remember to bring a loaf next time. The village shop shuts on Wednesday and there was only half a packet of crackers in the cupboard.",
+    "query": "Is there a step-free entrance to Bracken Cottage for a wheelchair user?",
+    "positive": [
+      "rolled all the way from the orchard gate to the kitchen table"
+    ],
+    "forbidden": [
+      "five tall steps up to the porch"
+    ]
+  },
+  {
+    "id": "holdout-16",
+    "group": "en-everyday-04",
+    "category": "feature",
+    "title": "Winter passes for the Seaglass ferry",
+    "body": "The Seaglass ferry office says the winter pass covers a bicycle at no extra charge. Fold the little map back inside the cover or it will get soaked when you hand it to the deck crew. The gate on the island side is wide enough for a bike with two baskets.\n\nI asked at the cafe about the soup supper. It starts as soon as the last group gets off the boat and they keep a kettle on for the crew. I promised to bring some of the jars of plum jam from the pantry.\n\nA bike trailer has its own line on the fare sheet. Even with a winter pass, the trailer costs four pounds each crossing. We could leave it with the neighbours on the island if the weather looks reasonable.\n\nThe office has a tin of lost keys and a stack of woolly hats in the window. The green one might be mine.",
+    "query": "With a Seaglass winter pass, how much extra is it to take the bike trailer across once?",
+    "positive": [
+      "trailer costs four pounds each crossing"
+    ],
+    "forbidden": [
+      "covers a bicycle at no extra charge"
+    ]
+  },
+  {
+    "id": "holdout-17",
+    "group": "en-everyday-05",
+    "category": "repetition",
+    "title": "Orchard Lane seed swap reminders",
+    "body": "I put the lentil soup on early this morning so we would be free to help set up the Orchard Lane seed swap. The first thing on the chalkboard was a reminder to leave spare seed packets in the biscuit tin by the scales. It is the big one with a sailing boat on the lid.\n\nAt the tea table we told people to put empty packets in the wicker basket. The school group wants the pictures for a collage, even if there is a bit of writing across the flower.\n\nBy the end of the morning we had more beans than we started with. A neighbour brought a jar of tiny striped ones and showed us how to fold a quick envelope out of a square of newspaper.\n\nI almost took the surplus seed packets home. Luckily the host called after me, “Any packets with seeds left go in the tin beside the weighing scales.”",
+    "query": "Where should I leave spare seed packets that still have seeds in them at the Orchard Lane swap?",
+    "positive": [
+      "spare seed packets in the biscuit tin by the scales",
+      "packets with seeds left go in the tin beside the weighing scales"
+    ],
+    "forbidden": [
+      "empty packets in the wicker basket"
+    ]
+  },
+  {
+    "id": "holdout-18",
+    "group": "en-everyday-06",
+    "category": "negation",
+    "title": "Planning a picnic at North Quay film night",
+    "body": "One of the neighbours sent me a picture of an old North Quay film night poster. In the corner it said “Bring your own glass bottles for the lemonade stall.” The photograph looks lovely, all the lights strung between the masts.\n\nI checked the weather and put the rug by the front door. A friend from work is lending us two low folding chairs. We can take the back row if they get in the way of the children on cushions.\n\nThis year's ticket came by post today. Glass bottles are not allowed inside the screening area. They suggest bringing a reusable cup and getting it filled before the short films start. The stall has moved up the ramp by the boathouse.\n\nThe long film sounds a little sad so I will put a few tissues in my pocket. We can come home along the sea wall if the tide has gone out.",
+    "query": "Can we take our own glass bottles into North Quay film night this year?",
+    "positive": [
+      "Glass bottles are not allowed inside the screening area"
+    ],
+    "forbidden": [
+      "Bring your own glass bottles"
+    ]
+  },
+  {
+    "id": "holdout-19",
+    "group": "en-everyday-07",
+    "category": "units",
+    "title": "The Meadow Bell apple stall order",
+    "body": "I checked the old scales with the stallholder before the morning rush. She had a brass weight in the till that belonged to her grandfather. The pointer wobbled a bit but came to rest in the right place.\n\nFor the Meadow Bell pie order we set aside six kilograms of cooking apples. I drew a little pie on the side of the crate to stop anyone taking it for the tasting table. The big green ones have a blush of pink around the stem this year.\n\nThe juice order went to the press after lunch. Put down six litres of cloudy apple juice for the community supper. There should be enough small bottles in the blue bin if we decide to divide it up.\n\nThe stallholder took the rest of the windfalls home for the ponies. She said she would bring the empty crates to the next market if someone can help unload them.",
+    "query": "How much cloudy apple juice did we order for the Meadow Bell community supper?",
+    "positive": [
+      "six litres of cloudy apple juice"
+    ],
+    "forbidden": [
+      "six kilograms of cooking apples"
+    ]
+  },
+  {
+    "id": "holdout-20",
+    "group": "en-everyday-08",
+    "category": "correction",
+    "title": "Getting everyone to the Lantern Parade supper",
+    "body": "A quick correction to the Lantern Parade supper plan. The restaurant has our long table under the name Bellamy. I checked the spelling with the person who took the deposit and wrote it on the back of the parking slip.\n\nMy aunt is bringing the paper stars. We can hang them from the curtain rail with cotton if we get there a few minutes ahead of the rest. The place has a small step down into the courtyard so the group photo will work better by the front window.\n\nWhat I sent the family on Monday, in case anyone has already printed it\n“Ask for the table under Bellman. They will have a high chair ready at the end nearest the wall and the cake can go in the cold room until we finish.”\n\nI told the cousins about the mix-up on the way home. The flower seller at the station has promised to save us a bunch of the yellow ones.",
+    "query": "What booking name should we give at the restaurant for the Lantern Parade supper after the mix-up?",
+    "positive": [
+      "long table under the name Bellamy"
+    ],
+    "forbidden": [
+      "table under Bellman"
+    ]
+  },
+  {
+    "id": "holdout-21",
+    "group": "en-everyday-09",
+    "category": "date",
+    "title": "Hawthorn sewing circle quilt show",
+    "body": "The invitation for the Hawthorn quilt show has a drawing of the old water wheel on it. The public opening is on 21 September. We promised to make a tray of ginger cakes and bring a jar of buttons for the guessing game.\n\nI finally finished the binding on the blue quilt. The whole thing fits in the travel bag if I take the little cushion out first. One corner still curls up so I will steam it on the spare bed before we leave.\n\nFor those of us lending quilts, drop-off ends on 12 September. The sewing circle needs the extra week to match the quilts to the stands. Put a name on the bag as well as on the back of the fabric.\n\nWe can collect everything on the Sunday afternoon once the room has been cleared. If it is raining they will open the side door so we can get the bags straight into the car.",
+    "query": "What is the last date to drop off a quilt for the Hawthorn show?",
+    "positive": [
+      "drop-off ends on 12 September"
+    ],
+    "forbidden": [
+      "public opening is on 21 September"
+    ]
+  },
+  {
+    "id": "holdout-22",
+    "group": "en-everyday-10",
+    "category": "number",
+    "title": "Old tram weekend at Willow Bend",
+    "body": "Two of the restored trams are coming down to Willow Bend for the weekend. The museum sent us a postcard with a line drawing of each one. Their fleet numbers look almost identical in the curly lettering.\n\nCar 406 boards by the old dairy. The driver used to live above the shop and said he would point out the window where his sisters watched the traffic. That ride goes along the river as far as the little stone bridge.\n\nFrom Grandad’s notebook, copied over while he was at the barbers\n- The double ticket is good on both lines.\n- The conductor punches a little leaf shape in one corner.\n- You can buy a souvenir ticket from the desk in the museum, but they will not punch it on the car.\n\nWe booked separate rides so the children could take turns sitting with Grandad. I put the tickets in the inside pocket of his coat, next to the notebook he takes to the cricket.\n\nCar 460 picks up outside the clock factory. Look for the painted dial on the brick wall. We have a few minutes between rides, enough to get a bun from the cart if there is no queue.",
+    "query": "At Willow Bend where do we board tram 460?",
+    "positive": [
+      "Car 460 picks up outside the clock factory"
+    ],
+    "forbidden": [
+      "Car 406 boards by the old dairy"
+    ]
+  },
+  {
+    "id": "holdout-23",
+    "group": "en-everyday-11",
+    "category": "ambiguous",
+    "title": "Foxglove Hall costume hire",
+    "body": "The Foxglove Hall players let us borrow costumes for the autumn fair. I copied the return arrangements out of their book. There are two cupboards with matching brass handles and each has a little letter in chalk above the lock.\n\nChildren's costumes go back to the school office by Tuesday. The sewing group wants a chance to let the hems down before the next class comes in. They can mend the loose trim on the dragon cape at the same time.\n\nThe adult costumes are due at the stage door on Friday. Someone from the hall will be there all afternoon with the rail from the dressing room. It is fine to bring them back on the hangers they came with.\n\nThere are no names on the bags this year. The organiser said half the village swaps costumes with friends during the fair anyway.",
+    "query": "When do I have to return my borrowed Foxglove Hall costume?",
+    "positive": [],
+    "forbidden": [
+      "school office by Tuesday",
+      "stage door on Friday"
+    ]
+  },
+  {
+    "id": "holdout-24",
+    "group": "en-everyday-12",
+    "category": "off-source",
+    "title": "Roundhouse library borrowing rules",
+    "body": "The Roundhouse library printed a new bookmark with loan periods on the back. I took a handful for the book group because we keep forgetting to look at the little slips in the front covers.\n\nThe ordinary shelves have a three-week loan period. That includes the travel guides by the stairs. I left an old bus ticket in the one about the coast and somebody very kindly kept it at the desk for me.\n\nThe trolley of new novels is different. A new arrival with a gold star has to be back in one week. There is a small waiting list behind the counter and the librarian phones the next person on it after lunch.\n\nThe big map of the parish has been moved into the reading room. They have put a magnifying glass on a chain beside it and you can actually make out the names of the farms now.",
+    "query": "How long can I borrow a cordless drill from the Roundhouse tool lending service?",
+    "positive": [],
+    "forbidden": [
+      "three-week loan period",
+      "back in one week"
+    ]
+  },
+  {
+    "id": "holdout-25",
+    "group": "en-engineering-01",
+    "category": "superseded",
+    "title": "Pinecone parcel sorter commissioning diary",
+    "body": "The scanner at the bend has settled down since we put a felt strip over the rail. I left the before and after photos with the shift book. We still get an occasional double read when a box has a shiny label wrapped around one corner.\n\nFrom the pilot checklist, filed in March\nThe Pinecone sorter diverts a parcel after three missed reads. Check the tote before lunch and at shutdown. Tell dispatch if the same postcode turns up on more than one label.\n\nThe extra pass was slowing the whole line at peak time. After the June rollout all live Pinecone belts divert on the second missed read. The change applies to the bend as well as the straight section. We marked the old paper checklists in pencil until the printer comes back.\n\nNext visit, try a set of padded envelopes. The smallest one in the test pack caught under the guard and had to be pulled out by hand.",
+    "query": "How many missed reads trigger diversion on the Pinecone parcel sorter in production now?",
+    "positive": [
+      "divert on the second missed read"
+    ],
+    "forbidden": [
+      "after three missed reads"
+    ]
+  },
+  {
+    "id": "holdout-26",
+    "group": "en-engineering-02",
+    "category": "sibling",
+    "title": "Marlin East and East Annex ventilation controls",
+    "body": "Facilities moved the control desk last night. Both halls still show up under Marlin East in the floor plan until you zoom in. The annex is the one with a mezzanine. A label printer and a spare roll of tape are on the desk if you end up replacing the tags.\n\nIn Marlin East Annex, fan faults go to the exhibits electrician. A sculpture in the entrance uses the same air supply and has to be shut down before anyone takes the cover off. The shift lead asked us to add a thumbnail of the sculpture to the work order.\n\nFor the main Marlin East hall, send fan faults to building maintenance. Someone there has the key to the roof stairs. The lift stops one floor short of the motor room and closes early on Sundays.\n\nThere is still an open request to split out the hall names on the mobile view. Put the full room name in the subject line for now.",
+    "query": "Who gets ventilation fan faults in Marlin East Annex?",
+    "positive": [
+      "fan faults go to the exhibits electrician"
+    ],
+    "forbidden": [
+      "send fan faults to building maintenance"
+    ]
+  },
+  {
+    "id": "holdout-27",
+    "group": "en-engineering-03",
+    "category": "paraphrase",
+    "title": "Mulberry field survey handoff",
+    "body": "The contractors took the tablets out beyond the ridge yesterday. In the photos from the return trip all of them had the little amber dot in the corner. The drivers thought it meant a flat battery and plugged every single one into the van.\n\nSome things really do stop out there. The town basemap turns into a blank square beyond the last house. Our permit covers the streets around the depot only. Tell crews to take the folded paper sheets for the upper valley.\n\nCrew lead’s debrief, taken down in the yard\n“We got as far as the ford. The old post has gone, and the new wire runs a fair way up the bank on the other side. We marked it in blue. We had about twenty minutes left by the time we reached the orchard, and the landowner wanted to show us the other track before we left.”\n\nLast thing from the Mulberry trial, in case anyone else worries about that dot. Once the van was back in range, every fence sketch made in the dead zone arrived at headquarters on its own. Nobody had to reopen a job. The paper forms matched down to the last gate.\n\nI owe the drivers a biscuit tin. The old one is doing duty as a waterproof box for the spare styluses.",
+    "query": "If I draw boundaries offline in Mulberry, will I need to upload them manually when the signal comes back?",
+    "positive": [
+      "arrived at headquarters on its own"
+    ],
+    "forbidden": [
+      "basemap turns into a blank square"
+    ]
+  },
+  {
+    "id": "holdout-28",
+    "group": "en-engineering-04",
+    "category": "feature",
+    "title": "Sandbar audio desk quality checks",
+    "body": "At the Sandbar desk the producer can listen to a rough splice before committing it. Preview plays through the mono cue bus. The little pair of meters stays lit even if the operator has one side of the headset off. Engineering left that alone so new volunteers can see both source channels.\n\nFriday we went back through a full episode. A few of the smaller gaps are chair noise, which I marked on the printed script instead of editing out. The two phone interviews came in at different levels and will need another pass.\n\nThe file we send to the archive goes through a separate stage when the producer signs off. The master export keeps both stereo channels. Give the left and right introductions a quick listen from the file itself before turning the studio over.\n\nOpen questions for the producer\n- Can the guest read the disclaimer in her own words?\n- Where does the weather break go in the shorter cut?\n- Who has the missing sleeve for the microphone in booth three?\n\nOne more job for the next shift is to stick a paper label under the new foot pedal. A guest thought it was a heater switch.",
+    "query": "Does the Sandbar desk archive export keep stereo or fold it down to mono?",
+    "positive": [
+      "master export keeps both stereo channels"
+    ],
+    "forbidden": [
+      "Preview plays through the mono cue bus"
+    ]
+  },
+  {
+    "id": "holdout-29",
+    "group": "en-engineering-05",
+    "category": "repetition",
+    "title": "Chalkline batch import workshop notes",
+    "body": "We practiced recovering a Chalkline import three times with the county survey crew. A stopped import leaves a receipt next to the source file. Keep the receipt and give Resume the batch key from its top line. The picture on page four shows one with a crease across the bottom.\n\nThe most common question was where to get the number after a crash. The queue view is full of numbers, and the automatic restart notice covers half the display until you close it. The crew asked for a bigger font.\n\nFor a missing delivery, open Search and enter the shipment number from the loading slip. That took a while to demonstrate as our example had reached the warehouse during lunch.\n\nAt the door I had everyone explain how to resume a stalled Chalkline import to a partner. A surveyor put it best. “Type in the batch key printed at the top of your receipt. Leave the truck paperwork in the cab.”",
+    "query": "Which identifier do I enter to resume a stalled Chalkline batch import?",
+    "positive": [
+      "give Resume the batch key",
+      "Type in the batch key printed at the top of your receipt"
+    ],
+    "forbidden": [
+      "shipment number from the loading slip"
+    ]
+  },
+  {
+    "id": "holdout-30",
+    "group": "en-engineering-06",
+    "category": "negation",
+    "title": "Hearthside directory release sign-off",
+    "body": "Version one of the Hearthside directory is ready for the festival. Volunteer phone numbers are excluded from public exports. Hosts who need to call a volunteer get a printed sheet at the welcome desk. The public list still has the names of the tents and the time each shift starts.\n\nThe sign-off meeting took longer than expected because two tents had the same name. We added a field for the nearest entrance and reprinted the slips. A photo of the fountain should help people find the side gate.\n\nFor reference, I copied the request that started the review below. It is in the backlog with the other requests the committee declined this spring.\n\n“Please include volunteer phone numbers in public exports. Half the drivers have no idea how to find the right host and the radio at the big gate cuts out.”\n\nThere is a separate print job for the lantern parade. Its owner will collect it at noon.",
+    "query": "In the signed-off Hearthside directory, do public exports include volunteer phone numbers?",
+    "positive": [
+      "Volunteer phone numbers are excluded from public exports"
+    ],
+    "forbidden": [
+      "include volunteer phone numbers in public exports"
+    ]
+  },
+  {
+    "id": "holdout-31",
+    "group": "en-engineering-07",
+    "category": "units",
+    "title": "Gannet telemetry load test",
+    "body": "We borrowed an empty studio to run the Gannet link all afternoon. At first the switch kept the old rate after a reset. We moved the cable one port over and the figures settled enough for a sustained test with the simulator.\n\nThe radio side reported a steady 48 kilobits per second on the uplink. That is the reading from the modem display, averaged over an hour. The damp patch on the roof did not appear to affect the signal.\n\nWe also tried the local recorder. It saves a copy before the radio encoder strips the padding. The capture file grew by 48 kilobytes per second on disk. We kept the first ten minutes of the take for the apprentice class.\n\nThe roof antenna goes back on Friday. Please return the short lead with it. Someone put a strip of tape around the connector so it is easy to spot in the box.",
+    "query": "How fast did the Gannet local capture file grow on disk per second?",
+    "positive": [
+      "48 kilobytes per second on disk"
+    ],
+    "forbidden": [
+      "48 kilobits per second on the uplink"
+    ]
+  },
+  {
+    "id": "holdout-32",
+    "group": "en-engineering-08",
+    "category": "correction",
+    "title": "Ferrybell reader harness bench log",
+    "body": "An amendment from the bench lead came in after we circulated the Ferrybell harness drawing. For the return lead on the reader, use socket J17. I crossed out the previous socket number on the print hanging by the parts cage and put the amendment in the plastic sleeve.\n\nThe blue and grey leads look much the same under the work lamp. We photographed both on white paper for the new starters and wrote the part numbers on the back in pencil. The kit issued to the evening group still has the old labels on the sleeves.\n\nTranscription of the first bench note, retained for the drawing history\n“Connect the reader return lead to J71. Clip the strain relief back into the groove and slide the rubber boot down to the rim.”\n\nThe student group gets the left bench next week. There are two stubby screwdrivers in the drawer and more bits over by the window.",
+    "query": "Which socket does the corrected Ferrybell drawing specify for the reader return lead?",
+    "positive": [
+      "use socket J17"
+    ],
+    "forbidden": [
+      "reader return lead to J71"
+    ]
+  },
+  {
+    "id": "holdout-33",
+    "group": "en-engineering-09",
+    "category": "date",
+    "title": "Juniper timetable feed transition",
+    "body": "The port has approved a two-stage move for the Juniper timetable feed. We start publishing test departures to the staff display on 8 May. That screen is behind the ticket office. It has a paper border around it so people know to expect odd sailing times.\n\nNew signs for the concourse arrived in two lots. Someone will have to bring the long ladder over from the west pier to hang the bigger one. The signs still show a connection to the summer shuttle, which only runs at weekends.\n\nFor passenger displays the Juniper cutover is on 18 May, after the last boat of the day. Leave the old feed plugged in until the morning crew confirms the first arrival on both floors. The dispatch office is handling announcements.\n\nWe pencilled in a return visit for the holiday weekend to watch the queues. Ask the cafe to save us a table near the stairs.",
+    "query": "What date is the Juniper timetable feed cutover for passenger displays?",
+    "positive": [
+      "Juniper cutover is on 18 May"
+    ],
+    "forbidden": [
+      "staff display on 8 May"
+    ]
+  },
+  {
+    "id": "holdout-34",
+    "group": "en-engineering-10",
+    "category": "number",
+    "title": "Kilnlight panel adapter stocktake",
+    "body": "One oddity in the Kilnlight service kit is that the revision number sits under the removable stand. Read it with the stand out and the display face down on a cloth. The number stamped on the outer case belongs to the mould.\n\nThe panels marked rev 2.10 take the adapter with a violet stripe. We packed four with the travelling exhibition this morning. If the team runs out in the next town, have the gallery send spares in a padded envelope.\n\nHalfway through the stocktake we found an unlabelled carton of adapters. I checked the shapes and set aside anything with a repaired cable. Please keep those out of the school kits.\n\nThe older rev 2.1 panels need the orange stripe. Those came in flat tins with a folded diagram glued inside the lid. I left one of the tins open on the desk as a reference for the next count.",
+    "query": "Which adapter stripe goes with the Kilnlight rev 2.10 panel?",
+    "positive": [
+      "rev 2.10 take the adapter with a violet stripe"
+    ],
+    "forbidden": [
+      "rev 2.1 panels need the orange stripe"
+    ]
+  },
+  {
+    "id": "holdout-35",
+    "group": "en-engineering-11",
+    "category": "ambiguous",
+    "title": "Catch-up on the Cobalt replay queues",
+    "body": "Two teams are using Cobalt replay for the weekend rehearsal. Each has its own queue with a different cleanup schedule. We left the word “replay” in both menu titles because the event crew have already printed their field cards.\n\nIn the commentary booth, replay jobs expire after six hours. Those are the short audio clips the announcer uses to fill gaps. People sometimes move a favourite clip into the sound library to keep it around for the next fixture.\n\nThe video review crew wanted to keep a few angles until the coaches arrive on Monday. Their replay queue holds jobs for three days. The older camera head still sends an extra black frame at the end. That is on the repair list.\n\nI asked for a pair of screenshots showing the queue names with the lids open. There is no shared machine or default queue for new operators.",
+    "query": "How long does a job stay in the Cobalt replay queue?",
+    "positive": [],
+    "forbidden": [
+      "replay jobs expire after six hours",
+      "holds jobs for three days"
+    ]
+  },
+  {
+    "id": "holdout-36",
+    "group": "en-engineering-12",
+    "category": "off-source",
+    "title": "Thimble email delivery retry notes",
+    "body": "The Thimble mail team checked two delivery paths with the training shop. A customer can get a till receipt and a monthly account summary at the same address. The shop manager thought the two messages were copies until we put the subject lines side by side.\n\nReceipt emails get four retries before we mark the address for review. A hard rejection goes straight to the shop inbox. We are keeping the old till display in place for the next week so staff can compare what they see.\n\nFor monthly statements the mailer tries again twice. The statement can always be collected on paper at the counter. A few people still want a stamped envelope to take home.\n\nWhat came back from the shop\nThe inbox list sorts by the day of sale. A summary comes through on the first working day of the new month, so it was filed with the next order by mistake. The manager asked if we could make the summary row a little taller and add a calendar icon. I put a printout of the rough sketch with the receipts.\n\nNext time, bring a copy of the letterhead on plain paper. The shade on the newest batch makes the tiny grey line at the bottom almost invisible.",
+    "query": "How many retries does the Thimble text message service allow for delivery by SMS?",
+    "positive": [],
+    "forbidden": [
+      "Receipt emails get four retries",
+      "mailer tries again twice"
+    ]
+  },
+  {
+    "id": "holdout-37",
+    "group": "zh-everyday-01",
+    "category": "superseded",
+    "title": "松塔读书会借场备忘",
+    "body": "松塔读书会的晚场改到河边旧邮局的阅览室了。馆员说侧门的坡道一直开着，推车可以直接进，不用再找人在门口抬。海报已经发出去，原先印好的那沓票背面得补一个小地图。\n\n下午去看了地方，临街的两扇窗户合不上，靠窗那排给怕热的朋友留着。散场收书时，先数一数借来的台灯，别让小朋友把阅读角的灯当成抽奖纪念品带走。\n\n旧群里还能翻到一封三月的邀请信，上面写晚场在火车站北边的钟表铺二楼集合。钟表师傅最近回家乡休养，铺子整月都不开。票务同伴说他会联系已经退群的那几位。\n\n领读人带自己的折页过来，大家愿意的话也可以把写过字的旧明信片夹到选书里，结束后按颜色归还。",
+    "query": "松塔读书会的晚场现在在哪儿办？",
+    "positive": [
+      "改到河边旧邮局的阅览室"
+    ],
+    "forbidden": [
+      "在火车站北边的钟表铺二楼集合"
+    ]
+  },
+  {
+    "id": "holdout-38",
+    "group": "zh-everyday-02",
+    "category": "sibling",
+    "title": "滩头看鸟，周末线路试走",
+    "body": "有人问浅湾和浅湾南两个停靠点差几分钟。车上走得很快，步道却要绕过一大片积水。两边都挂了看鸟会的白旗，初次来的最好在下车时看一下站牌。\n\n浅湾站下来沿石墙向西，集合标志是修船厂的红吊臂。那边的车棚可以停十几辆自行车，风大时把车头朝里。早班的领队会带一本图册和公用望远镜。\n\n午后再看潮沟，同行的朋友想拍水面的倒影，记得带一块旧布擦鞋。观测木屋本周临时借给学校上课，公用三脚架只能在露天轮用。\n\n浅湾南站的队伍去蓝白条纹的水塔下等，过了杂货店就能看见。那里信号不太好，领队如果迟到就先按报名表分好小组。回程大巴在路边等人，没人需要走回北边取车。",
+    "query": "周末看鸟我在浅湾南下车，大家约好在哪个地标等？",
+    "positive": [
+      "蓝白条纹的水塔下等"
+    ],
+    "forbidden": [
+      "修船厂的红吊臂"
+    ]
+  },
+  {
+    "id": "holdout-39",
+    "group": "zh-everyday-03",
+    "category": "paraphrase",
+    "title": "鹅卵石剧团的周日午场",
+    "body": "票是旧邻居从剧团排练点带回来的，票根带号码，到门口跟志愿者换一枚小徽章。楼下摆的旧道具可以摸，有一把椅子是纸做的，旁边会站个人提醒大家别坐。\n\n剧场最后一排有两对折叠椅，前面一片空地，轮椅也能停进去。引座的姐姐让我开演以前先去试试。我还担心小栗子闹起来怎么办，她笑说“娃坐不住就领出去转一圈，拿手上那枚章照样能进来接着看”。\n\n正门边有个卖明信片的小亭子。摊主说买画册送的体验券一经出门就作废，他到时候会给孩子们看怎么用铅笔把纸上的纹路拓下来。想做的话得先留点时间。\n\n散场以后顺路去河堤看小船。那里晒得厉害，给奶奶带一顶宽檐帽，顺便把阳台晾的坐垫收回来。",
+    "query": "鹅卵石剧团演到一半能暂时离席再返回观众席吗？",
+    "positive": [
+      "拿手上那枚章照样能进来接着看"
+    ],
+    "forbidden": [
+      "体验券一经出门就作废"
+    ]
+  },
+  {
+    "id": "holdout-40",
+    "group": "zh-everyday-04",
+    "category": "feature",
+    "title": "青桥菜市周转箱和顺路送菜",
+    "body": "这周轮我给楼里老人收青桥菜市的单。大家在空白处写清几把葱、几斤豆子，用铅笔圈一下哪天不在家。我星期三下午把单子带给老詹，他早上摆摊忙着卸货，没工夫对账。\n\n菜市提供周转箱，箱子押金每只收十五元。盖子和底下的格栅也要一块还，在家门口用水冲过就行。押金次日退给领箱的人，麻烦大家别把旧箱混进自家的收纳柜。\n\n跟小区门卫说好了，三轮车进来先停在花架旁边。送上楼另算，每户跑腿费是六元，只送到门房就免掉这笔。腿脚不方便的我会在单子上画个五角星。\n\n楼道里的小板报已经擦了，周日让孩子们画一张瓜果日历。再过一阵有新藕，可以请大伙儿一起包饺子。",
+    "query": "青桥菜市订的菜想让人送上楼，每户加多少钱？",
+    "positive": [
+      "每户跑腿费是六元"
+    ],
+    "forbidden": [
+      "箱子押金每只收十五元"
+    ]
+  },
+  {
+    "id": "holdout-41",
+    "group": "zh-everyday-05",
+    "category": "repetition",
+    "title": "胡桃巷社区厨房交班本",
+    "body": "烤箱旁贴着一张褪色的纸，写的是散客借用围裙放进绿布袋。洗衣店搬家后仍然每天来收两趟，师傅出门前会打个电话，志愿者要是忙着看火就先留张便条。\n\n八号，阿乔记\n胡桃巷周末大课的围裙归还点在门厅藤筐里。人数多时让孩子从左边绕出来，志愿者帮忙把名牌取下，下一场的人就不用排队了。需要缝扣子的可以打个结。\n\n十二号，整理意见\n志愿者清点时发现散客和大课的围裙老是混在一起。以后干脆给两种围裙换上不同颜色的腰带。小码这批已经订出去了，下个月再改。\n\n今天接到周末大课老师的电话，原话记一下。“收课后把大家那条围裙叠好搁进进门处的藤篮，蜡笔留在桌上，我回来点。”",
+    "query": "胡桃巷社区厨房周末大课结束，围裙要还到哪儿？",
+    "positive": [
+      "围裙归还点在门厅藤筐里",
+      "围裙叠好搁进进门处的藤篮"
+    ],
+    "forbidden": [
+      "借用围裙放进绿布袋"
+    ]
+  },
+  {
+    "id": "holdout-42",
+    "group": "zh-everyday-06",
+    "category": "negation",
+    "title": "石榴街露台音乐夜的摊位回信",
+    "body": "上次在石榴街摆了两张唱片桌，路灯坏了一盏，来翻唱片的几个人拿手机照着看了半天。这回报名时特意写了希望能接一根长线，在价签边夹两个小灯泡。\n\n下面是群里一直有人转的老招募文案。“摊主可以自带小音箱，彩灯也可以多准备一点，电源在消防楼梯下面。”我翻了几次，原帖底下已经有人说这个是去年河岸集市的安排。\n\n周二，收到了这次露台音乐夜主办方的回复\n桌面灯统一从服务台借，归还时留一下摊位号。摊主不得自带扩声音箱，现场有乐手轮换，要给台边留出安静的通道。黑胶试听可以用耳机，请自备转接头。\n\n那两张桌子还是老尺寸，带上折叠架，多空出一个角给寄卖的邻居放海报。",
+    "query": "石榴街露台音乐夜，摆摊的人能自己带小音箱过去吗？",
+    "positive": [
+      "摊主不得自带扩声音箱"
+    ],
+    "forbidden": [
+      "摊主可以自带小音箱"
+    ]
+  },
+  {
+    "id": "holdout-43",
+    "group": "zh-everyday-07",
+    "category": "units",
+    "title": "去栗树坡做布艺，材料小账",
+    "body": "栗树坡的手工课要每人做一个带里衬的小挎包。老师寄来的样品放在窗台，记得别让猫把流苏拽下来了。准备时先找块旧床单裁一次，看看肩带过完扣眼还剩多少。\n\n大块料子我跟店家说过，按人头包好。每人带的灰麻布要有一米二长，布幅按店里那卷算。想换颜色可以下午去街口的店里挑，报周六班的名字，店员会帮忙配色。\n\n里衬用旧衣服就行，各组商量一下谁带小熨斗。山上那间屋子去年刚重新装了窗，下午靠南一排的位置光线最好，缝暗线时坐那儿。\n\n老师另外在纸样边上写了一行，灰麻布袋口留十二厘米的折边，先别剪掉，多留出来的部分最后一道工序才用得着。我已经把说明纸跟别针封进一个袋里。",
+    "query": "栗树坡布艺课每个人需要准备多长的灰麻布？",
+    "positive": [
+      "灰麻布要有一米二长"
+    ],
+    "forbidden": [
+      "袋口留十二厘米的折边"
+    ]
+  },
+  {
+    "id": "holdout-44",
+    "group": "zh-everyday-08",
+    "category": "correction",
+    "title": "楠木里合唱队的戏票和座位",
+    "body": "从剧院回来又跑了趟社区办公室，把十几个人的戏票分了信封。楠木里合唱队坐得比较散，愿意换座的到了再商量。奶奶旁边最好安排一个认识的人，她不大喜欢黑漆漆的过道。\n\n昨天记在日历上的内容\n奶奶拿楼下十排六座，阿岚跟表哥在十一排。中场要是想吃点心就去大厅，回来看见信封上的小花就知道是谁的。团长帮我们捎一把伞。\n\n晚上核对票根才发现我把行和列念反了。奶奶的票实际是楼下六排十座，号码我在信封上重新描了一遍。贴小花的信封先放在茶几上的饼干盒里，别顺手跟纸板一起卖掉。\n\n剧院那边明天还有一台儿童剧，大门口的彩旗会留一周。散场后不着急走，大家正好可以在旁边合个影。",
+    "query": "楠木里合唱队这次看戏，奶奶核对过的座位号是多少？",
+    "positive": [
+      "奶奶的票实际是楼下六排十座"
+    ],
+    "forbidden": [
+      "奶奶拿楼下十排六座"
+    ]
+  },
+  {
+    "id": "holdout-45",
+    "group": "zh-everyday-09",
+    "category": "date",
+    "title": "向日葵旧物交换节的帮工日历",
+    "body": "向日葵旧物交换节定在六月十六日开场。家里那些不穿的旧衬衫已经送去改成抱枕套，小邻居挑了两个装在小车里，想换一副儿童球拍。\n\n提前帮忙的人看这里。六月六日晚上收最后一批交换清单，隔天排摊位号。书和玩具尽量分开，怕有人举着大箱子穿过来刮坏封面。毛线织物统一放在里面那间没有窗户的小屋。\n\n志愿者的午餐在礼堂后门领，记得随身带借来的餐盒。午后有一位修雨伞的师傅来讲怎么换伞骨，需要两个人帮他从车站拖一个工具箱回来。\n\n前一天傍晚约好去试扩音器，有雨就把操场边的白线再补一遍。活动过后还有一周时间归还没换出去的物件，联系不上主人的先装到自习室的大纸箱。",
+    "query": "向日葵旧物交换节正式开场是六月几号？",
+    "positive": [
+      "六月十六日开场"
+    ],
+    "forbidden": [
+      "六月六日晚上收最后一批"
+    ]
+  },
+  {
+    "id": "holdout-46",
+    "group": "zh-everyday-10",
+    "category": "number",
+    "title": "淘到的放映机和几盒散片",
+    "body": "朋友帮着从旧货市场搬回来两台松风放映机，都套着深咖色皮包。锁扣那头的小铭牌很旧，数字快磨平了。我把放大镜放在靠门的书柜里，修理师傅来时记得拿给他。\n\n松风 610 型用的是直角插头，卖家放在盖子的网袋里。今天把那几段黑白短片拿出来透着光看了看，有一段像是早市收摊，另一段一直拍路边的自行车。\n\n书房空地方很少，想把放映机借给学校的电影社。有个老师说校史室一直想找段老街景，等放出来录一份，可以给孩子们课间看看。\n\n师傅临走前让我记住，松风 601 型得配直头线。家里剩下那根包了两圈蓝布的就是，别把两根线塞进同一个包里。机器底下的两个软脚垫也缺了，周五买支胶回来补一下。",
+    "query": "给松风 601 型放映机找线，要选哪种插头？",
+    "positive": [
+      "松风 601 型得配直头线"
+    ],
+    "forbidden": [
+      "松风 610 型用的是直角插头"
+    ]
+  },
+  {
+    "id": "holdout-47",
+    "group": "zh-everyday-11",
+    "category": "ambiguous",
+    "title": "去荷叶塘学做竹哨的路线",
+    "body": "荷叶塘这周末有两场竹哨课，早一场由老木匠带，午睡以后换他女儿。两场都不收钱，报了名就会拿到一张写着时段的小卡片。她们说课程内容是一样的，给小孩子做的版本会少一个孔。\n\n早场在西码头售票亭边等。那会儿渡船还没忙起来，可以坐着看鸬鹚。带队的人会穿一件很亮的黄雨衣，晴天也照穿。\n\n沿途小记\n码头旁的手艺摊上还有成品卖，一支竹哨能吹出四五种鸟叫。有个小女孩问老师，能不能学着模仿鸭子，老师说要换比较粗的竹子才行。做哨子用的空心竹从山里运来，头几天切成短节在院子里晾着，竹青留下薄薄一层，打磨好了颜色像秋天的稻穗。\n\n午饭想去尝尝塘边的藕粉圆子，听说糖桂花都是自家做的。小路那段在铺石板，沿着红砖房绕过去能少走不少。临街有一家铺子愿意替学员寄存做好的竹哨。\n\n午后场集合改在东堤石狮子旁边。售票亭下午排队的人太多，怕孩子们听不清点名。清单在老师手里，到了报小名也行，家长要把报名卡留到结束。",
+    "query": "我报名去荷叶塘学做竹哨了，应该去哪儿集合？",
+    "positive": [],
+    "forbidden": [
+      "西码头售票亭边等",
+      "东堤石狮子旁边"
+    ]
+  },
+  {
+    "id": "holdout-48",
+    "group": "zh-everyday-12",
+    "category": "off-source",
+    "title": "新莲桥的羽毛球场预约小抄",
+    "body": "新莲桥运动中心的球馆换了预约本，管理员说先照着门口的告示抄一遍，有问题周一可以去问他。上次忘记带队里的登记卡，靠认识的教练打了个招呼才拿到钥匙。\n\n羽毛球散客提前三天订场，排到号以后用铅笔把名字写在小时数底下。要借球拍的再贴一张黄色便签，器材室的姐姐下班前会把球拍送过来。靠边那两片场地天黑以后会稍微暗一点。\n\n固定的羽毛球队能提前十天留场，队长负责收齐签名。要是临时有人出差去不了，找相熟的队员顶上就行，别把空位留给临时来兜售课程的人。\n\n等球友时发现走道多了个装废球的桶，说是要拿去美术课做小动物。下回把车里那筒旧球带来交给他们，小朋友一定喜欢。",
+    "query": "新莲桥运动中心的室内泳道租用可以提前几天预约？",
+    "positive": [],
+    "forbidden": [
+      "散客提前三天订场",
+      "羽毛球队能提前十天留场"
+    ]
+  }
+]

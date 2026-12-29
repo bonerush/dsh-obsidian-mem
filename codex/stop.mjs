@@ -2,7 +2,7 @@
 import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { resolveDataRoot } from '../lib/paths.js'
+import { captureDirectory, resolveDataRoot } from '../lib/paths.js'
 import { readRootTurns } from './rollout.mjs'
 import { hookEnabled, readSettings } from './settings.mjs'
 
@@ -50,11 +50,12 @@ export async function captureStop(input, { launch } = {}) {
     input.stop_hook_active === true ||
     !REQUIRED_STOP_KEYS.every((k) => typeof input[k] === 'string' && input[k].trim() !== '') ||
     !isAbsolute(input.transcript_path) ||
-    !isAbsolute(input.cwd) ||
-    !(await hookEnabled('stop'))
+    !isAbsolute(input.cwd)
   ) {
     return null
   }
+  const observedDirectory = captureDirectory(input.cwd)
+  if (!(await hookEnabled('stop'))) return null
   const raw = readSettings(resolveDataRoot())
   if (raw.enabled === false || raw.autoCapture === false || raw.distill?.transport !== 'http')
     return null
@@ -65,8 +66,16 @@ export async function captureStop(input, { launch } = {}) {
     if (!config.enabled || !config.autoCapture || config.distill.transport !== 'http') return null
     const snapshot = await snapshotOf(input)
     if (snapshot === null) return null
-    const binding = await bindingFor()
-    if (binding.kind !== 'bound') return null
+    const { resolveCaptureBinding } = await import('../lib/context-capture.js')
+    const binding = await resolveCaptureBinding({
+      observedDirectory,
+      cwd: input.cwd,
+      vaultRoot: config.vaultPath,
+      dataRoot: memory.dataRoot,
+      home: memory.home,
+      resolveBinding: bindingFor,
+    })
+    if (!binding) return null
     const { enqueueTurn } = await import('../lib/capture.js')
     const { withVaultLock } = await import('../lib/transaction.js')
     const job = await withVaultLock(
@@ -90,7 +99,7 @@ export async function captureStop(input, { launch } = {}) {
       { dataRoot: queueHome, lockTimeoutMs: 2000, home: memory.home },
     )
     const wake = launch ?? (await import('./worker.mjs')).wakeWorker
-    wake(input.cwd)
+    wake()
     return job
   } finally {
     await memory.services.close()

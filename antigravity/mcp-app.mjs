@@ -356,11 +356,17 @@ export function createMcpAppController(options) {
       dataRoot,
       profile: options.profile,
       startQueueWorker: false,
+      workspace: options.workspace,
       now: options.now,
     }))
   async function resolveTargetSession({ sessionId = null, cwd = null } = {}) {
     const runtime = await getRuntime()
-    const ctx = await options.resolveContext()
+    const ctx = options.workspace ?? (await options.resolveContext())
+    if (
+      options.workspace &&
+      ((cwd != null && cwd !== ctx.cwd) || (sessionId != null && sessionId !== 'ag-current'))
+    )
+      throw new RangeError('The panel is limited to the current workspace')
     const targetCwd =
       typeof cwd === 'string' && cwd.trim() !== '' ? resolve(cwd) : (ctx.cwd ?? null)
     const targetConv =
@@ -378,6 +384,15 @@ export function createMcpAppController(options) {
     return { sessionId: info.sessionId ?? targetConv ?? null, cwd: info.cwd ?? targetCwd ?? null }
   }
   async function buildBootstrap() {
+    if (options.workspace) {
+      const activeSession = await resolveTargetSession()
+      return {
+        activeSession,
+        sessions: [
+          { ...activeSession, label: folderLabel(activeSession.cwd), updatedAt: Date.now() },
+        ],
+      }
+    }
     const [activeSession, recentSessions, ctx] = await Promise.all([
       resolveTargetSession(),
       listRecentSessions({ dataRoot, limit: 20 }).catch(() => []),
@@ -438,10 +453,20 @@ export function createMcpAppController(options) {
       if (name === 'mem_app_rpc') {
         const action = args?.action
         if (action === 'bootstrap') return jsonResponse(await buildBootstrap())
-        if (action === 'settings')
-          return jsonResponse(
-            await dispatchPost('/obsidian-mem/settings', args?.payload ?? { action: 'read' }),
+        if (options.workspace && action === 'settings' && args?.payload?.action !== 'read')
+          throw new RangeError('Use a local settings panel to change configuration')
+        if (action === 'settings') {
+          const result = await dispatchPost(
+            '/obsidian-mem/settings',
+            args?.payload ?? { action: 'read' },
           )
+          if (options.workspace && result?.ok && result.value?.writable)
+            return jsonResponse({
+              ...result,
+              value: { ...result.value, writable: false, reason: 'workspace-read-only' },
+            })
+          return jsonResponse(result)
+        }
         if (action === 'panel' || action === 'graph') {
           const target = await resolveTargetSession({ sessionId: args?.sessionId, cwd: args?.cwd })
           const envelope = await dispatchPost(

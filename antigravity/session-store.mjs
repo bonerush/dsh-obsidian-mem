@@ -21,6 +21,8 @@ const MAX_SEEN_PATHS = 512
 const MAX_ACTIVE_WORKSPACES = 64
 const STRING_FIELDS = [
   'recallScope',
+  'captureSeen',
+  'captureWitness',
   'transcriptPath',
   'artifactDirectoryPath',
   'modelName',
@@ -90,6 +92,8 @@ export function emptyConversationState(conversationId, now = Date.now()) {
     seenPaths: [],
     recallState: null,
     recallScope: null,
+    captureSeen: null,
+    captureWitness: null,
     lastUserTurnKey: null,
     lastUserPrompt: null,
     recallOptOut: false,
@@ -269,6 +273,8 @@ export async function updateConversationState({
       next.recallScope = recallScope
       next.recallOptOut = previous.recallOptOut
       next.lastCapturedStepIndex = previous.lastCapturedStepIndex
+      // Remember a stale transcript position across a move, never its grant.
+      next.captureSeen = previous.captureSeen
       if (previous.recallScope === null && previous.cwd === cwd)
         next.transcriptPath = previous.transcriptPath
     }
