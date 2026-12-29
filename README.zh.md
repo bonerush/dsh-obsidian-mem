@@ -2,7 +2,9 @@
 
 > 把每个项目的长期记忆写成 Obsidian 里的纯 Markdown：人可读、可 git、可被任何工具读取。AI 只是写入和维护它的一个适配器。
 
-`3.6.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · 两个运行时依赖（`@deepseek-ai/schemastery`、`yaml`）· Obsidian 可选
+`4.0.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · 两个运行时依赖（`@deepseek-ai/schemastery`、`yaml`）· Obsidian 可选
+
+**4.0 新功能**　多个目录可以共用一个库，无需逐个创建指针。每个库只要[开启一次统一记忆](#unified-memory-preview)，原项目指针仍然有效。跨项目历史联想单独确认后才会开启。
 
 ---
 
