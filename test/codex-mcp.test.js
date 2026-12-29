@@ -523,3 +523,22 @@ test('MCP curation returns the same bounded pending selection as the shared serv
   assert.equal(bounded.result.proposals.pending, MAX_LIST_LIMIT + 2)
   assert.equal(bounded.result.proposals.truncated, true)
 })
+
+test('Codex shows the same memory brain in its composer and plugin list in both themes', () => {
+  const plugin = join(REPO, 'codex', 'marketplace', 'plugins', 'dsh-obsidian-mem')
+  const manifest = JSON.parse(readFileSync(join(plugin, '.codex-plugin/plugin.json'), 'utf8'))
+  assert.equal(manifest.name, 'dsh-obsidian-mem')
+  const ui = manifest.interface
+  assert.equal(ui.composerIcon, ui.logo)
+  const shapes = [ui.logo, ui.logoDark].map((ref) => {
+    assert.match(ref, /^\.\/assets\/brain(?:-dark)?\.svg$/u)
+    const svg = readFileSync(join(plugin, ref), 'utf8')
+    assert.match(svg, /viewBox="0 0 24 24"/u)
+    assert.doesNotMatch(svg, /<script|<image|href=|url\(/iu)
+    return svg.match(/<path d="([^"]+)"/u)[1]
+  })
+  assert.notEqual(ui.logo, ui.logoDark)
+  assert.equal(shapes[0], shapes[1])
+  assert.match(shapes[0], /^M14\.8974 2\.29998C/u)
+  assert.match(readFileSync(join(plugin, 'assets/Brain.LICENSE'), 'utf8'), /Copyright 2025 OpenAI/u)
+})
