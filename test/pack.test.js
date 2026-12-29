@@ -636,3 +636,23 @@ test('the harness peer range opts each measured prerelease tuple in explicitly',
     }
   }
 })
+
+test('host React can use either verified generation without changing the standalone runtime', () => {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
+  const lock = JSON.parse(readFileSync(join(REPO_ROOT, 'package-lock.json'), 'utf8')).packages['']
+  const range = pkg.peerDependencies.react
+  // npm resolves the sidebar's compatible React before omitting optional peers,
+  // even when there is no React install in the consuming profile.
+  for (const version of ['18.2.0', '18.3.1', '19.0.0', '19.3.1'])
+    assert.ok(satisfies(version, range), 'host React ' + version + ' is excluded by ' + range)
+  assert.ok(!satisfies('18.1.0', range) && !satisfies('20.0.0', range))
+  assert.equal(lock.peerDependencies.react, range)
+  assert.equal(pkg.peerDependenciesMeta.react.optional, true)
+  assert.equal(lock.peerDependenciesMeta.react.optional, true)
+  assert.equal(pkg.dependencies.react, undefined)
+  assert.equal(pkg.devDependencies.react, pkg.devDependencies['react-dom'])
+  assert.ok(
+    satisfies(pkg.devDependencies.react, '^18.2.0'),
+    'the local UMD shell stays on React 18',
+  )
+})
