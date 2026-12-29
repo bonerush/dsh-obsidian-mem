@@ -347,10 +347,11 @@ const LAYERS = {
   // ownership and publishes through the L3 transaction engine, never by a direct
   // file write.
   'digest-write': 6,
-  // The one served browser module the panel shell imports at runtime. It has no
-  // repository import (React arrives through createMemoryViews), so its layer is
-  // the browser-entry layer rather than a host layer.
+  // The standalone browser views the panel shell imports at runtime have no
+  // host imports. React is supplied by the active adapter.
   'memory-panel': 1,
+  'memory-surface': 1,
+  'memory-style': 1,
   memory: 5,
   capture: 7,
   hot: 6,
@@ -432,18 +433,21 @@ const BUDGETS = {
   'lib/session-state.js': 250,
   'lib/convention-rotation.js': 200,
   'lib/route-guard.js': 175,
-  'lib/panel-route.js': 750,
+  'lib/panel-route.js': 780,
   'lib/panel-actions.js': 1000,
   'lib/panel-copy.js': 300,
   'lib/appraisal.js': 200,
   'lib/digest.js': 275,
   'lib/digest-write.js': 200,
-  'lib/memory-panel.js': 3250,
+  // Bound scope checks, accessible charts and the responsive area dashboard.
+  'lib/memory-panel.js': 3550,
+  'lib/memory-surface.js': 430,
+  'lib/memory-style.js': 440,
   // Apply scope to verified source bytes before scoring and select aligned CJK evidence.
   'lib/index-db.js': 1750,
   'lib/index-stats.js': 125,
   'lib/index-text.js': 100,
-  'lib/client.js': 1900,
+  'lib/client.js': 1950,
   'lib/settings-route.js': 350,
   'lib/graph-renderer.js': 750,
   'lib/graph-palette.js': 100,
@@ -859,7 +863,10 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // and worker settings before delivery. Separate recall from capture revisions.
 // Reserve the original lines before deciding whether one qualified quote
 // fits. Include whole-note revocation and field conflict checks. 49,020 lines.
-const PROD_JS_BUDGET = 49100
+// Shared panel surfaces, read-only area projection and guarded title lookup.
+// Invalidate stale reads across polls, paging and embedded settings.
+// Measured 50,396 lines after Prettier.
+const PROD_JS_BUDGET = 50400
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

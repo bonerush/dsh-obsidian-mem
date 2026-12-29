@@ -1243,6 +1243,8 @@ test('three-end web panel routes and browser JS shells execute cleanly', async (
       '/obsidian-mem/graph',
       '/obsidian-mem/settings',
       '/obsidian-mem/memory-panel.js',
+      '/obsidian-mem/memory-surface.js',
+      '/obsidian-mem/memory-style.js',
       '/obsidian-mem/graph-worker.js',
     ]) {
       assert.ok(routes.has(expected), `DSH apply() missing route ${expected}`)
@@ -1259,7 +1261,12 @@ test('three-end web panel routes and browser JS shells execute cleanly', async (
     world.onCleanup(() => new Promise((ok) => server.close(ok)))
     const baseUrl = `http://127.0.0.1:${server.address().port}`
 
-    for (const assetPath of ['/obsidian-mem/memory-panel.js', '/obsidian-mem/graph-worker.js']) {
+    for (const assetPath of [
+      '/obsidian-mem/memory-panel.js',
+      '/obsidian-mem/memory-surface.js',
+      '/obsidian-mem/memory-style.js',
+      '/obsidian-mem/graph-worker.js',
+    ]) {
       const res = await fetch(`${baseUrl}${assetPath}`)
       assert.equal(res.status, 200, assetPath)
       assert.ok((await res.text()).length > 100, assetPath)
@@ -1318,6 +1325,8 @@ test('three-end web panel routes and browser JS shells execute cleanly', async (
       '/codex-panel.css',
       '/obsidian-mem/client.js',
       '/obsidian-mem/memory-panel.js',
+      '/obsidian-mem/memory-surface.js',
+      '/obsidian-mem/memory-style.js',
     ]) {
       const res = await fetch(`${origin}${path}`, { headers: { cookie } })
       assert.equal(res.status, 200, path)
@@ -1425,6 +1434,8 @@ test('three-end web panel routes and browser JS shells execute cleanly', async (
       '/preload.js',
       '/obsidian-mem/client.js',
       '/obsidian-mem/memory-panel.js',
+      '/obsidian-mem/memory-surface.js',
+      '/obsidian-mem/memory-style.js',
       '/obsidian-mem/graph-worker.js',
     ]) {
       const res = await fetch(`${started.baseUrl}${assetPath}`)

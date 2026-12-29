@@ -374,10 +374,52 @@
           showSettings
             ? h(
                 'section',
-                { className: 'settings-page' },
-                h(ContextSettings, { zh, changed: () => resetPanel((n) => n + 1) }),
-                h(HookSettings, { zh }),
-                h(settings),
+                { className: 'settings-page codex-config' },
+                h(
+                  'div',
+                  { className: 'settings-body' },
+                  h(
+                    'div',
+                    { className: 'settings-index' },
+                    h('h1', null, zh ? '设置' : 'Settings'),
+                    h(
+                      'nav',
+                      { 'aria-label': zh ? '设置导航' : 'Settings navigation' },
+                      [
+                        ['.codex-context', zh ? '记忆范围' : 'Memory scope'],
+                        ['.codex-hooks:not(.codex-context)', zh ? 'Codex 钩子' : 'Codex hooks'],
+                        ['.mem-options', zh ? '插件配置' : 'Plugin settings'],
+                      ].map(([selector, caption]) =>
+                        h(
+                          'button',
+                          {
+                            key: selector,
+                            type: 'button',
+                            onClick: (event) => {
+                              const section = event.currentTarget
+                                .closest('.settings-body')
+                                .querySelector(selector)
+                              if (!section) return
+                              section.tabIndex = -1
+                              section.focus({ preventScroll: true })
+                              section.scrollIntoView({ block: 'start' })
+                            },
+                          },
+                          caption,
+                          h('span', { 'aria-hidden': true }, '↗'),
+                        ),
+                      ),
+                    ),
+                  ),
+                  h(
+                    'div',
+                    { className: 'settings-stack' },
+                    h(ContextSettings, { zh, changed: () => resetPanel((n) => n + 1) }),
+                    h(HookSettings, { zh }),
+                    h('h2', null, zh ? '插件配置' : 'Plugin settings'),
+                    h(settings),
+                  ),
+                ),
               )
             : null,
         )

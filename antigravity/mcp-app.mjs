@@ -455,10 +455,18 @@ export function createMcpAppController(options) {
         if (action === 'bootstrap') return jsonResponse(await buildBootstrap())
         if (options.workspace && action === 'settings' && args?.payload?.action !== 'read')
           throw new RangeError('Use a local settings panel to change configuration')
-        if (action === 'settings')
-          return jsonResponse(
-            await dispatchPost('/obsidian-mem/settings', args?.payload ?? { action: 'read' }),
+        if (action === 'settings') {
+          const result = await dispatchPost(
+            '/obsidian-mem/settings',
+            args?.payload ?? { action: 'read' },
           )
+          if (options.workspace && result?.ok && result.value?.writable)
+            return jsonResponse({
+              ...result,
+              value: { ...result.value, writable: false, reason: 'workspace-read-only' },
+            })
+          return jsonResponse(result)
+        }
         if (action === 'panel' || action === 'graph') {
           const target = await resolveTargetSession({ sessionId: args?.sessionId, cwd: args?.cwd })
           const envelope = await dispatchPost(

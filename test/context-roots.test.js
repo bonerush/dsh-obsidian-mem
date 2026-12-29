@@ -438,6 +438,15 @@ test('Antigravity uses the same single workspace rule and never accepts a differ
   assert.equal(result.isError, true)
   await client.respond(roots(f.child), true)
   await findsAtlas(client, f.path)
+  const read = await client.call('mem_app_rpc', { action: 'settings', payload: { action: 'read' } })
+  assert.equal(read.structuredContent.ok, true)
+  assert.equal(read.structuredContent.value.writable, false)
+  assert.equal(read.structuredContent.value.reason, 'workspace-read-only')
+  const edit = await client.call('mem_app_rpc', {
+    action: 'settings',
+    payload: { action: 'status' },
+  })
+  assert.equal(edit.isError, true)
   const chosen = await client.call('mem_app_rpc', {
     action: 'read_note',
     cwd: f.peer,
