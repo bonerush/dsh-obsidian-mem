@@ -87,18 +87,9 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const at = (vault, relative) => join(vault, ...relative.split('/'))
 
 /**
- * Make the receipt store's project directory refuse every write, for real.
- *
- * On POSIX a `0500` directory does it. NTFS does not implement those bits — a
- * `chmod 0500` directory here still accepts writes — so on Windows the fixture
- * plants a *dangling junction* where that directory belongs. Below it, `mkdir`
- * and the temporary-file `open` both answer ENOENT, while a pre-flight `readFile`
- * of the receipt path answers ENOENT as well: exactly the pair of outcomes the
- * POSIX fixture produces ("no receipt yet", "store cannot be written").
- *
- * @param {string} dataRoot - throwaway plugin data root.
- * @param {string} vaultRoot - the fixture vault.
- * @returns {Promise<string>} the receipt directory path, for `unblockReceiptStore`.
+ * Fail the receipt store after the idempotency lookup. NTFS ignores the POSIX
+ * write bits. On Windows introduce the dangling link under the lock, since
+ * an existing link must already be rejected by the preflight read.
  */
 async function blockReceiptStore(dataRoot, vaultRoot) {
   const receiptDirectory = join(dataRoot, 'receipts', sha256(await realpath(vaultRoot)), ID_A)
@@ -106,11 +97,13 @@ async function blockReceiptStore(dataRoot, vaultRoot) {
   if (HAS_POSIX_MODES) {
     await mkdir(receiptDirectory, { recursive: true })
     await chmod(receiptDirectory, 0o500)
-    return receiptDirectory
+    return { receiptDirectory }
   }
-  await rm(receiptDirectory, { recursive: true, force: true })
-  await createDirectoryLink(join(dataRoot, 'receipts-unmounted'), receiptDirectory)
-  return receiptDirectory
+  return {
+    receiptDirectory,
+    checkUnderLock: () =>
+      createDirectoryLink(join(dataRoot, 'receipts-unmounted'), receiptDirectory),
+  }
 }
 
 /**
@@ -881,19 +874,42 @@ test(
 // Step 4: a committed transaction rolls forward, even when its receipt store fails
 // ---------------------------------------------------------------------------
 
+test(
+  'a pre-existing linked receipt directory refuses the transaction before publication',
+  {
+    skip: skipWithoutDirectorySymlink(),
+  },
+  async (t) => {
+    const { vault, dataRoot, bindingA } = await fixture(t)
+    const store = join(dataRoot, 'receipts', sha256(await realpath(vault)), ID_A)
+    await mkdir(dirname(store), { recursive: true })
+    await createDirectoryLink(join(dataRoot, 'unavailable'), store)
+    await assert.rejects(
+      runTransaction(bindingA, request(newTransactionId(), { idempotencyKey: 'linked-receipts' }), {
+        dataRoot,
+      }),
+      (error) => error.code === 'receipt-unreadable' && error.cause?.code === 'state-symlink',
+    )
+    assert.equal(await exists(at(vault, NEW_NOTE)), false)
+    assert.equal(await readFile(at(vault, STATUS_NOTE), 'utf8'), STATUS_BEFORE)
+    assert.equal(await exists(at(vault, LOG_RELATIVE_PATH)), false)
+  },
+)
+
 test('a receipt-store failure after the commit point rolls forward, never back', async (t) => {
   if (process.getuid?.() === 0) t.skip('root ignores the read-only receipt directory')
   const { vault, dataRoot, bindingA } = await fixture(t)
-  // A real, deterministic failure: the receipt store's directory exists but may
-  // not be written. The pre-flight lookup still reports "no receipt yet" (ENOENT
-  // inside a searchable directory), so only the post-commit store fails.
-  const receiptDirectory = await blockReceiptStore(dataRoot, vault)
+  const { receiptDirectory, checkUnderLock } = await blockReceiptStore(dataRoot, vault)
 
   const txId = newTransactionId()
   const key = 'store-failure'
-  const receipt = await runTransaction(bindingA, request(txId, { idempotencyKey: key }), {
-    dataRoot,
-  })
+  const receipt = await runTransaction(
+    bindingA,
+    request(txId, { idempotencyKey: key, checkUnderLock }),
+    {
+      dataRoot,
+    },
+  )
 
   // the transaction committed and tells the caller its receipt is not stored yet
   assert.equal(receipt.result.status, 'applied')
@@ -942,17 +958,21 @@ test('a receipt-store failure after the commit point rolls forward, never back',
 test('a delivered notification still keeps the manifest until the receipt is stored', async (t) => {
   if (process.getuid?.() === 0) t.skip('root ignores the read-only receipt directory')
   const { vault, dataRoot, bindingA } = await fixture(t)
-  const receiptDirectory = await blockReceiptStore(dataRoot, vault)
+  const { receiptDirectory, checkUnderLock } = await blockReceiptStore(dataRoot, vault)
 
   const txId = newTransactionId()
   const key = 'delivered-but-unstored'
   const notified = []
-  const receipt = await runTransaction(bindingA, request(txId, { idempotencyKey: key }), {
-    dataRoot,
-    notifyIndex: async (value) => {
-      notified.push(value.txId)
+  const receipt = await runTransaction(
+    bindingA,
+    request(txId, { idempotencyKey: key, checkUnderLock }),
+    {
+      dataRoot,
+      notifyIndex: async (value) => {
+        notified.push(value.txId)
+      },
     },
-  })
+  )
   assert.deepEqual(notified, [txId])
   assert.equal(receipt.result.index, 'notified')
   assert.equal(receipt.result.stored, false)
@@ -1507,7 +1527,7 @@ test('staged lock records are swept only when their owner is gone', async (t) =>
 test('a committed receipt that cannot be stored blocks a same-key retry instead of applying twice', async (t) => {
   if (process.getuid?.() === 0) t.skip('root ignores the read-only receipt directory')
   const { vault, dataRoot, bindingA } = await fixture(t)
-  const receiptDirectory = await blockReceiptStore(dataRoot, vault)
+  const { receiptDirectory, checkUnderLock } = await blockReceiptStore(dataRoot, vault)
 
   const key = 'persistent-store-failure'
   // a transform, not a create: a duplicate here is silent — the registry simply
@@ -1528,7 +1548,7 @@ test('a committed receipt that cannot be stored blocks a same-key retry instead 
     receipt: { action: 'write' },
   })
 
-  const first = await runTransaction(bindingA, tx(), { dataRoot })
+  const first = await runTransaction(bindingA, { ...tx(), checkUnderLock }, { dataRoot })
   assert.equal(first.result.status, 'applied')
   assert.equal(first.result.stored, false, 'the receipt is only in the manifest')
   const registryAfterFirst = await readFile(at(vault, REGISTRY), 'utf8')
