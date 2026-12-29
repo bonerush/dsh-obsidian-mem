@@ -261,6 +261,10 @@ function createVmDomAndReact({ search = '', locale = 'en', fetchImpl } = {}) {
       }
       return [inst.states[idx], setState]
     },
+    useRef(initial) {
+      // Keep one mutable cell across renders. DOM focus itself requires a real browser.
+      return React.useState(() => ({ current: initial }))[0]
+    },
     useEffect(fn, deps) {
       const inst = activeInstance
       const idx = inst.cursor

@@ -129,7 +129,210 @@
           ),
         )
       }
+      function ContextSettings({ zh, changed }) {
+        const [value, setValue] = React.useState(null)
+        const [status, setStatus] = React.useState('loading')
+        const [confirm, setConfirm] = React.useState(false)
+        const recallSwitch = React.useRef(null)
+        const returnFocus = React.useRef(false)
+        const label = (en, cn) => (zh ? cn : en)
+        async function sync(action) {
+          if (confirm) setConfirm(false)
+          if (action || status !== 'loading') setStatus(action ? 'saving' : 'loading')
+          try {
+            const response = await window.fetch(
+              '/codex/context',
+              action
+                ? {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-obsidian-mem-panel': '1' },
+                    body: JSON.stringify({
+                      action,
+                      revision: value.revision,
+                      ...(action === 'enable-history' ? { confirmHistory: true } : {}),
+                    }),
+                  }
+                : { cache: 'no-store' },
+            )
+            if (response.status === 409) return setStatus('reload')
+            const data = await response.json()
+            if (!data.ok || !response.ok) throw Error()
+            setValue(data.value)
+            setStatus(action ? 'saved' : '')
+            if (action) changed()
+          } catch {
+            setStatus('error')
+          }
+        }
+        React.useEffect(() => {
+          void sync()
+        }, [])
+        const busy = !value?.available || !['', 'saved'].includes(status)
+        React.useEffect(() => {
+          if (!confirm && !busy && returnFocus.current) {
+            returnFocus.current = false
+            recallSwitch.current?.focus()
+          }
+        }, [confirm, busy])
+        const button = (caption, onClick, primary = false, autoFocus = false) =>
+          h(
+            'button',
+            { type: 'button', onClick, autoFocus, className: primary ? 'is-primary' : '' },
+            caption,
+          )
+        const toggle = (key, title, detail, on, off) =>
+          h(
+            'label',
+            { className: 'codex-hook-row' },
+            h('span', null, h('strong', null, title), h('small', null, detail)),
+            h('input', {
+              type: 'checkbox',
+              role: 'switch',
+              'aria-label': title,
+              checked: !!value?.[key],
+              disabled: busy || confirm,
+              ref: key === 'history' ? recallSwitch : undefined,
+              onChange: () => {
+                if (key !== 'history' || value.history) return sync(value[key] ? off : on)
+                returnFocus.current = true
+                setStatus('')
+                setConfirm(true)
+              },
+            }),
+          )
+        const messages = {
+          error: label(
+            'Check the vault and local policy, then reload.',
+            '请检查库路径和本机设置，再重新读取。',
+          ),
+          reload: label('Settings changed in another window.', '另一窗口修改了设置，请重新读取。'),
+          loading: label('Loading…', '正在读取…'),
+          saving: label('Saving…', '正在保存…'),
+          saved: label('Saved for this vault on this device', '本机已保存这座库的设置'),
+        }
+        const reason = {
+          'local-map': label('Local mapping', '本机映射'),
+          'legacy-pointer': label('Original project', '沿用已有指针'),
+          worktree: label('Git worktree', 'Git 工作树'),
+          personal: label('Personal notes', '个人笔记'),
+          git: label('New Git repository', '首次写入时识别仓库'),
+          blocked: label('Cannot verify this folder', '当前目录暂时无法核验'),
+        }[value?.source]
+        return h(
+          'section',
+          {
+            className: 'codex-hooks codex-context',
+            'aria-label': label('Memory scope', '记忆范围'),
+          },
+          toggle(
+            'enabled',
+            label('Unified memory · preview', '统一记忆 · 预览'),
+            label(
+              'Use this vault in new folders and keep existing pointers and notes. Turning this off or downgrading removes private note and project restrictions. To stop recommendations only, turn off recall below.',
+              '新目录直接用这座库，已有指针和笔记原样保留。关闭统一记忆或换回旧版后，私密与排除限制不再适用。只想停用联想请关闭下方的历史跨项目联想。',
+            ),
+            'enable',
+            'disable',
+          ),
+          value &&
+            h(
+              'div',
+              { className: 'codex-hook-foot' },
+              h('span', null, value.vault),
+              value.available
+                ? h('span', null, [value.project, value.folder, reason].filter(Boolean).join(' · '))
+                : h(
+                    'span',
+                    null,
+                    label('Choose an existing vault first.', '请先选一个已存在的库。'),
+                  ),
+            ),
+          value?.enabled &&
+            h(
+              React.Fragment,
+              null,
+              toggle(
+                'history',
+                label('Recall across projects', '历史跨项目联想'),
+                label(
+                  'Suggest relevant lessons and decisions. Keep rules and tasks local.',
+                  '参考其他项目的相关踩坑和已采纳决策。待办和约定留在原处。',
+                ),
+                'enable-history',
+                'disable-history',
+              ),
+              confirm &&
+                h(
+                  'div',
+                  {
+                    className: 'codex-consent',
+                    role: 'group',
+                    onKeyDown: (event) => {
+                      if (event.key === 'Escape') setConfirm(false)
+                    },
+                    'aria-label': label('Confirm sharing', '确认联想范围'),
+                  },
+                  h(
+                    'strong',
+                    null,
+                    label(
+                      'Allow references throughout this vault?',
+                      '允许在这座库中跨项目引用历史吗？',
+                    ),
+                  ),
+                  h(
+                    'p',
+                    null,
+                    label(
+                      'This covers past and future eligible notes in every folder on this device. Excluded projects and private notes stay out. Excerpts may reach the current model. Turn it off here at any time.',
+                      '本机使用这座库的所有目录共用这次选择，适用于已有和未来符合条件的记录。排除项目和私密笔记不会参与。摘录可能随对话发送给当前模型，可随时在这里关闭。',
+                    ),
+                  ),
+                  h(
+                    'div',
+                    null,
+                    button(label('Not now', '暂不开启'), () => setConfirm(false), false, true),
+                    button(
+                      label('Allow for this vault', '允许此库联想'),
+                      () => sync('enable-history'),
+                      true,
+                    ),
+                  ),
+                ),
+              value.canExclude &&
+                toggle(
+                  'excluded',
+                  label('Isolate this project', '隔离当前项目'),
+                  label(
+                    'Keep this project out of cross-project reads in unified mode.',
+                    '统一模式下，阻止本项目与其他项目互相读取。',
+                  ),
+                  'exclude',
+                  'include',
+                ),
+              toggle(
+                'capture',
+                label('Capture in new folders', '自动记录新目录'),
+                label(
+                  'Allow eligible new locations to use existing capture and model settings.',
+                  '允许符合条件的新目录沿用已配置的自动采集和模型服务。仅手动保存时可保持关闭。',
+                ),
+                'enable-capture',
+                'disable-capture',
+              ),
+            ),
+          status &&
+            h(
+              'div',
+              { className: 'codex-hook-foot', role: 'status' },
+              messages[status],
+              ['reload', 'error'].includes(status) &&
+                button(label('Reload', '重新读取'), () => sync()),
+            ),
+        )
+      }
       function App() {
+        const [revision, resetPanel] = React.useState(0)
         const [showSettings, setShowSettings] = React.useState(false)
         const [locale, setLocale] = React.useState(() => {
           try {
@@ -162,10 +365,20 @@
           h(
             'section',
             { className: 'memory-page', hidden: showSettings },
-            h(panel, { scope: { sessionId: 'codex-panel' }, visible: !showSettings }),
+            h(panel, {
+              key: revision,
+              scope: { sessionId: 'codex-panel' },
+              visible: !showSettings,
+            }),
           ),
           showSettings
-            ? h('section', { className: 'settings-page' }, h(HookSettings, { zh }), h(settings))
+            ? h(
+                'section',
+                { className: 'settings-page' },
+                h(ContextSettings, { zh, changed: () => resetPanel((n) => n + 1) }),
+                h(HookSettings, { zh }),
+                h(settings),
+              )
             : null,
         )
       }

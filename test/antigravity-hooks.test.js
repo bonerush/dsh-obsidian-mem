@@ -686,3 +686,253 @@ test('an interrupted queue write leaves the Antigravity turn retryable and repla
     await env.cleanup()
   }
 })
+
+test('unified Antigravity sessions can use a plain subject and clear the old area on switch', async (t) => {
+  const { updateMemoryPolicy } = await import('../lib/context-policy.js')
+  const env = await makeHooksEnv()
+  t.after(env.cleanup)
+  const { dataRoot, dshHome, home, vaultRoot } = env
+  const cwd = join(home, 'library')
+  await fs.mkdir(cwd)
+  await updateMemoryPolicy({ dataRoot, home, vaultRoot, action: 'enable' })
+  const memory = await openMemory({ cwd, dshHome, home })
+  t.after(() => memory.services.close())
+  await memory.services.log({ text: 'Antigravity scope experiment', section: 'hot' })
+  const hook = (input) =>
+    runHook(
+      { hookEventName: 'SessionStart', conversationId: 'shared', ...input },
+      { dataRoot, dshHome, home, out: { write() {} }, err: { write() {} }, wakeWorker: false },
+    )
+  assert.match(JSON.stringify(await hook({ cwd })), /Antigravity scope experiment/u)
+  assert.deepEqual(await hook({ workspacePaths: [cwd, env.unboundGit] }), {})
+  assert.doesNotMatch(
+    JSON.stringify(await hook({ cwd: env.unboundGit })),
+    /Antigravity scope|pointer|绑定/u,
+  )
+  assert.match(JSON.stringify(await hook({ cwd })), /Antigravity scope experiment/u)
+  assert.deepEqual(
+    await hook({ hookEventName: 'PreInvocation', cwd, lastUserInput: '不要查记忆。' }),
+    {},
+  )
+})
+
+test('unified Antigravity Stop admits only a witnessed turn in the original subject', async (t) => {
+  const { updateMemoryPolicy } = await import('../lib/context-policy.js')
+  const env = await makeHooksEnv()
+  t.after(env.cleanup)
+  const { dataRoot, dshHome, home, vaultRoot, transcriptPath, boundProject } = env
+  await updateMemoryPolicy({ dataRoot, home, vaultRoot, action: 'enable' })
+  const turn = (step_index, text) => [
+    { step_index, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', content: text },
+    {
+      step_index: step_index + 1,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      content: 'Ready.',
+    },
+  ]
+  const ask = 'Preserve validated export options'
+  await fs.writeFile(
+    transcriptPath,
+    [...turn(0, 'OLDER_UNRELATED'), ...turn(2, ask)].map((x) => JSON.stringify(x)).join('\n') +
+      '\n',
+  )
+  const hook = (event, extra = {}) =>
+    runHook(
+      {
+        hookEventName: event,
+        conversationId: 'episode',
+        cwd: boundProject,
+        transcriptPath,
+        ...extra,
+      },
+      { dataRoot, dshHome, home, out: { write() {} }, err: { write() {} }, wakeWorker: false },
+    )
+  const stop = { terminationReason: 'NO_TOOL_CALL' }
+  await hook('Stop', stop)
+  assert.equal((await readPendingJobs(queueRootFor(dataRoot))).jobs.length, 0)
+  await hook('PreInvocation', { lastUserInput: ask })
+  await hook('Stop', stop)
+  const pending = await readPendingJobs(queueRootFor(dataRoot))
+  assert.equal(pending.jobs.length, 1)
+  const [job] = pending.jobs
+  assert.equal(job.schema, 2)
+  assert.match(job.safeInput, /validated export/u)
+  assert.doesNotMatch(job.safeInput, /OLDER_UNRELATED/u)
+})
+
+async function captureSubjects(t, mode = 'automatic') {
+  const { updateMemoryPolicy } = await import('../lib/context-policy.js')
+  const env = await makeHooksEnv()
+  const prev = process.env.OBSIDIAN_MEM_RECALL_MODE
+  process.env.OBSIDIAN_MEM_RECALL_MODE = mode
+  t.after(async () => {
+    if (prev === undefined) delete process.env.OBSIDIAN_MEM_RECALL_MODE
+    else process.env.OBSIDIAN_MEM_RECALL_MODE = prev
+    await env.cleanup()
+  })
+  const { dataRoot, dshHome, home, vaultRoot, transcriptPath } = env
+  const a = join(home, 'left'),
+    b = join(home, 'right')
+  for (const p of [a, b]) await fs.mkdir(p)
+  for (const action of ['enable', 'enable-capture'])
+    await updateMemoryPolicy({ dataRoot, home, vaultRoot, action })
+  const hook = (cwd, hookEventName, extra = {}, conversationId = 'move') =>
+    runHook(
+      { hookEventName, cwd, conversationId, transcriptPath, ...extra },
+      { dataRoot, dshHome, home, out: { write() {} }, err: { write() {} }, wakeWorker: false },
+    )
+  const rows = []
+  const add = async (type, content, status = 'DONE') => {
+    const row = {
+      type,
+      step_index: rows.length,
+      source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : 'MODEL',
+      status,
+      content,
+    }
+    rows.push(row)
+    await fs.appendFile(transcriptPath, JSON.stringify(row) + '\n')
+  }
+  return {
+    ...env,
+    a,
+    b,
+    add,
+    pre: (cwd, lastUserInput, id) => hook(cwd, 'PreInvocation', { lastUserInput }, id),
+    stop: (cwd, id) => hook(cwd, 'Stop', { terminationReason: 'NO_TOOL_CALL' }, id),
+    state: () => readConversationState({ dataRoot, conversationId: 'move' }),
+    jobs: async () => (await readPendingJobs(queueRootFor(dataRoot))).jobs,
+  }
+}
+
+for (const mode of ['automatic', 'autonomous']) {
+  test('Antigravity binds a repeated prompt to its exact complete turn in ' + mode, async (t) => {
+    const w = await captureSubjects(t, mode),
+      ask = 'Use consistent document headings.'
+    await w.add('USER_INPUT', ask)
+    await w.add('PLANNER_RESPONSE', 'BELONGS_TO_A')
+    await w.pre(w.a, ask)
+    await w.add('USER_INPUT', ask)
+    await w.pre(w.b, ask)
+    await w.stop(w.b)
+    assert.equal((await w.jobs()).length, 0)
+    assert.equal((await w.state()).lastCapturedStepIndex, -1)
+    await w.add('PLANNER_RESPONSE', 'BELONGS_TO_B')
+    await w.stop(w.b)
+    const jobs = await w.jobs()
+    assert.equal(jobs.length, 1)
+    assert.equal(jobs[0].fromSeq, 300)
+    assert.match(jobs[0].safeInput, /BELONGS_TO_B/u)
+    assert.doesNotMatch(jobs[0].safeInput, /BELONGS_TO_A/u)
+    if (mode === 'autonomous') assert.equal((await w.state()).lastUserPrompt, null)
+  })
+}
+test('Antigravity never adopts a previous workspace turn when the transcript lags', async (t) => {
+  const w = await captureSubjects(t)
+  const ask = 'Remember my document preferences.'
+  await w.add('USER_INPUT', ask)
+  await w.add('PLANNER_RESPONSE', 'ORIGINAL_SUBJECT')
+  await w.pre(w.a, ask)
+  await w.pre(w.b, ask)
+  await w.stop(w.b)
+  assert.equal((await w.jobs()).length, 0)
+  await w.add('USER_INPUT', ask)
+  await w.pre(w.b, ask)
+  await w.add('PLANNER_RESPONSE', 'still in progress', 'RUNNING')
+  await w.stop(w.b)
+  assert.equal((await w.jobs()).length, 0)
+  await w.add('PLANNER_RESPONSE', 'completed')
+  await w.stop(w.b)
+  assert.equal((await w.jobs()).length, 1)
+})
+for (const kind of ['detached', 'panel']) {
+  test(
+    'Antigravity ' + kind + ' pauses an active batch when its capture setting changes',
+    async (t) => {
+      const { createServer } = await import('node:http')
+      const { once } = await import('node:events')
+      const { setTimeout: delay } = await import('node:timers/promises')
+      const w = await captureSubjects(t),
+        { home, dshHome, dataRoot, vaultRoot } = w
+      const requests = []
+      const server = createServer(async (req, res) => {
+        let body = ''
+        for await (const chunk of req) body += chunk
+        requests.push(body)
+        await configure(false)
+        const data = JSON.stringify({
+          choices: [{ index: 0, delta: { content: '{"items":[]}' }, finish_reason: 'stop' }],
+        })
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.end('data: ' + data + '\n\ndata: [DONE]\n\n')
+      })
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      const configure = (autoCapture) =>
+        saveAntigravityConfig({
+          dataRoot,
+          config: {
+            enabled: true,
+            vaultPath: vaultRoot,
+            autoCapture,
+            autoCurate: false,
+            captureIdleMs: 1000,
+            distill: {
+              provider: 'fixture',
+              model: 'test',
+              transport: 'http',
+              endpoint: 'http://127.0.0.1:' + server.address().port,
+            },
+          },
+        })
+      let runtime
+      try {
+        await configure(true)
+        for (const [id, cwd] of [
+          ['left', w.a],
+          ['right', w.b],
+        ]) {
+          const ask = 'Record a preference for ' + id
+          await w.add('USER_INPUT', ask)
+          await w.add('PLANNER_RESPONSE', 'The preference is recorded.')
+          await w.pre(cwd, ask, id)
+          await w.stop(cwd, id)
+        }
+        assert.equal((await w.jobs()).length, 2)
+        if (kind === 'detached') {
+          const { drainAntigravityQueue } = await import('../antigravity/worker.mjs')
+          await drainAntigravityQueue({ home, dshHome, dataRoot, debounceMs: 0, maxPasses: 1 })
+        } else {
+          const { createPanelRuntime } = await import('../antigravity/panel-host.mjs')
+          runtime = await createPanelRuntime({
+            home,
+            dshHome,
+            dataRoot,
+            now: () => Date.now() + 60000,
+          })
+          const until = Date.now() + 10000
+          while (
+            Date.now() < until &&
+            (await w.jobs()).some((j) => j.deferredReason !== 'capture-policy-changed')
+          )
+            await delay(30)
+        }
+        assert.equal(requests.length, 1)
+        const pending = await w.jobs()
+        assert.equal(pending.length, 2)
+        assert.ok(
+          pending.every((j) => j.deferredReason === 'capture-policy-changed' && j.attempts === 0),
+        )
+      } finally {
+        try {
+          await runtime?.close()
+        } finally {
+          server.closeAllConnections()
+          await new Promise((r) => server.close(r))
+        }
+      }
+    },
+  )
+}

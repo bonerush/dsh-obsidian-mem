@@ -112,6 +112,7 @@ export async function tryAcquirePidLock(
  *   debounceMs?: number,
  *   now?: () => number,
  *   warn?: (message: string) => void,
+ *   captureAllowed?: () => Promise<boolean>,
  *   onAfterPass?: () => Promise<void>,
  * }} options
  * @returns {Promise<{ran: true, completed: number, failed: number, passes: number}>}
@@ -162,6 +163,7 @@ export async function runWorkerDrainLoop(options) {
       dataRoot,
       config,
       llm,
+      captureAllowed: options.captureAllowed,
       index: (binding) => services.indexForBinding(binding),
       home,
       now,
@@ -172,7 +174,7 @@ export async function runWorkerDrainLoop(options) {
     })
     completed += pass.completed ?? 0
     failed += pass.failed ?? 0
-    if (curationBatch.size > 0) {
+    if (curationBatch.size > 0 && (!options.captureAllowed || (await options.captureAllowed()))) {
       const curationRunner = createAutoCurationRunner({
         config,
         dataRoot,

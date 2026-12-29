@@ -103,6 +103,7 @@ function baseManifest() {
     version: '0.1.0',
     main: 'lib/index.js',
     bin: {
+      'dsh-obsidian-mem-context': './lib/context-cli.js',
       'dsh-obsidian-mem-diagnose': './lib/diagnose-cli.js',
       'dsh-obsidian-mem-review': './lib/curation-cli.js',
     },
@@ -146,6 +147,7 @@ function verify(t, options = {}) {
   const omit = new Set(options.omit ?? [])
   const assets = {
     'lib/index.js': "export const name = 'obsidian-mem'\n",
+    'lib/context-cli.js': "#!/usr/bin/env node\nprocess.stdout.write('context fixture')\n",
     'lib/diagnose-cli.js': "#!/usr/bin/env node\nprocess.stdout.write('diagnose fixture')\n",
     'lib/curation-cli.js': "#!/usr/bin/env node\nprocess.stdout.write('review fixture')\n",
     'lib/client.js': '// browser fixture\n',
@@ -216,6 +218,17 @@ test('the referenced protocol must exist in the manifest, working tree and archi
   }
   const entries = archiveListing().filter((file) => file !== 'package/' + path)
   assert.ok(verifyTarballEntries(entries, LISTED_LIB).some((message) => message.includes(path)))
+})
+
+test('the context command ships at its declared path', (t) => {
+  const missing = verify(t, { omit: ['lib/context-cli.js'] })
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stdout + missing.stderr, /lib\/context-cli\.js/)
+  const pkg = baseManifest()
+  delete pkg.bin['dsh-obsidian-mem-context']
+  const dropped = verify(t, { pkg })
+  assert.notEqual(dropped.status, 0)
+  assert.match(dropped.stdout + dropped.stderr, /dsh-obsidian-mem-context/)
 })
 
 test('the diagnostic command must be present at the declared bin target', (t) => {

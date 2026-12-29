@@ -142,10 +142,36 @@ async function deliveryContextFor(memory, cwd, opts) {
 /** Compose brief or bind hint for `cwd`, or `null` when quiet. @param {string} cwd @param {Function} openFn @param {Function} [onCurated] @param {object} [options] @returns {Promise<string|null>} */
 export async function briefFor(cwd, openFn, onCurated, options = {}) {
   const memory = openFn({ cwd })
+  let check
   try {
     if (memory.config?.enabled === false) return null
     if (memory.config?.distill?.transport === 'http') wakeWorker(cwd)
     const guideOnly = options.guideOnly === true
+    const selection = await memory.services.selectionFor?.(cwd)
+    check = selection?.check
+    if (selection) {
+      if (
+        options.maintenanceOnly ||
+        memory.config?.injectBrief === false ||
+        selection.context.kind === 'blocked'
+      )
+        return null
+      if (guideOnly) {
+        const home = codexHome()
+        if (
+          !fitsBriefBudget(RECALL_GUIDE, memory.config) ||
+          (await hasProjectGuide(home, home)) ||
+          (await hasProjectGuide(selection.context.root ?? cwd, cwd))
+        )
+          return null
+        return RECALL_GUIDE
+      }
+      const value = await memory.services.brief({})
+      await selection.check()
+      return value.coverage?.shown > 0 && fitsBriefBudget(value.text, memory.config)
+        ? value.text
+        : null
+    }
     const delivery = guideOnly
       ? null
       : await deliveryContextFor(memory, cwd, options).catch(() => null)
@@ -205,6 +231,7 @@ export async function briefFor(cwd, openFn, onCurated, options = {}) {
       : null
   } finally {
     await memory.services.close?.()
+    await check?.()
   }
 }
 

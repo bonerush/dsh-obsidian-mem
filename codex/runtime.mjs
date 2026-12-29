@@ -75,7 +75,8 @@ function savePrivateJson(target, value) {
   }
 }
 
-export function openMemory(options = {}) {
+/** Resolve exactly the settings used by hooks and MCP, without opening a workspace. */
+export function runtimeSettings(options = {}) {
   const home = options.home ?? homedir()
   const cwd = options.cwd ?? process.env.OBSIDIAN_MEM_CWD ?? process.cwd()
   const dataRoot = resolveDataRoot(options.dshHome ?? process.env.DSH_HOME ?? undefined)
@@ -89,6 +90,11 @@ export function openMemory(options = {}) {
       ? {}
       : { bindHint: !/^(?:0|false)$/i.test(String(rawBindHint).trim()) }),
   })
+  return { config, dataRoot, home, cwd }
+}
+
+export function openMemory(options = {}) {
+  const { config, dataRoot, home, cwd } = runtimeSettings(options)
   const vaultPathKey = config.vaultPath.startsWith('~/')
     ? resolve(home, config.vaultPath.slice(2))
     : resolve(config.vaultPath)

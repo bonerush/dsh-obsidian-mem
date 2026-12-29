@@ -7,6 +7,10 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { isMainEntry } from '../adapters/panel-shell.mjs'
 import { buildBrief } from '../lib/brief.js'
 import { enqueueTurn } from '../lib/capture.js'
+import { resolveCaptureBinding } from '../lib/context-capture.js'
+import { readMemoryPolicy } from '../lib/context-policy.js'
+import { memorySelection } from '../lib/context-runtime.js'
+import { captureDirectory, isInside } from '../lib/paths.js'
 import { readCurationView } from '../lib/curation-view.js'
 import { requestIntent } from '../lib/recall-cues.js'
 import { hookRecall } from '../lib/recall-policy.js'
@@ -132,6 +136,16 @@ async function maybePlanSessionBrief(memory, ctx, state, turn, messages) {
     { config, dataRoot, diagnostics, services } = memory
   /** @type {Record<string, any>} */
   const changed = {}
+  if (ctx.selection) {
+    if (ctx.policy.brief && config.injectBrief !== false && !state.briefInjected) {
+      const brief = await services.brief({}, undefined, execCtx(conversationId, ctx.cwd))
+      if (brief.coverage?.shown > 0) {
+        messages.push(brief.text)
+        changed.briefInjected = true
+      }
+    }
+    return { changed, attachedBrief: !!changed.briefInjected }
+  }
   if (!bindingResolution) return { changed, attachedBrief: false }
   if (bindingResolution.kind === 'bound') {
     if (!state.curationRan && config.autoCurate !== false) {
@@ -202,6 +216,45 @@ async function maybePlanSessionBrief(memory, ctx, state, turn, messages) {
   return { changed: { ...changed, ...done.patch }, attachedBrief: done.attached }
 }
 
+// A transcript position alone can be stale after a workspace switch. A
+// prompt alone can repeat verbatim. Keep the pair without storing new prose.
+function capturePosition(ctx, steps, path) {
+  const last = steps.findLast((s) => s?.type === 'USER_INPUT' && s.source !== 'SYSTEM')
+  const prompt = extractUserRequest(last?.content)
+  if (!prompt || !nonEmpty(path)) return null
+  const seen = sha256Hex(
+    JSON.stringify([resolveMaybeSymlink(path), latestUserTurnKey(steps), prompt]),
+  )
+  const physical = captureDirectory(ctx.cwd)
+  if (!physical) return null
+  return {
+    seen,
+    prompt,
+    witness: sha256Hex(JSON.stringify([seen, physical, ctx.state.recallScope])),
+  }
+}
+
+async function witnessTurn(ctx, steps, path, request) {
+  const position = capturePosition(ctx, steps, path)
+  const { dataRoot, conversationId, state } = ctx
+  await updateConversationState({
+    dataRoot,
+    conversationId,
+    update: (cur) => {
+      if (cur.recallScope !== state.recallScope) return null
+      const match =
+        position &&
+        request === position.prompt &&
+        (position.seen !== cur.captureSeen || position.witness === cur.captureWitness)
+      return {
+        ...cur,
+        captureSeen: position?.seen ?? cur.captureSeen,
+        captureWitness: match ? position.witness : null,
+      }
+    },
+  })
+}
+
 async function handlePreInvocation(ctx) {
   const { input, bindingResolution, state, conversationId, cwd, policy } = ctx
   const rawPrompt = typeof input.lastUserInput === 'string' ? input.lastUserInput : '',
@@ -212,15 +265,24 @@ async function handlePreInvocation(ctx) {
     intent.refused ||
     (state.recallOptOut && (!intent.hasRequest || looksInjected(cleanPrompt)))
   ) {
-    if (!state.recallOptOut)
+    if (!state.recallOptOut || state.captureWitness)
       await patchState(ctx, {
         recallOptOut: true,
+        captureWitness: null,
         lastUserPrompt: null,
         pendingFailureHint: null,
         failureStreak: null,
       })
     return {}
   }
+  const observe =
+    ctx.sharing.generation > 0 && ctx.config.autoCapture !== false && conversationId && cleanPrompt
+  const path = input.transcriptPath ?? (observe ? state.transcriptPath : null)
+  const steps =
+    (policy.search || observe) && nonEmpty(path)
+      ? await readAntigravityTranscript(path).catch(() => [])
+      : []
+  if (observe) await witnessTurn(ctx, steps, path, cleanPrompt)
   if (!policy.search) {
     if (
       !state.curationRan &&
@@ -233,9 +295,6 @@ async function handlePreInvocation(ctx) {
   const memory = await ctx.ensureOpen()
   const { config, dataRoot, diagnostics, services } = memory,
     working = { ...state }
-  const steps = nonEmpty(input.transcriptPath)
-    ? await readAntigravityTranscript(input.transcriptPath).catch(() => [])
-    : []
   const briefStatus = transcriptBriefStatus(steps)
   /** @type {Record<string, any>} */
   const stateUpdate = { recallOptOut: false }
@@ -271,7 +330,7 @@ async function handlePreInvocation(ctx) {
   const briefPlan = await maybePlanSessionBrief(memory, ctx, working, nextTurn, messages)
   Object.assign(stateUpdate, briefPlan.changed)
   let recallInjected = false
-  if (bindingResolution?.kind === 'bound' && isNewTurn) {
+  if ((ctx.selection || bindingResolution?.kind === 'bound') && isNewTurn) {
     const exec = execCtx(conversationId, cwd)
     const recallSeen = new Set(working.seenPaths)
     hydrateRecallTracker(recallSeen, working.recallState)
@@ -416,25 +475,35 @@ async function handleStop(ctx) {
     cwd,
     io,
   } = ctx
-  if (
-    input.terminationReason !== 'NO_TOOL_CALL' ||
-    config.autoCapture === false ||
-    bindingResolution?.kind !== 'bound'
-  )
-    return {}
+  if (input.terminationReason !== 'NO_TOOL_CALL' || config.autoCapture === false) return {}
+  const verified = ctx.sharing.generation > 0
+  if (verified && (!conversationId || !state.captureWitness)) return {}
+  const observedDirectory = captureDirectory(cwd)
   const tPath = input.transcriptPath ?? state.transcriptPath
   if (!nonEmpty(tPath)) return {}
   const steps = await readAntigravityTranscript(tPath).catch(() => [])
   if (steps.length === 0) return {}
+  if (verified && capturePosition(ctx, steps, tPath)?.witness !== state.captureWitness) return {}
   const { session, turnEnds, highestStepIndex } = toDshSession({
     conversationId: conversationId ?? 'antigravity-session',
     cwd,
     steps,
     afterStepIndex: state.lastCapturedStepIndex,
-    forceCompleteLastTurn: true,
+    forceCompleteLastTurn: !verified,
+    latestTurnOnly: verified,
     routeModel: typeof input.modelName === 'string' ? input.modelName : state.modelName,
   })
   if (turnEnds.length === 0) return {}
+  await ctx.selection?.check()
+  const binding = await resolveCaptureBinding({
+    cwd,
+    observedDirectory,
+    vaultRoot: config.vaultPath,
+    home,
+    dataRoot,
+    resolveBinding: async () => bindingResolution,
+  })
+  if (!binding) return {}
   const queueRoot = queueRootFor(dataRoot)
   let enqueued = 0
   // Only a completed batch can advance the transcript cursor. The queue
@@ -442,7 +511,7 @@ async function handleStop(ctx) {
   let completed = true
   for (const event of turnEnds) {
     try {
-      if (await enqueueTurn({ session, event, binding: bindingResolution, queueRoot, config }))
+      if (await enqueueTurn({ session, event, binding, queueRoot, config, coalesce: !verified }))
         enqueued++
     } catch {
       completed = false
@@ -490,6 +559,7 @@ export async function runHook(rawInput, io = {}) {
   let response = {}
   /** @type {any} */
   let memory = null
+  let selection = null
   try {
     const input =
       typeof rawInput === 'string' ? (rawInput.trim() === '' ? {} : JSON.parse(rawInput)) : rawInput
@@ -499,22 +569,46 @@ export async function runHook(rawInput, io = {}) {
     }
     const dshHome = io.dshHome ?? process.env.DSH_HOME ?? join(home, '.dsh')
     const dataRoot = io.dataRoot ?? join(dshHome, 'data', 'obsidian-mem')
-    const conversationId = nonEmpty(input.conversationId),
-      cwd = await resolveTargetCwd(input, dataRoot)
-    const { config } = await loadAntigravityConfig({ dshHome, dataRoot, profile: io.profile })
+    const conversationId = nonEmpty(input.conversationId)
+    const { config } = await loadAntigravityConfig({ home, dshHome, dataRoot, profile: io.profile })
     if (config.enabled === false) {
       out.write('{}\n')
       return {}
     }
     applyRetrievalCredentialEnv(config, { dshHome, home })
-    const bindingResolution = await resolveBinding({
-      cwd,
-      vaultRoot: config.vaultPath,
-      mode: 'show',
-      home,
-    }).catch(() => null)
-    const recallScope =
-      bindingResolution?.kind === 'bound'
+    const sharing = await readMemoryPolicy({ dataRoot, home, vaultRoot: config.vaultPath })
+    const roots = Array.isArray(input.workspacePaths) ? input.workspacePaths : []
+    const cwd = sharing.enabled
+      ? (nonEmpty(input.cwd) ?? (roots.length === 1 ? nonEmpty(roots[0]) : null))
+      : await resolveTargetCwd(input, dataRoot)
+    if (sharing.enabled) {
+      if (
+        !cwd ||
+        !isAbsolute(cwd) ||
+        roots.some((r) => typeof r !== 'string' || !isAbsolute(r)) ||
+        (roots.length &&
+          !roots.some((r) => isInside(resolveMaybeSymlink(cwd), resolveMaybeSymlink(r))))
+      )
+        throw new Error('Workspace is ambiguous')
+      selection = await memorySelection({ config, dataRoot, home }, cwd)
+      if (
+        !selection ||
+        selection.context.kind === 'blocked' ||
+        selection.policy.generation !== sharing.generation
+      )
+        throw new Error('Workspace could not be verified')
+    }
+    const bindingResolution = selection
+      ? null
+      : await resolveBinding({
+          cwd,
+          vaultRoot: config.vaultPath,
+          mode: 'show',
+          home,
+        }).catch(() => null)
+    const recallScope = selection
+      ? sha256Hex(selection.key)
+      : bindingResolution?.kind === 'bound'
         ? sha256Hex(JSON.stringify([bindingResolution.vaultRoot, bindingResolution.projectId]))
         : 'unbound'
     const state =
@@ -540,6 +634,8 @@ export async function runHook(rawInput, io = {}) {
     const handler = HOOK_HANDLERS[input.hookEventName]
     if (handler) {
       response = await handler({
+        selection,
+        sharing,
         policy,
         input,
         config,
@@ -568,6 +664,10 @@ export async function runHook(rawInput, io = {}) {
     await memory?.flushActivity?.().catch(() => {})
     await memory?.services?.close?.().catch(() => {})
   }
+  if (selection)
+    await selection.check().catch(() => {
+      response = {}
+    })
   out.write(`${JSON.stringify(response)}\n`)
   return response
 }

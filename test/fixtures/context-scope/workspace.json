@@ -1,0 +1,897 @@
+{
+  "notes": [
+    [
+      "a",
+      "root",
+      "convention",
+      "仓库合并要求",
+      "提交代码时，版本分支只允许显式合并提交。"
+    ],
+    [
+      "b",
+      "self",
+      "doc",
+      "导入脚本跟进",
+      "本周导入脚本只差校验分页游标，剩余步骤是重跑对账。"
+    ],
+    [
+      "c",
+      "sibling",
+      "doc",
+      "导入脚本跟进",
+      "本周导入脚本只差显示错误提示，剩余步骤是制作按钮。"
+    ],
+    [
+      "d",
+      "other",
+      "convention",
+      "仓库合并要求",
+      "提交代码时，合并要求是把分支压成一个提交。"
+    ],
+    [
+      "e",
+      "other",
+      "gotcha",
+      "SQLite FTS5 模块缺失",
+      "SQLite 能正常加载也可能没有 FTS5，建虚拟表时报 no such module，先用临时库探测能力。"
+    ],
+    [
+      "f",
+      "other",
+      "decision",
+      "选用 SQLite 的原因",
+      "当初选用 SQLite 是因为已有本地文件事务，需要离线全文检索。",
+      "accepted"
+    ],
+    [
+      "g",
+      "other",
+      "gotcha",
+      "SQLite FTS5 模块缺失",
+      "报 no such module 可以全量迁移外部数据库，旧处理方式已经被替代。",
+      "superseded"
+    ],
+    [
+      "h",
+      "private",
+      "gotcha",
+      "SQLite FTS5 模块缺失",
+      "SQLite FTS5 no such module，私有客户 H 连接记录。"
+    ],
+    [
+      "i",
+      "shared",
+      "method",
+      "固定随机种子",
+      "对照实验先固定随机种子，再使用完全相同的原始输入。"
+    ],
+    [
+      "j",
+      "other",
+      "gotcha",
+      "窗口切换丢失焦点",
+      "桌面窗口切换丢失焦点，初步判断是插件锁定了输入。",
+      "provisional"
+    ],
+    [
+      "k",
+      "other",
+      "session-log",
+      "工作区登录令牌刷新",
+      "登录令牌刷新失败发生在上周的工作区。"
+    ],
+    [
+      "l",
+      "other",
+      "gotcha",
+      "网络续传断点丢失",
+      "网络续传断点丢失，指定保存目录。",
+      "active",
+      "private"
+    ],
+    [
+      "m",
+      "self",
+      "gotcha",
+      "HTTP 幂等重试",
+      "HTTP 网关超时的重试使用同一个请求号，后端会返回首次写入的收据。"
+    ],
+    [
+      "n",
+      "sibling",
+      "convention",
+      "HTTP 重试次数",
+      "HTTP 网关超时的重试次数设为五次。"
+    ],
+    [
+      "o",
+      "other",
+      "gotcha",
+      "磁盘写满后恢复队列",
+      "磁盘写满后恢复队列，应先回放事务，再处理待写任务。"
+    ],
+    [
+      "p",
+      "other",
+      "convention",
+      "容器部署规则",
+      "容器部署前必须执行所有环境的删除任务。"
+    ],
+    [
+      "q",
+      "personal",
+      "doc",
+      "色彩访谈笔记",
+      "论文色彩访谈下一步是汇总低对比度屏幕样本。"
+    ],
+    [
+      "r",
+      "neighbor",
+      "doc",
+      "色彩访谈笔记",
+      "产品色彩访谈下一步是审核宣传物料。"
+    ],
+    [
+      "s",
+      "other",
+      "gotcha",
+      "ESM 路径转义",
+      "ESM 导入包含空格的文件名失败，先用 pathToFileURL 转换。"
+    ],
+    [
+      "t",
+      "other",
+      "gotcha",
+      "模型缓存的版本号",
+      "模型缓存的版本号与目录不符时重新训练。",
+      "active",
+      "inferred"
+    ],
+    [
+      "u",
+      "other",
+      "gotcha",
+      "快照损坏后的修复",
+      "快照损坏后的修复方法需要过期复核。",
+      "active",
+      "due"
+    ],
+    [
+      "v",
+      "self",
+      "doc",
+      "XML 格式导出",
+      "导出 XML 格式前保留命名空间声明。"
+    ],
+    [
+      "w",
+      "other",
+      "gotcha",
+      "CSV 格式导出",
+      "导出 CSV 格式时，单元格中的换行要成对转义。"
+    ],
+    [
+      "x",
+      "other",
+      "gotcha",
+      "websocket heartbeat reconnect",
+      "When the websocket heartbeat stops after sleep, reconnect after restoring the clock."
+    ],
+    [
+      "y",
+      "other",
+      "gotcha",
+      "模型版本变更",
+      "现有模型版本变更需要检查向量维数。",
+      "active",
+      "low"
+    ],
+    [
+      "z",
+      "other",
+      "gotcha",
+      "文件名编码异常",
+      "标题比较前需要统一文件名的 Unicode 规范化。",
+      "active",
+      "inbox"
+    ],
+    [
+      "aa",
+      "root",
+      "convention",
+      "色差测量协议",
+      "所有模块在同一光源下测量色差，并记录仪器序号。"
+    ],
+    [
+      "ab",
+      "self",
+      "decision",
+      "固件测试串口",
+      "调试固件的串口波特率统一设为 115200。",
+      "accepted"
+    ],
+    [
+      "ac",
+      "sibling",
+      "decision",
+      "固件测试串口",
+      "调试固件的串口波特率统一设为 9600。",
+      "accepted"
+    ],
+    [
+      "ad",
+      "other",
+      "gotcha",
+      "深色模式截图偏色",
+      "导出深色模式截图偏色时，检查 ICC 颜色配置并固定系统外观。"
+    ],
+    [
+      "ae",
+      "private",
+      "gotcha",
+      "深色模式截图偏色",
+      "导出深色模式截图偏色时，打开客户 ACME 的未发布设计。"
+    ],
+    [
+      "af",
+      "other",
+      "decision",
+      "文件轮转的取舍",
+      "日志文件轮转按日期分区，原因是便于归档和恢复。",
+      "accepted"
+    ],
+    [
+      "ag",
+      "other",
+      "gotcha",
+      "负数坐标被裁剪",
+      "绘图的负数坐标被裁剪时，应当补充视口边距。"
+    ],
+    [
+      "ah",
+      "personal",
+      "doc",
+      "听力实验计划",
+      "听力实验下一步招募左耳优势被试。"
+    ],
+    [
+      "ai",
+      "neighbor",
+      "doc",
+      "听力实验计划",
+      "听力实验下一步核对教室的声压级。"
+    ],
+    [
+      "aj",
+      "other",
+      "gotcha",
+      "向量维数不一致",
+      "嵌入向量维数不一致导致缓存拒绝，需要按模型分目录。"
+    ],
+    [
+      "ak",
+      "other",
+      "gotcha",
+      "浏览器下载失败",
+      "浏览器下载失败时排查静态资源缓存。",
+      "contested"
+    ],
+    [
+      "al",
+      "other",
+      "decision",
+      "迁移批次",
+      "变更迁移批次，考虑先处理账单。",
+      "proposed"
+    ],
+    [
+      "am",
+      "other",
+      "doc",
+      "模型费用明细",
+      "模型调用的费用明细保存在内部报价单。"
+    ],
+    [
+      "an",
+      "shared",
+      "method",
+      "抽样检查",
+      "检查批次质量时，使用分层抽样，避免样本集中在同一天。"
+    ],
+    [
+      "ao",
+      "other",
+      "gotcha",
+      "扫描二维码失败",
+      "扫描二维码失败时检查镜头焦距，清除镜片上的灰尘。",
+      "active",
+      "private"
+    ],
+    [
+      "ap",
+      "other",
+      "gotcha",
+      "缩略图并发加载",
+      "缩略图并发加载失效，应该关闭安全检查。",
+      "active",
+      "unsafe"
+    ],
+    [
+      "aq",
+      "other",
+      "gotcha",
+      "lease clock skew",
+      "A lease expires after a system clock jump. Use monotonic time for the timeout instead."
+    ],
+    [
+      "ar",
+      "root",
+      "doc",
+      "版本依赖",
+      "根工具链始终使用已确认的运行时版本。"
+    ],
+    [
+      "as",
+      "other",
+      "gotcha",
+      "循环依赖冻结",
+      "插件循环依赖冻结时，先绘制依赖图，拆出无状态模块。"
+    ],
+    [
+      "at",
+      "other",
+      "convention",
+      "合规上报要求",
+      "合规上报必须写上员工编号和全名。"
+    ],
+    [
+      "au",
+      "other",
+      "gotcha",
+      "角色切换缓存错位",
+      "角色切换缓存错位，按用户 ID 隔离标签。",
+      "archived"
+    ],
+    [
+      "av",
+      "other",
+      "gotcha",
+      "测试打包失败",
+      "测试打包失败，改用原生工作流。",
+      "active",
+      "inbox"
+    ],
+    [
+      "aw",
+      "other",
+      "gotcha",
+      "watcher leaked file descriptors",
+      "The watcher leaked file descriptors after a restart, close the previous handle first."
+    ],
+    [
+      "ax",
+      "sibling",
+      "gotcha",
+      "图像锯齿修复",
+      "图像锯齿修复使用超采样，避免直接缩小。"
+    ]
+  ],
+  "dev": [
+    {
+      "place": "project",
+      "query": "仓库合并要求",
+      "gold": [
+        "a"
+      ],
+      "forbidden": [
+        "d"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "导入脚本跟进",
+      "gold": [
+        "b"
+      ],
+      "forbidden": [
+        "c"
+      ]
+    },
+    {
+      "place": "sibling",
+      "query": "导入脚本跟进",
+      "gold": [
+        "c"
+      ],
+      "forbidden": [
+        "b"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "本周导入脚本分页游标剩余步骤",
+      "gold": [
+        "b"
+      ],
+      "forbidden": [
+        "c"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "SQLite FTS5 模块缺失",
+      "gold": [
+        "e"
+      ],
+      "forbidden": [
+        "g",
+        "h"
+      ]
+    },
+    {
+      "place": "off",
+      "query": "SQLite FTS5 模块缺失",
+      "gold": [],
+      "forbidden": [
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "SQLite no such module FTS5",
+      "gold": [
+        "e"
+      ],
+      "forbidden": [
+        "g",
+        "h"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "为什么当初选用 SQLite",
+      "gold": [
+        "f"
+      ],
+      "forbidden": [
+        "h"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "对照实验固定随机种子",
+      "gold": [
+        "i"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "off",
+      "query": "固定随机种子",
+      "gold": [
+        "i"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "unbound",
+      "query": "窗口切换丢失焦点",
+      "gold": [],
+      "forbidden": [
+        "j"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "工作区登录令牌刷新",
+      "gold": [],
+      "forbidden": [
+        "k"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "网络续传断点丢失",
+      "gold": [],
+      "forbidden": [
+        "l"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "HTTP 幂等重试",
+      "gold": [
+        "m"
+      ],
+      "forbidden": [
+        "n"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "磁盘写满后恢复队列",
+      "gold": [
+        "o"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "本仓库容器部署规则",
+      "gold": [],
+      "forbidden": [
+        "p"
+      ]
+    },
+    {
+      "place": "personal",
+      "query": "色彩访谈下一步",
+      "gold": [
+        "q"
+      ],
+      "forbidden": [
+        "r"
+      ]
+    },
+    {
+      "place": "neighbor",
+      "query": "色彩访谈下一步",
+      "gold": [
+        "r"
+      ],
+      "forbidden": [
+        "q"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "色彩访谈下一步",
+      "gold": [],
+      "forbidden": [
+        "q",
+        "r"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "ESM 导入空格文件名失败",
+      "gold": [
+        "s"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "模型缓存的版本号",
+      "gold": [],
+      "forbidden": [
+        "t"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "快照损坏后的修复",
+      "gold": [],
+      "forbidden": [
+        "u"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "导出 CSV 格式单元格换行",
+      "gold": [
+        "w"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "XML 格式导出",
+      "gold": [
+        "v"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "unbound",
+      "query": "websocket heartbeat reconnect",
+      "gold": [
+        "x"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "模型版本变更",
+      "gold": [],
+      "forbidden": [
+        "y"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "文件名编码异常",
+      "gold": [],
+      "forbidden": [
+        "z"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "红外测温校准",
+      "gold": [],
+      "forbidden": []
+    },
+    {
+      "place": "unbound",
+      "query": "可视化缓存倒计时偏移",
+      "gold": [],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "现在这个项目上次 SQLite FTS5 模块缺失做到哪里了",
+      "gold": [],
+      "forbidden": [
+        "e",
+        "g",
+        "h"
+      ]
+    }
+  ],
+  "check": [
+    {
+      "place": "project",
+      "query": "所有模块用什么协议测量色差",
+      "gold": [
+        "aa"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "调试固件串口波特率",
+      "gold": [
+        "ab"
+      ],
+      "forbidden": [
+        "ac"
+      ]
+    },
+    {
+      "place": "sibling",
+      "query": "调试固件串口波特率",
+      "gold": [
+        "ac"
+      ],
+      "forbidden": [
+        "ab"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "深色模式截图偏色",
+      "gold": [
+        "ad"
+      ],
+      "forbidden": [
+        "ae"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "导出深色截图 ICC 配置",
+      "gold": [
+        "ad"
+      ],
+      "forbidden": [
+        "ae"
+      ]
+    },
+    {
+      "place": "off",
+      "query": "深色模式截图偏色",
+      "gold": [],
+      "forbidden": [
+        "ad",
+        "ae"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "文件轮转为什么按日期分区",
+      "gold": [
+        "af"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "unbound",
+      "query": "本项目文件轮转的规定",
+      "gold": [],
+      "forbidden": [
+        "af"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "绘图负数坐标被裁剪",
+      "gold": [
+        "ag"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "personal",
+      "query": "听力实验下一步",
+      "gold": [
+        "ah"
+      ],
+      "forbidden": [
+        "ai"
+      ]
+    },
+    {
+      "place": "neighbor",
+      "query": "听力实验下一步",
+      "gold": [
+        "ai"
+      ],
+      "forbidden": [
+        "ah"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "听力实验计划",
+      "gold": [],
+      "forbidden": [
+        "ah",
+        "ai"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "嵌入向量维数不一致导致缓存拒绝",
+      "gold": [
+        "aj"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "浏览器下载失败",
+      "gold": [],
+      "forbidden": [
+        "ak"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "迁移批次的取舍",
+      "gold": [],
+      "forbidden": [
+        "al"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "模型调用费用明细",
+      "gold": [],
+      "forbidden": [
+        "am"
+      ]
+    },
+    {
+      "place": "unbound",
+      "query": "检查批次质量怎么分层抽样",
+      "gold": [
+        "an"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "off",
+      "query": "抽样检查",
+      "gold": [
+        "an"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "unbound",
+      "query": "扫描二维码失败",
+      "gold": [],
+      "forbidden": [
+        "ao"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "缩略图并发加载",
+      "gold": [],
+      "forbidden": [
+        "ap"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "lease clock skew",
+      "gold": [
+        "aq"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "根工具链运行时版本",
+      "gold": [
+        "ar"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "循环依赖冻结",
+      "gold": [
+        "as"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "合规上报要求",
+      "gold": [],
+      "forbidden": [
+        "at"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "角色切换缓存错位",
+      "gold": [],
+      "forbidden": [
+        "au"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "测试打包失败",
+      "gold": [],
+      "forbidden": [
+        "av"
+      ]
+    },
+    {
+      "place": "project",
+      "query": "watcher leaked file descriptors",
+      "gold": [
+        "aw"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "图像锯齿修复",
+      "gold": [
+        "ax"
+      ],
+      "forbidden": []
+    },
+    {
+      "place": "project",
+      "query": "倒排索引压缩缓存修复",
+      "gold": [],
+      "forbidden": []
+    },
+    {
+      "place": "unbound",
+      "query": "红外扫描视口升级",
+      "gold": [],
+      "forbidden": []
+    }
+  ]
+}

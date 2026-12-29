@@ -13,17 +13,17 @@ export const PROTOCOL_VERSION = '2025-06-18'
 export const SERVER_INFO = Object.freeze({ name, version })
 export const TOOL_DESCRIPTIONS = Object.freeze({
   mem_search:
-    'Search project memory and return ranked notes with their vault-relative paths. Defaults to the project bound to the current working directory; scope "global" covers Methods/ and _meta/user.md, "all" crosses projects.',
+    'Search project memory and return ranked notes with their vault-relative paths. Omit scope for normal recall (project by default, context in unified mode). Use "global" for Methods/ and _meta/user.md. Use "all" only for an explicit request across projects. References never set local rules.',
   mem_read:
     'Read one note by its vault-relative path, preferring view="excerpt" (with section or fromLine/maxLines) for targeted low-token reads and view="full" when full body verification is needed.',
   mem_write:
-    'Create or update one memory note and index it. Omitting "id" always creates a new note; pass an existing "id" to update it. Nothing is ever deleted — to correct a fact, write the new note with "supersedes".',
+    'Create or update one memory note and index it. Unified mode needs no new pointer and writes to the current area by default. Omitting "id" always creates a new note; pass an existing "id" to update it. Nothing is ever deleted — to correct a fact, write the new note with "supersedes".',
   mem_log:
     'Append one entry to the project day log under Daily/. With section "hot" it edits the controlled hot zone instead.',
   mem_brief:
-    'The recall brief for the project bound to the current working directory: binding, hot memory, conventions and recent decisions. Call this once when you start work in a repository.',
+    'Recall current constraints, progress, conventions and recent notes. In unified mode request section "workspace" only when asked about progress in known child folders.',
   mem_admin:
-    'Vault maintenance: lint, index status/rebuild, bind (show/local/fork/retain), the project list, promote a note into Methods/, the pending job queue, curation (operation "status" reads the private cursor and review queue, "scan" runs one bounded pass), and diagnostics (a bounded, content-free ring of this process\'s decisions; it empties on restart).',
+    'Vault maintenance: lint, index status/rebuild, bind (show/local/fork/retain), the project list, promote a note into Methods/, the pending job queue, curation (operation "status" reads the private cursor and review queue, "scan" runs one bounded pass), and diagnostics (a bounded, content-free ring of this process\'s decisions; it empties on restart). Unified mode supports only bind (show), projects, promote and hot. Never change sharing or capture for the user.',
 })
 
 const SCHEMA_KEYS = ['items', 'enum', 'default', 'description']
@@ -86,18 +86,33 @@ export async function callMemoryTool(memory, name, args = {}, execOptions = {}) 
   return result
 }
 
+/** @typedef {{ paths: string[], reason: string|null }} RootList */
+
+/** @returns {RootList} */
 function parseRootUris(result) {
+  if (!Array.isArray(result?.roots)) return { paths: [], reason: 'roots-invalid' }
+  if (result.roots.length === 0) return { paths: [], reason: 'roots-empty' }
   /** @type {string[]} */
   const paths = []
-  for (const entry of Array.isArray(result?.roots) ? result.roots : []) {
+  let invalid = false
+  for (const entry of result.roots) {
     if (typeof entry?.uri !== 'string' || !entry.uri.startsWith('file://')) continue
     try {
       paths.push(fileURLToPath(entry.uri))
+      // URL parsing can silently strip controls, trailing spaces, queries
+      // and fragments, or supply "/" for an absent path.
+      if (
+        !entry.uri.isWellFormed() ||
+        /[\\?#\p{Cc}]| $/u.test(entry.uri) ||
+        /\/(?:\.|%2e){1,2}(?:\/|$)/iu.test(entry.uri) ||
+        !entry.uri.includes('/', 'file://'.length)
+      )
+        invalid = true
     } catch {
-      // Ignore malformed file:// URIs cleanly.
+      // Keep the legacy path list, but never turn a partial reply into unique evidence.
     }
   }
-  return paths
+  return { paths, reason: invalid || paths.length !== result.roots.length ? 'roots-invalid' : null }
 }
 
 function formatToolErrorResult(error) {
@@ -117,7 +132,7 @@ function formatToolErrorResult(error) {
  *   allowRootsChanged?: boolean,
  *   extraTools?: () => Array<object>,
  *   extraMethods?: Record<string, (params: any) => Promise<any>|any>,
- *   onCallTool: (input: { name: string, args: Record<string, any>, abortSignal: AbortSignal, awaitRoots: () => Promise<string[]|null> }) => Promise<{ raw?: boolean, value: any }>,
+ *   onCallTool: (input: { clientName:string|undefined, metadata:object|undefined, name: string, args: Record<string, any>, abortSignal: AbortSignal, awaitRoots: () => Promise<string[]|null>, awaitRootList: () => Promise<RootList|null>, rootsSignal: AbortSignal }) => Promise<{ raw?: boolean, value: any }>,
  *   onClose?: () => Promise<void>|void,
  *   warn?: (message: string) => void,
  * }} options
@@ -132,10 +147,12 @@ export async function serveStdioMcp(options) {
   const send = (msg) => output.write(`${JSON.stringify(msg)}\n`)
   const reply = (id, body) => send({ jsonrpc: '2.0', id, ...body })
   let nextId = 1
-  /** @type {Map<any, (roots: string[]) => void>} */
+  let clientName
+  /** @type {Map<any, (roots: RootList) => void>} */
   const pendingResponses = new Map()
-  /** @type {Promise<string[]>|null} */
+  /** @type {Promise<RootList>|null} */
   let pendingRoots = null
+  let rootRevision = new AbortController()
   /** @type {Map<string|number, AbortController>} */
   const inFlightCalls = new Map()
   const askRoots = () =>
@@ -144,31 +161,32 @@ export async function serveStdioMcp(options) {
       pendingResponses.set(id, resolveRoots)
       send({ jsonrpc: '2.0', id, method: 'roots/list' })
       setTimeout(() => {
-        if (pendingResponses.delete(id)) resolveRoots([])
+        if (pendingResponses.delete(id)) resolveRoots({ paths: [], reason: 'roots-timeout' })
       }, 2000).unref()
     })
-  const awaitRoots = async () => {
+  const awaitRootList = async () => {
     if (pendingRoots === null) return null
     const request = pendingRoots
     const refreshed = await request
     if (pendingRoots === request) pendingRoots = null
     return refreshed
   }
+  const awaitRoots = async () => (await awaitRootList())?.paths ?? null
   const fixedWorkspace = () =>
     typeof options.fixedWorkspace === 'function' ? options.fixedWorkspace() : null
-  const handle = async (message) => {
+  const refresh = (message) =>
+    message.id === undefined &&
+    message.method === 'notifications/roots/list_changed' &&
+    options.allowRootsChanged !== false &&
+    fixedWorkspace() === null
+  const handle = async ({ message, rootsSignal }) => {
     const { id, method, params } = message
     if (id === undefined) {
-      if (
-        method === 'notifications/roots/list_changed' &&
-        options.allowRootsChanged !== false &&
-        fixedWorkspace() === null
-      ) {
-        pendingRoots = askRoots()
-      }
+      if (refresh(message)) pendingRoots = askRoots()
       return
     }
     if (method === 'initialize') {
+      clientName = params?.clientInfo?.name
       reply(id, {
         result: {
           protocolVersion:
@@ -193,8 +211,12 @@ export async function serveStdioMcp(options) {
         const outcome = await options.onCallTool({
           name,
           args: params?.arguments ?? {},
+          clientName,
+          metadata: params?._meta,
           abortSignal: controller.signal,
           awaitRoots,
+          awaitRootList,
+          rootsSignal,
         })
         const result = outcome?.raw
           ? outcome.value
@@ -239,7 +261,11 @@ export async function serveStdioMcp(options) {
       const settle = pendingResponses.get(message.id)
       if (settle !== undefined) {
         pendingResponses.delete(message.id)
-        settle(parseRootUris(message.result))
+        settle(
+          message.error
+            ? { paths: [], reason: 'roots-unavailable' }
+            : parseRootUris(message.result),
+        )
       }
       return
     }
@@ -247,7 +273,13 @@ export async function serveStdioMcp(options) {
       inFlightCalls.get(message.params.requestId)?.abort()
       return
     }
-    queue.push(message)
+    // Refreshes wait in the serial queue. Invalidate earlier calls at receipt
+    // so clients that watch this signal cannot publish a stale result first.
+    if (refresh(message)) {
+      rootRevision.abort()
+      rootRevision = new AbortController()
+    }
+    queue.push({ message, rootsSignal: rootRevision.signal })
     working = working.then(async () => {
       const next = queue.shift()
       if (next !== undefined) await handle(next)

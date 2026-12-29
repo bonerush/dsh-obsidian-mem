@@ -443,8 +443,9 @@ test('the documented enums and defaults are exactly spec §9', async (t) => {
   registerTools(ctx, stubServices())
   const params = (name) => TOOL_PARAMETERS[name]
 
-  assert.deepEqual(params('mem_search').scope.enum, ['project', 'global', 'all'])
-  assert.equal(params('mem_search').scope.default, 'project')
+  assert.deepEqual(params('mem_search').scope.enum, ['project', 'global', 'all', 'context'])
+  // Omission preserves the project default unless the user enables contextual retrieval.
+  assert.equal(Object.hasOwn(params('mem_search').scope, 'default'), false)
   assert.equal(params('mem_search').includeHistory.default, false)
   assert.equal(params('mem_search').limit.default, 8)
   assert.equal(params('mem_search').query.required, true)
@@ -521,6 +522,7 @@ test('the documented enums and defaults are exactly spec §9', async (t) => {
     'preferences',
     'view',
     'recent',
+    'workspace',
   ])
 })
 

@@ -16,6 +16,10 @@ Brings `dsh-obsidian-mem` cleanly to Antigravity (`hub-2.34.0`) with 1:1 DSH UX,
 | UI Sidecar & Worker | `antigravity/panel-host.mjs`, `panel-index.html` | Native Antigravity Aux Pane (`Memory`) serving real React 18 (`react`/`react-dom` UMD), shared `adapters/panel.css`, verbatim `lib/client.js`, `lib/memory-panel.js`, graph worker/renderer, settings drawer, and background `createQueueWorker` |
 | Installer & Manifests | `antigravity/prepare.mjs`, `antigravity/plugin/` | Syncs canonical `skills/obsidian-mem/SKILL.md` 1:1, generates `mcp_config.json`, `hooks.json`, and `sidecars/memory-panel/main.mjs`; installs into `~/.gemini/config/plugins/obsidian-mem/` |
 
+## Unified memory preview
+
+The [shared vault preference](../README.md#unified-memory-preview) is managed in the trusted Codex panel or local CLI. Use the same DSH data directory and vault across adapters. In unified mode the Antigravity MCP server uses a fixed directory or one verified client root, with a verified project launch as fallback when no roots are advertised. It does not select a recent conversation to resolve competing roots. The embedded app cannot change unified settings or nominate another workspace. Confirm the actual selected area with `mem_admin(action="bind", mode="show")`.
+
 ## Setup & Verification
 
 Generate local plugin descriptors and verify wiring:
