@@ -11,11 +11,6 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
-### Fixed
-
-- Windows temporary folders and profile paths can use short names such as `RUNNER~1`. Memory settings and project mappings accept the expanded spelling only when the directory identities match. A junction cannot grant access through a different path. Windows tests close SQLite and worker resources before removing their directories.
-- If a workspace disappears during a model request, the pending capture waits for its original target without consuming a retry or saving model output. Keep the queue directory spelling stable when resuming pending work.
-
 ## 4.0.0 — 2026-12-29
 
 **One vault across folders.** Open the standalone Codex panel and enable unified memory for the vault. Existing projects keep their IDs and notes. New folders can use the same vault without creating a pointer in each one. Existing installations keep their current mode until you opt in. Cross-project suggestions and automatic capture each have their own permission.
@@ -35,6 +30,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Fixed
 
+- Windows temporary folders and profile paths can use short names such as `RUNNER~1`. Memory settings and project mappings accept the expanded spelling only when the directory identities match. A junction cannot grant access through a different path. Windows tests close SQLite and worker resources before removing their directories.
+- If a workspace disappears during a model request, the pending capture waits for its original target without consuming a retry or saving model output. Keep the queue directory spelling stable when resuming pending work.
 - Allow both React 18.2+ and React 19 as optional host peers. npm 11.12.1 could otherwise fail to resolve a clean install when the optional sidebar selected React 19.3.1. Browser fixtures exercised 18.2.0, 18.3.1, 19.0.0 and 19.3.1. The standalone panels still use the pinned React 18 UMD assets. Other host versions were not tested.
 
 ### Verification and limits
