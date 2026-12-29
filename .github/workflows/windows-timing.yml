@@ -1,0 +1,71 @@
+name: Windows test timings
+
+on:
+  push:
+    branches: [test/windows-timing]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [capture, scopes, adapters, panels, old1, old2, old3, old4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: npm
+      - run: npm ci
+      - name: Isolate slow test files
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          node --input-type=module - <<'JS'
+          import { execFileSync, spawnSync } from 'node:child_process'
+          import { readdirSync, mkdtempSync, rmSync, appendFileSync } from 'node:fs'
+          import { tmpdir } from 'node:os'
+          import { join } from 'node:path'
+          const { SUITE, GITHUB_STEP_SUMMARY } = process.env
+          const changed = new Set(execFileSync('git', ['diff', '--name-only', 'v3.6.0', 'HEAD', '--', 'test'], { encoding: 'utf8' }).trim().split(/\r?\n/))
+          let index = 0
+          const pick = (f) => {
+            if (!changed.has('test/' + f)) return 'old' + (1 + index++ % 4)
+            if (/capture|antigravity-hooks/.test(f)) return 'capture'
+            if (/context-(roots|session|tool|write)|hooks|three-end/.test(f)) return 'adapters'
+            if (f.startsWith('context-')) return 'scopes'
+            return 'panels'
+          }
+          const files = readdirSync('test').filter(f => f.endsWith('.test.js')).sort().filter(f => pick(f) === SUITE)
+          if (!files.length) throw Error('Empty diagnostic group')
+          const note = s => appendFileSync(GITHUB_STEP_SUMMARY, s + '\n')
+          note('| Test | Seconds | Result |\n|---|---:|---|')
+          for (const f of files) {
+            const home = mkdtempSync(join(tmpdir(), 'mem-timing-'))
+            const env = { ...process.env, DSH_HOME: home, CODEX_HOME: join(home, 'codex-test') }
+            console.log('::group::' + f)
+            const t = Date.now()
+            const p = spawnSync(process.execPath, ['--test', '--test-reporter=tap', join('test', f)], {
+              env, timeout: 140000, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024,
+            })
+            const seconds = ((Date.now() - t) / 1000).toFixed(2)
+            const result = p.error?.code ?? (p.status === 0 ? 'ok' : 'failed')
+            console.log(p.stdout, p.stderr)
+            console.log('::endgroup::')
+            console.log('MEASURE', f, seconds, result)
+            note('| ' + f + ' | ' + seconds + ' | ' + result + ' |')
+            if (result !== 'ok') {
+              console.log('::error file=test/' + f + '::' + result + ' after ' + seconds + ' seconds')
+              process.exitCode = 1
+            }
+            rmSync(home, { recursive: true, force: true, maxRetries: 5 })
+          }
+          JS
