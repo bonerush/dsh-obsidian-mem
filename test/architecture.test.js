@@ -225,6 +225,8 @@ const LAYERS = {
   'retrieval-provider': 1,
   // Shared signal projection and evidence selection depend on tokenizer and note health (L0).
   'recall-cues': 1,
+  // A pure selector handed to the original excerpt gate only by verified search.
+  'quote-continuation': 1,
   'recall-evidence': 2,
   'prompt-recall': 3,
   'read-projection': 3,
@@ -468,9 +470,10 @@ const BUDGETS = {
   'lib/model-egress.js': 225,
   'lib/model-transport.js': 300,
   // Preserve current request intent before token sampling.
-  'lib/recall-cues.js': 230,
+  'lib/recall-cues.js': 275,
+  'lib/quote-continuation.js': 350,
   'lib/recall-evidence.js': 230,
-  'lib/prompt-recall.js': 210,
+  'lib/prompt-recall.js': 240,
   'lib/read-projection.js': 200,
   'lib/recall-focus.js': 255,
   'lib/recall-intent.js': 120,
@@ -854,8 +857,9 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Cross-check the physical subject before enrollment and inside the write lock.
 // Revalidate the in-flight workspace, legacy queue, and Antigravity turn
 // and worker settings before delivery. Separate recall from capture revisions.
-// Measured 48,632 lines after Prettier.
-const PROD_JS_BUDGET = 48700
+// Reserve the original lines before deciding whether one qualified quote
+// fits. Include whole-note revocation and field conflict checks. 49,020 lines.
+const PROD_JS_BUDGET = 49100
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',
