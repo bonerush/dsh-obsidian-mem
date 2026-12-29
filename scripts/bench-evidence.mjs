@@ -52,6 +52,8 @@ function note(num, turns) {
   return { body, title, path, text, ranges }
 }
 
+export { note as episodeNote }
+
 // The first three conversations are for development only. Numeric splits
 // shard their questions, so shards can share conversation histories.
 function* locomo(data, split) {
@@ -295,7 +297,7 @@ export function describe(hits, docs, q) {
   }
 }
 
-async function openEngine(checkout, root, i, vaultRoot) {
+async function openEngine(checkout, root, i, vaultRoot, strategy) {
   const lib = (name) => import(pathToFileURL(resolve(checkout, 'lib', name + '.js')).href)
   const { openIndex } = await lib('index-db')
   const { searchNotes } = await lib('search')
@@ -304,8 +306,9 @@ async function openEngine(checkout, root, i, vaultRoot) {
     dataRoot = join(root, 'data' + i)
   await mkdir(home)
   const db = await openIndex({ vaultRoot, dataRoot, home, projectId, backend: 'sqlite' })
-  const search = (args) =>
+  const ordinary = (args) =>
     searchNotes(db, { ...args, engine: 'lexical', hybridContext: args.context })
+  const search = strategy ? strategy({ db, i, ordinary, projectId, dir, vaultRoot }) : ordinary
   return {
     refresh: () => db.refresh({ rebuild: true }),
     async query(q, docs) {
@@ -333,7 +336,8 @@ async function openEngine(checkout, root, i, vaultRoot) {
   }
 }
 
-async function collect(batch, checkouts, offset) {
+/** Pair strategies on the same input without exposing labels or model answers to the search. */
+export async function collect(batch, checkouts, offset, strategy = null) {
   const root = await mkdtemp(join(tmpdir(), 'mem-evidence-'))
   const vaultRoot = join(root, 'notes'),
     engines = [],
@@ -360,7 +364,7 @@ async function collect(batch, checkouts, offset) {
     }
     assert.equal(docs.size, batch.docs.length)
     for (const [i, checkout] of checkouts.entries()) {
-      const engine = await openEngine(checkout, root, i, vaultRoot)
+      const engine = await openEngine(checkout, root, i, vaultRoot, strategy)
       engines.push(engine)
       await engine.refresh()
     }

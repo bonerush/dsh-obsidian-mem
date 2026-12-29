@@ -1,0 +1,32 @@
+{
+  "cmrc2018_dev.json": {
+    "size": 3299139,
+    "url": "https://raw.githubusercontent.com/ymcui/cmrc2018/c0eb1b6ba219847457e6af3180da722bbeb656af/squad-style-data/cmrc2018_dev.json",
+    "sha256": "e9ff74231f05c230c6fa88b84441ee334d97234cbb610991cd94b82db00c7f1f"
+  },
+  "cmrc2018_trial.json": {
+    "size": 800221,
+    "url": "https://raw.githubusercontent.com/ymcui/cmrc2018/c0eb1b6ba219847457e6af3180da722bbeb656af/squad-style-data/cmrc2018_trial.json",
+    "sha256": "f3fae95b57da8e03afb2b57467dd221417060ef4d82db13bf22fc88589f3a6f3"
+  },
+  "locomo10.json": {
+    "size": 2805274,
+    "url": "https://raw.githubusercontent.com/snap-research/locomo/3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376/data/locomo10.json",
+    "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4"
+  },
+  "locomo10_zh.json": {
+    "size": 2135553,
+    "url": "https://huggingface.co/datasets/justis-xu/memory-eval-zh/resolve/e209267490c686980b29c1bd9571a01edcde1877/locomo/locomo10_zh.json",
+    "sha256": "3e3d9aa70c59c35b0254553314e15a0df4a340a2aea7d3781b95c7d1944c7f5d"
+  },
+  "questions.jsonl": {
+    "size": 13202904,
+    "url": "https://raw.githubusercontent.com/lyirs/TimlMemBench/447b195344a2feaf995176446379e60632831f94/data/timlmembench/zh/canonical/questions.jsonl",
+    "sha256": "a6835de49ee3338436a2b0fc7f5fc4c32da164d39e3157c6f5fd4f6912bfb961"
+  },
+  "sessions.jsonl": {
+    "size": 2419178,
+    "url": "https://raw.githubusercontent.com/lyirs/TimlMemBench/447b195344a2feaf995176446379e60632831f94/data/timlmembench/zh/canonical/sessions.jsonl",
+    "sha256": "53a6545cfcdcf6c14fc191662decb6455cbe1ea0f8f79c39801d07ffb8f6ea34"
+  }
+}
