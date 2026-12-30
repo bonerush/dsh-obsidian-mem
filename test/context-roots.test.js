@@ -138,7 +138,7 @@ async function connect(
   })
   assert.equal((await next()).id, callId)
   send({ method: 'notifications/initialized' })
-  return { call, respond, changed, send, close }
+  return { call, respond, changed, send, next, close }
 }
 
 function value(result) {
@@ -177,6 +177,42 @@ test('multi-root writes never auto-bind the first repository', async (t) => {
   assert.equal(result.isError, true, result.content[0].text)
   assert.deepEqual(readdirSync(f.vault), [])
   for (const root of [f.hub, f.child]) assert.equal(existsSync(join(root, '.obsidian-mem')), false)
+})
+
+test('an initializing host gets one fresh roots request before the first tool, with no tool replay', async (t) => {
+  const f = await world(t)
+  const client = await connect(f, { cwd: f.peer })
+  const first = await client.respond(undefined)
+  client.send({ id: first, error: { code: -32002, message: 'Server not initialized' } })
+  client.send({
+    id: 108,
+    method: 'tools/call',
+    params: { name: 'mem_search', arguments: { query: note.title } },
+  })
+  const retry = await client.next()
+  assert.equal(retry.method, 'roots/list')
+  assert.notEqual(retry.id, first)
+  client.send({ id: first, result: roots(f.peer) })
+  client.send({ id: retry.id, result: roots(f.child) })
+  const res = await client.next()
+  assert.equal(res.id, 108)
+  assert.equal(value(res.result).hits[0].path, f.path)
+  await findsAtlas(client, f.path)
+})
+
+test('a repeated handshake failure never falls back to the launch directory', async (t) => {
+  const f = await world(t)
+  const client = await connect(f)
+  const error = { code: -32002, message: 'Not ready' }
+  client.send({ id: await client.respond(undefined), error })
+  client.send({ id: 108, method: 'tools/call', params: { name: 'mem_brief', arguments: {} } })
+  const request = await client.next()
+  assert.equal(request.method, 'roots/list')
+  client.send({ id: request.id, error })
+  const reply = await client.next()
+  assert.equal(value(reply.result).reason, 'roots-unavailable')
+  await client.respond(roots(f.child), true)
+  await findsAtlas(client, f.path)
 })
 
 test('a policy change during the last activity flush prevents stale data leaving MCP', async (t) => {
@@ -661,4 +697,305 @@ test('uncertain roots can be resolved by later turn evidence only if the directo
   const next = submit(f, f.child, choice.sessionId)
   assert.equal(value(await client.call('mem_brief', {}, next)).reason, 'roots-invalid')
   assert.equal((await client.call('mem_write', note, next)).isError, true)
+})
+
+// Codex Desktop sometimes resumes a turn without re-running a changed prompt
+// hook. Its native turn context is independent of any arguments to mem_*.
+function desktopSession(f, cwd) {
+  const id = () => {
+    const hex = Date.now().toString(16).padStart(12, '0')
+    return hex.slice(0, 8) + '-' + hex.slice(8) + '-7' + randomUUID().slice(15)
+  }
+  const session = id()
+  const start = new Date(Number.parseInt(session.replaceAll('-', '').slice(0, 12), 16))
+  const date = new Date(+start - start.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+  const dir = join(f.env.CODEX_HOME, 'sessions', ...date.slice(0, 10).split('-'))
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const path = join(dir, 'rollout-' + date.replaceAll(':', '-') + '-' + session + '.jsonl')
+  const records = []
+  const append = (type, payload) => {
+    records.push(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        ordinal: records.length,
+        type,
+        payload,
+      }),
+    )
+    writeFileSync(path, records.join('\n') + '\n', { mode: 0o600 })
+  }
+  append('session_meta', {
+    id: session,
+    source: 'vscode',
+    originator: 'Codex Desktop',
+    thread_source: 'user',
+    cwd,
+  })
+  const next = (where = cwd, turn = id()) => {
+    const facts = { turn_id: turn, root_turn_id: turn }
+    append('event_msg', { type: 'task_started', ...facts })
+    append('turn_context', { ...facts, cwd: where, disabled_plugin_ids: [] })
+    append('response_item', { type: 'message', content: [{ text: 'PRIVATE_PROMPT_SENTINEL' }] })
+    return {
+      threadId: session,
+      sessionId: session,
+      'x-codex-turn-metadata': { thread_id: session, session_id: session, turn_id: turn },
+    }
+  }
+  return { session, next, append, path }
+}
+
+test('native desktop context can corroborate only an active read at the launch directory', async (t) => {
+  const f = await world(t, { seed: false })
+  const work = join(f.home, 'research')
+  mkdirSync(work)
+  const session = desktopSession(f, work)
+  const client = await connect(f, { cwd: work, declared: false, clientInfo: nativeClient })
+  await unbound(client, 'cwd-unverified')
+  const meta = session.next()
+  const bind = () => client.call('mem_admin', { action: 'bind', mode: 'show' }, meta)
+  assert.equal(value(await bind()).result.resolution.kind, 'personal')
+  assert.deepEqual(value(await client.call('mem_search', { query: 'missing' }, meta)).hits, [])
+  assert.equal((await client.call('mem_write', note, meta)).isError, true)
+  assert.equal(
+    (await client.call('mem_admin', { action: 'bind', mode: 'local' }, meta)).isError,
+    true,
+  )
+  assert.equal(existsSync(join(f.policy.dataRoot, 'codex-turns')), false)
+  assert.equal((await client.call('mem_search', { query: 'missing', _meta: meta })).isError, true)
+  const other = await connect(f, { cwd: work, declared: false, clientInfo: { name: 'other' } })
+  assert.equal(value(await other.call('mem_brief', {}, meta)).reason, 'cwd-unverified')
+  const multi = await connect(f, { cwd: work, clientInfo: nativeClient })
+  await multi.respond(roots(f.hub, work))
+  assert.equal(value(await multi.call('mem_brief', {}, meta)).reason, 'ambiguous')
+  session.append('event_msg', {
+    type: 'task_complete',
+    turn_id: meta['x-codex-turn-metadata'].turn_id,
+  })
+  assert.equal((await bind()).isError, true)
+  const next = session.next(f.peer)
+  assert.equal((await client.call('mem_search', { query: 'missing' }, next)).isError, true)
+})
+
+test('a missing prompt digest cannot verify a desktop launch above the vault', async (t) => {
+  const f = await world(t, { seed: false, enabled: false })
+  const cwd = join(f.home, 'collection')
+  const vaultRoot = join(cwd, 'vault')
+  mkdirSync(vaultRoot, { recursive: true })
+  f.env.OBSIDIAN_MEM_VAULT = vaultRoot
+  await updateMemoryPolicy({ ...f.policy, vaultRoot, action: 'enable' })
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const meta = desktopSession(f, cwd).next()
+  assert.equal(value(await client.call('mem_brief', {}, meta)).reason, 'cwd-unverified')
+})
+
+test('a first read can wait briefly for Desktop to finish the same turn record', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'opening')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  await unbound(client, 'cwd-unverified')
+  const session = desktopSession(f, cwd)
+  const meta = session.next()
+  const complete = readFileSync(session.path, 'utf8')
+  const start = complete.indexOf('"type":"turn_context"')
+  assert.ok(start > 0)
+  writeFileSync(session.path, complete.slice(0, start + 12))
+  const call = client.call('mem_search', { query: 'Atlas' }, meta)
+  const finish = setTimeout(() => writeFileSync(session.path, complete), 45)
+  try {
+    assert.deepEqual(value(await call).hits, [])
+  } finally {
+    clearTimeout(finish)
+  }
+  // An unfinished next event cannot authorize any tool or yield cached data.
+  writeFileSync(session.path, complete + '{"type":"event_msg",')
+  assert.equal((await client.call('mem_search', { query: 'Atlas' }, meta)).isError, true)
+})
+
+test('workspace refusals explain the failed check without returning note text or paths', async (t) => {
+  const f = await world(t)
+  const client = await connect(f, { clientInfo: nativeClient })
+  await client.respond(roots(f.child, f.peer))
+  const reasons = [
+    [undefined, 'ambiguous', /multiple|more than one/iu],
+    [submit(f, f.hub), 'turn-mismatch', /turn|prompt/iu],
+  ]
+  for (const [meta, reason, hint] of reasons) {
+    const result = value(await client.call('mem_brief', {}, meta))
+    assert.equal(result.reason, reason)
+    assert.match(result.message, hint)
+    assert.ok(!result.message.includes(f.home))
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE_ATLAS_SENTINEL/u)
+  }
+})
+
+test('a resumed desktop read can outlive a missed prompt hook only in the same verified directory', async (t) => {
+  const f = await world(t)
+  const client = await connect(f, { cwd: f.child, declared: false, clientInfo: nativeClient })
+  const host = desktopSession(f, f.child)
+  const old = submit(f, f.child, host.session)
+  const turn = old['x-codex-turn-metadata'].turn_id
+  host.next(f.child, turn)
+  host.append('event_msg', { type: 'turn_aborted', turn_id: turn })
+  const current = host.next()
+  const read = () => client.call('mem_read', { path: f.path }, current)
+  assert.match(JSON.stringify(value(await read())), /PRIVATE_ATLAS_SENTINEL/u)
+  assert.equal((await client.call('mem_write', note, current)).isError, true)
+  const fixed = await connect(f, { fixed: f.peer, clientInfo: nativeClient })
+  assert.equal((await fixed.call('mem_read', { path: f.path }, current)).isError, true)
+  host.next()
+  assert.equal((await read()).isError, true)
+})
+
+function missedTurn(f) {
+  const session = desktopSession(f, f.child)
+  const old = submit(f, f.child, session.session)
+  const turn = old['x-codex-turn-metadata'].turn_id
+  session.next(f.child, turn)
+  session.append('event_msg', { type: 'task_complete', turn_id: turn })
+  return { session, current: session.next() }
+}
+
+test('the first call after a missed hook works for each tool on the same explicit desktop root', async (t) => {
+  const f = await world(t)
+  const { session, current } = missedTurn(f)
+  const client = await connect(f, { clientInfo: nativeClient })
+  await client.respond(roots(f.child))
+  const call = async (name, args, meta = current) => value(await client.call(name, args, meta))
+  assert.equal((await call('mem_search', { query: note.title })).hits[0].path, f.path)
+  assert.match((await call('mem_read', { path: f.path })).body, /PRIVATE_ATLAS_SENTINEL/u)
+  assert.match((await call('mem_brief', {})).text, /Atlas/u)
+  assert.equal(
+    (await call('mem_admin', { action: 'bind', mode: 'show' })).result.resolution.kind,
+    'bound',
+  )
+  const write = await call('mem_write', { ...note, title: 'Current turn decision' })
+  assert.ok(write.id)
+  await call('mem_log', { text: 'Current turn progress' })
+  const fixed = await connect(f, {
+    cwd: f.child,
+    fixed: f.child,
+    declared: false,
+    clientInfo: nativeClient,
+  })
+  assert.equal(value(await fixed.call('mem_read', { path: write.path }, current)).id, write.id)
+  const next = session.next()
+  assert.equal((await client.call('mem_log', { text: 'Too late' }, current)).isError, true)
+  assert.equal((await call('mem_read', { path: write.path }, next)).id, write.id)
+  for (const list of [roots(f.peer), roots(f.peer, f.child), roots()]) {
+    await client.respond(list, true)
+    for (const [name, args] of [
+      ['mem_read', { path: f.path }],
+      ['mem_write', note],
+    ]) {
+      const refused = await client.call(name, args, next)
+      assert.equal(refused.isError, true)
+      assert.doesNotMatch(JSON.stringify(refused), /PRIVATE_ATLAS_SENTINEL/u)
+    }
+  }
+})
+
+test('a rootless resumed turn may inspect project and hot status but cannot mutate them', async (t) => {
+  const f = await world(t)
+  const { current } = missedTurn(f)
+  const client = await connect(f, { declared: false, clientInfo: nativeClient })
+  const admin = (args) => client.call('mem_admin', args, current)
+  for (const args of [{ action: 'projects' }, { action: 'hot', operation: 'status' }])
+    assert.equal(value(await admin(args)).action, args.action)
+  assert.equal((await admin({ action: 'hot', operation: 'compact' })).isError, true)
+  assert.equal((await client.call('mem_log', { text: 'No target' }, current)).isError, true)
+})
+
+test('a late prompt digest for the identical active turn can corroborate a desktop read in flight', async (t) => {
+  const f = await world(t)
+  const { current } = missedTurn(f)
+  const hook = new URL('../codex/turn-workspace.mjs', import.meta.url).href
+  const input = { cwd: f.child, ...current['x-codex-turn-metadata'] }
+  const client = await connect(f, {
+    declared: false,
+    clientInfo: nativeClient,
+    afterRead:
+      'await (await import(' +
+      JSON.stringify(hook) +
+      ')).rememberTurn(' +
+      JSON.stringify(input) +
+      ')',
+  })
+  assert.equal(value(await client.call('mem_read', { path: f.path }, current)).path, f.path)
+})
+
+test('redundant desktop metadata fields can be omitted but cannot contradict each other', async (t) => {
+  const f = await world(t)
+  const client = await connect(f, { declared: false, clientInfo: nativeClient })
+  const { current } = missedTurn(f)
+  const read = (meta) => client.call('mem_read', { path: f.path }, meta)
+  const { threadId, sessionId, ...rest } = current
+  for (const meta of [
+    { ...rest, threadId },
+    { ...rest, sessionId },
+  ])
+    assert.equal(value(await read(meta)).path, f.path)
+  assert.equal((await read({ ...current, threadId: randomUUID() })).isError, true)
+  assert.equal((await read({ ...current, sessionId: randomUUID() })).isError, true)
+  assert.equal((await read(rest)).isError, true)
+})
+
+test('desktop corroboration rejects plugin cache launches, unrelated evidence and mid-read changes', async (t) => {
+  const f = await world(t)
+  const plugin = join(f.env.CODEX_HOME, 'plugins', 'cache', 'example')
+  mkdirSync(plugin, { recursive: true })
+  const denied = await connect(f, { cwd: plugin, declared: false, clientInfo: nativeClient })
+  assert.equal(
+    (await denied.call('mem_search', { query: 'Atlas' }, desktopSession(f, plugin).next())).isError,
+    true,
+  )
+  const native = desktopSession(f, f.child)
+  const meta = native.next()
+  const client = await connect(f, {
+    cwd: f.child,
+    declared: false,
+    clientInfo: nativeClient,
+    afterRead:
+      'const fs=await import("node:fs/promises");await fs.appendFile(' +
+      JSON.stringify(native.path) +
+      ',JSON.stringify({type:"event_msg",payload:{type:"task_started",turn_id:' +
+      JSON.stringify(meta['x-codex-turn-metadata'].turn_id) +
+      '}})+"\\n")',
+  })
+  submit(f, f.child, native.session)
+  // An unrelated digest for the session must not be ignored.
+  assert.equal((await client.call('mem_read', { path: f.path }, meta)).isError, true)
+  const bound = submit(f, f.child, native.session)
+  native.next(f.child, bound['x-codex-turn-metadata'].turn_id)
+  const newer = native.next()
+  const result = await client.call('mem_read', { path: f.path }, newer)
+  assert.equal(result.isError, true)
+  assert.match(readFileSync(native.path, 'utf8').trimEnd().split('\n').at(-1), /task_started/u)
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_ATLAS_SENTINEL|PRIVATE_PROMPT_SENTINEL/u)
+})
+
+test('desktop verification can find the current turn across a large image response without reading another session', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'large-desktop')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const host = desktopSession(f, cwd)
+  const meta = host.next()
+  const read = () => client.call('mem_search', { query: 'Atlas' }, meta)
+  host.append('response_item', {
+    type: 'message',
+    content: [{ type: 'input_image', url: 'a'.repeat(9 * 1024 * 1024) }],
+  })
+  assert.deepEqual(value(await read()).hits, [])
+  const raw = readFileSync(host.path, 'utf8')
+  for (const replaced of [
+    raw.replace('"disabled_plugin_ids":[]', '"disabled_plugin_ids":["dsh-obsidian-mem@test"]'),
+    raw.replace('"thread_source":"user"', '"thread_source":"subagent"'),
+    raw.replace('"originator":"Codex Desktop"', '"originator":"other"'),
+    raw + '{"type":"event_msg","payload":',
+  ]) {
+    writeFileSync(host.path, replaced)
+    assert.equal((await read()).isError, true)
+  }
 })

@@ -70,13 +70,49 @@ async function workspaceFor(fixed, list, location, previous, turn) {
   }
 }
 
+const workspaceHints = {
+  'turn-mismatch':
+    'The active turn does not match this workspace. Check the current folder and the prompt hook, then start a new turn.',
+  'cwd-unverified':
+    'The launch folder is unverified. Open the project as a workspace root or set OBSIDIAN_MEM_CWD for this server.',
+  'cwd-missing':
+    'The selected folder is unavailable or has changed. Reopen the workspace and restart the memory connection.',
+  ambiguous:
+    'Multiple workspace roots are open. Select one project or verify the current turn with the prompt hook.',
+  'roots-empty': 'The host reported no workspace roots. Open the project folder first.',
+  'roots-invalid':
+    'The host reported an invalid or replaced root. Reopen the workspace to refresh its folders.',
+  'roots-timeout':
+    'The host did not provide its workspace roots in time. Refresh the workspace connection.',
+  'roots-unavailable':
+    'The host could not list its workspace roots. Reconnect after the project opens.',
+  'roots-changed':
+    'The workspace changed during the call. Check the active folder before continuing.',
+  'policy-unavailable':
+    'The vault sharing settings could not be verified. Check the selected vault and local settings.',
+  vault: 'The memory vault cannot be the workspace. Open the project folder instead.',
+}
+
 function unavailable(name, reason) {
   if (reason === 'policy-changed')
     throw Object.assign(new Error('Memory settings changed before delivery.'), { code: reason })
   const message =
-    'No verified workspace. Check the vault settings and select one workspace root or set OBSIDIAN_MEM_CWD.'
+    workspaceHints[reason] ??
+    'No verified workspace. Check the active project and its vault settings.'
   if (name === 'mem_brief') return { value: { status: 'unbound', reason, message } }
   throw Object.assign(new Error(message), { code: reason })
+}
+
+// A local session can only corroborate these explicit reads on its own.
+// A mutation still needs an exact hook proof or an independent host root.
+function inspection(name, args) {
+  if (['mem_search', 'mem_brief', 'mem_read'].includes(name)) return true
+  if (name !== 'mem_admin') return false
+  return (
+    (args?.action === 'bind' && (args.mode ?? 'show') === 'show') ||
+    args?.action === 'projects' ||
+    (args?.action === 'hot' && (args.operation ?? 'status') === 'status')
+  )
 }
 
 /**
@@ -175,13 +211,33 @@ export function workspaceDispatcher({ fixed, settings, invoke, close, turnFor })
     } catch {
       return unavailable(name, 'turn-mismatch')
     }
+    const explicit = fixed !== null || roots !== null
+    const recover = turnFor && metadata && (explicit || inspection(name, args))
     if (
       launchRefusal &&
       (fixed !== null || !roots) &&
-      !(turn && launchRefusal === 'cwd-unverified')
+      !((turn || recover) && launchRefusal === 'cwd-unverified')
     )
       return unavailable(name, launchRefusal)
-    const target = await workspaceFor(fixed, roots, location, identity, turn)
+    let target = await workspaceFor(fixed, roots, location, identity, turn)
+    if (recover && ['cwd-unverified', 'turn-mismatch'].includes(target.reason)) {
+      // A stale stamp must not veto an already unique explicit root when
+      // Desktop confirms exactly that folder. Never use this to pick one of
+      // several roots, refine a parent root or override a fixed selection.
+      const named = explicit ? await workspaceFor(fixed, roots, location, identity, null) : null
+      if (!named?.reason) {
+        const local = await turnFor(location, clientName, metadata, { desktop: true }).catch(
+          () => null,
+        )
+        if (local) {
+          const candidate = await workspaceFor(fixed, roots, location, identity, local)
+          if (!candidate.reason && (!named || named.cwd === candidate.cwd)) {
+            turn = local
+            target = candidate
+          }
+        }
+      }
+    }
     if (rootsSignal.aborted) return unavailable(name, 'roots-changed')
     if (target.reason) {
       // Later turn evidence can select one of these same directories.

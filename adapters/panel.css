@@ -191,8 +191,7 @@ body {
   color: var(--dsw-alias-bg-base);
 }
 
-/* Activate the new frame only on a visible non-graph page. The graph keeps
-   the original header geometry, toolbar and all host palette variables. */
+/* Keep the host header and panel palette stable across all three tabs. */
 #memory:has(> .memory-page:not([hidden]) .mem-panel[data-stage], > .settings-page) {
   --dsw-alias-bg-base: light-dark(#fff, #202329);
   --dsw-alias-bg-layer-1: light-dark(#f4f6fa, #15171c);

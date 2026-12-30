@@ -3,6 +3,7 @@
   "interface": {
     "category": "Memory",
     "composerIcon": "./assets/brain.svg",
+    "composerIconDark": "./assets/brain-dark.svg",
     "logo": "./assets/brain.svg",
     "logoDark": "./assets/brain-dark.svg"
   }

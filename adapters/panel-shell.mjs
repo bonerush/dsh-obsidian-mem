@@ -34,6 +34,9 @@ const BROWSER_ESM_MODULES = Object.freeze([
   'graph-renderer.js',
   'memory-panel.js',
   'memory-surface.js',
+  'memory-charts.js',
+  'memory-explore.js',
+  'memory-heat.js',
   'memory-style.js',
 ])
 

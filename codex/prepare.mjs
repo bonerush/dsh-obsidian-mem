@@ -16,6 +16,7 @@ const HOOKS_FILE = join(PLUGIN, 'hooks', 'hooks.json')
 const SKILL = join('skills', 'obsidian-mem')
 const ENV_VARS = [
   'HOME',
+  'CODEX_HOME',
   'USERPROFILE',
   'PATH',
   'DSH_HOME',

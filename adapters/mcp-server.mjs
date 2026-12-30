@@ -123,11 +123,29 @@ function formatToolErrorResult(error) {
   }
 }
 
+// Icons are optional decoration. Never block MCP startup on a missing asset
+// or send a local filesystem URL to a client. Older protocols stay unchanged.
+function serverInfo(protocol, assets) {
+  if (!assets?.length || protocol < '2025-11-25') return SERVER_INFO
+  try {
+    const icons = assets.map(({ file, theme }) => ({
+      src: 'data:image/svg+xml;base64,' + readFileSync(file).toString('base64'),
+      mimeType: 'image/svg+xml',
+      sizes: ['any'],
+      theme,
+    }))
+    return { ...SERVER_INFO, icons }
+  } catch {
+    return SERVER_INFO
+  }
+}
+
 /**
  * @param {{
  *   input?: NodeJS.ReadableStream,
  *   output?: NodeJS.WritableStream,
  *   capabilities?: Record<string, any>,
+ *   icons?: {file: URL, theme?: 'light'|'dark'}[],
  *   fixedWorkspace?: (() => string|null)|null,
  *   allowRootsChanged?: boolean,
  *   extraTools?: () => Array<object>,
@@ -152,6 +170,8 @@ export async function serveStdioMcp(options) {
   const pendingResponses = new Map()
   /** @type {Promise<RootList>|null} */
   let pendingRoots = null
+  let initialRequest = false
+  let initialized = false
   let rootRevision = new AbortController()
   /** @type {Map<string|number, AbortController>} */
   const inFlightCalls = new Map()
@@ -167,8 +187,22 @@ export async function serveStdioMcp(options) {
   const awaitRootList = async () => {
     if (pendingRoots === null) return null
     const request = pendingRoots
+    const revision = rootRevision
     const refreshed = await request
     if (pendingRoots === request) pendingRoots = null
+    // Some clients wait for this first query before notifying initialized,
+    // others reject it until they are ready. Retry discovery once, before
+    // dispatch, and never revive a superseded request or replay a tool.
+    if (
+      initialRequest &&
+      initialized &&
+      revision === rootRevision &&
+      ['roots-timeout', 'roots-unavailable'].includes(refreshed.reason)
+    ) {
+      initialRequest = false
+      return askRoots()
+    }
+    initialRequest = false
     return refreshed
   }
   const awaitRoots = async () => (await awaitRootList())?.paths ?? null
@@ -182,21 +216,28 @@ export async function serveStdioMcp(options) {
   const handle = async ({ message, rootsSignal }) => {
     const { id, method, params } = message
     if (id === undefined) {
-      if (refresh(message)) pendingRoots = askRoots()
+      if (method === 'notifications/initialized') initialized = true
+      if (refresh(message)) {
+        initialRequest = false
+        pendingRoots = askRoots()
+      }
       return
     }
     if (method === 'initialize') {
       clientName = params?.clientInfo?.name
+      const protocolVersion =
+        typeof params?.protocolVersion === 'string' ? params.protocolVersion : PROTOCOL_VERSION
       reply(id, {
         result: {
-          protocolVersion:
-            typeof params?.protocolVersion === 'string' ? params.protocolVersion : PROTOCOL_VERSION,
+          protocolVersion,
           capabilities: options.capabilities ?? { tools: {} },
-          serverInfo: SERVER_INFO,
+          serverInfo: serverInfo(protocolVersion, options.icons),
         },
       })
-      if (params?.capabilities?.roots !== undefined && fixedWorkspace() === null)
+      if (params?.capabilities?.roots !== undefined && fixedWorkspace() === null) {
+        initialRequest = true
         pendingRoots = askRoots()
+      }
       return
     }
     if (method === 'ping') return reply(id, { result: {} })
