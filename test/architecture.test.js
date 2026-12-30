@@ -393,7 +393,8 @@ const LAYERS = {
  * (measured lines + ~5-10% headroom, rounded cleanly to nearest 25/50).
  */
 const BUDGETS = {
-  'lib/blood.js': 150,
+  // One allocator for text, numeric graph indices and vector batches.
+  'lib/blood.js': 175,
   'lib/agent-memory.js': 75,
   'lib/debug.js': 175,
   'lib/diagnostic-codec.js': 250,
@@ -454,14 +455,16 @@ const BUDGETS = {
   // lifecycle. The same surface and styles serve every adapter.
   'lib/memory-charts.js': 255,
   'lib/memory-explore.js': 295,
-  'lib/memory-heat.js': 190,
-  'lib/memory-surface.js': 480,
+  // Dense ink buffers and per-chart updates keep pointer movement local.
+  'lib/memory-heat.js': 210,
+  'lib/memory-surface.js': 535,
   'lib/memory-style.js': 590,
   // Apply scope to verified source bytes before scoring and select aligned CJK evidence.
   'lib/index-db.js': 1750,
   'lib/index-stats.js': 125,
   'lib/index-text.js': 100,
-  'lib/client.js': 1950,
+  // Obsidian theme, compiled graph filters and saved palette migration.
+  'lib/client.js': 2025,
   'lib/settings-route.js': 350,
   'lib/graph-renderer.js': 750,
   'lib/graph-palette.js': 100,
@@ -892,7 +895,8 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Blood now owns the delivery and capture decisions, visibility ranking,
 // review and graph grouping. With Desktop verification and the Wasm bridge,
 // the formatted production JavaScript total is 51,162 lines.
-const PROD_JS_BUDGET = 51200
+// Shared graph controls and isolated chart redraws, measured at 51,433 lines.
+const PROD_JS_BUDGET = 51500
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

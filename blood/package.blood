@@ -3,5 +3,5 @@ Package {
     version: "0.1.0"
     toolchain: "0.0.27"
     caps: []
-    ffi: Ffi { symbols: ["run_memory", "cosines"] }
+    ffi: Ffi { symbols: ["run_memory", "cosines", "graph_order"] }
 }

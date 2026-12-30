@@ -4,12 +4,13 @@
 // supplied checkout or an installed plugin. Ordinary CI also works shallow.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const base = '803c4018aa4c8a38d736da5f44132ecbd7b8eec9'
+const panelBase = 'b9242db78f84c2196fdfb474dc4bc58f1b7c2519'
 const root = resolve(import.meta.dirname, '..')
 const git = (...args) =>
   execFileSync('git', ['--no-replace-objects', ...args], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
@@ -28,7 +29,34 @@ const ui = [
   'adapters/panel-shell.mjs',
   'adapters/panel.css',
   'codex/panel-browser.mjs',
+  'codex/panel.mjs',
+  'antigravity/mcp-app.mjs',
+  'assets/memory-graph-en.png',
+  'assets/memory-graph-zh.png',
 ]
+const originalPanel = [
+  'lib/memory-style.js',
+  'lib/memory-panel.js',
+  'lib/memory-charts.js',
+  'lib/memory-explore.js',
+  'lib/panel-copy.js',
+  'lib/graph-recall.js',
+  'adapters/panel-shell.mjs',
+  'adapters/panel.css',
+  'codex/panel-browser.mjs',
+  'codex/panel.mjs',
+  'antigravity/mcp-app.mjs',
+]
+
+function dashboardCss(source) {
+  const start = '/* panel-css:start */'
+  const end = '/* panel-css:end */'
+  const from = source.indexOf(start)
+  const to = source.indexOf(end)
+  assert(from >= 0 && to > from + start.length, 'Missing dashboard styles')
+  return source.slice(from + start.length, to)
+}
+
 const modules = [
   'graph-ppr',
   'hybrid-search',
@@ -379,7 +407,14 @@ function suite(original, trial) {
 
 const dir = mkdtempSync(join(tmpdir(), 'obsidian-v4-'))
 try {
-  git('diff', '--exit-code', '--name-only', base, '--', ...ui)
+  // New graph controls are shared with V4. The dashboard keeps the original
+  // 4.1.0 styles even when the renderer and charts change on both branches.
+  git('diff', '--exit-code', '--name-only', panelBase, '--', ...ui)
+  git('diff', '--exit-code', '--name-only', base, '--', ...originalPanel)
+  assert.equal(
+    dashboardCss(readFileSync(join(root, 'lib/client.js'), 'utf8')),
+    dashboardCss(git('show', base + ':lib/client.js').toString('utf8')),
+  )
   const source = git('archive', '--format=tar', base, '--', 'package.json', 'lib')
   execFileSync('tar', ['-xf', '-', '-C', dir], { input: source })
   symlinkSync(
@@ -400,7 +435,9 @@ try {
       base.slice(0, 7) +
       ' · ' +
       count +
-      ' matching results and inputs · panel sources unchanged',
+      ' matching results and inputs · panel matches V4 ' +
+      panelBase.slice(0, 7) +
+      ' · original dashboard styles',
   )
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3 })

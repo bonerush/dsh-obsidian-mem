@@ -1,50 +1,50 @@
 namespace obsidian
 
-@derive(std.Json)
-priv struct Topology {
-    keys: Vec<u64>
-    edges: Vec<Vec<u64>>
-    limit: u64
-}
-
-@derive(std.Json)
-priv struct VisibleGraph { nodes: Vec<u64>, edges: Vec<u64> }
-
-// Node indices arrive in host locale order, including unresolved targets.
-// Keep that order for equal degrees. Links are directed and their original
-// traversal order determines the worker's force iteration order.
-priv fn topology(q: Topology) -> VisibleGraph {
-    let size = q.keys.len()
+// The host sorts by path, interns ids and packs source/target pairs once.
+// The order of ties and surviving edges affects the D3 simulation. The output
+// sizes are bounded by the input. Return edge count plus one, or zero on error.
+@export("graph_order")
+pub fn graph_order(keys: [u32], links: [u32], mut nodes: [u32], mut edges: [u32]) -> u32 {
+    let size = keys.len()
+    if links.len() % 2 != 0 || edges.len() < links.len() / 2 || nodes.len() > size { return 0 }
+    for key in keys { if key.to_u64() >= size { return 0 } }
     let seen = std.Set.new<u64>()
     let degree = Vec.filled<u64>(size, 0)
-    let unique = Vec.new<u64>()
-    for i in 0..q.edges.len() {
-        let a = q.edges[i][0]
-        let b = q.edges[i][1]
+    let count: u64 = 0
+    for i in 0..(links.len() / 2) {
+        let a = links[i * 2].to_u64()
+        let b = links[i * 2 + 1].to_u64()
         if a == b || a >= size || b >= size { continue }
         let key = a * size + b
         if seen.contains(key) { continue }
         let _ = seen.insert(key)
-        unique.push(i)
+        edges[count] = i.to_u32()
+        count += 1
         degree[a] += 1
         degree[b] += 1
     }
-    let nodes = Vec.new<u64>()
-    for i in 0..size { nodes.push(i) }
-    nodes.sort_by { a, b =>
-        let left = degree[q.keys[a]]
-        let right = degree[q.keys[b]]
+    let order = Vec.new<u64>()
+    for i in 0..size { order.push(i) }
+    order.sort_by { a, b =>
+        let left = degree[keys[a].to_u64()]
+        let right = degree[keys[b].to_u64()]
         if left != right { return rank_order(right, left) }
         rank_order(a, b)
     }
-    if nodes.len() > q.limit { nodes.truncate(q.limit) }
     let selected = Vec.filled<bool>(size, false)
-    for i in nodes { selected[q.keys[i]] = true }
-    let edges = Vec.new<u64>()
-    for i in unique {
-        if selected[q.edges[i][0]] && selected[q.edges[i][1]] { edges.push(i) }
+    for i in 0..nodes.len() {
+        nodes[i] = order[i].to_u32()
+        selected[keys[order[i]].to_u64()] = true
     }
-    VisibleGraph { nodes, edges }
+    let kept: u64 = 0
+    for j in 0..count {
+        let i = edges[j].to_u64()
+        if selected[links[i * 2].to_u64()] && selected[links[i * 2 + 1].to_u64()] {
+            edges[kept] = i.to_u32()
+            kept += 1
+        }
+    }
+    (kept + 1).to_u32()
 }
 
 priv fn filename_edges(text: str) -> str {
