@@ -1,0 +1,68 @@
+namespace preview
+
+@derive(Copy, Eq)
+pub enum Msg { Labels, Edges, Mode(u64), Reset }
+
+@derive(Copy)
+pub struct Model {
+    labels: bool = true
+    edges: bool = true
+    focus: bool = false
+    reset: bool = false
+    english: bool = false
+}
+
+// Only control state crosses the boundary. No path, note or query enters the UI module.
+priv fn flags(s: Model) -> u32 {
+    let names = if s.labels { 1u32 } else { 0u32 }
+    let links = if s.edges { 2u32 } else { 0u32 }
+    let focus = if s.focus { 4u32 } else { 0u32 }
+    let reset = if s.reset { 8u32 } else { 0u32 }
+    names | links | focus | reset
+}
+
+priv fn apply(mut s: Model, move msg: Msg) {
+    match move msg {
+        .Labels => s.labels = !s.labels
+        .Edges => s.edges = !s.edges
+        .Mode(i) => if i < 2 { s.focus = i == 1 }
+        .Reset => s = Model { english: s.english, reset: !s.reset }
+    }
+}
+
+/// Restrict the display to immediate neighbours without changing the project's memory policy.
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    let all = if s.english { "All notes" } else { "全部笔记" }
+    let related = if s.english { "Related" } else { "直接关联" }
+    let labels = if s.english { "Note labels" } else { "显示标题" }
+    let edges = if s.english { "Connections" } else { "显示连线" }
+    let reset = if s.english { "Reset view" } else { "重置视图" }
+    let box = v.style(ui.Style { pad: ui.Insets.xy(10.0, 5.0) })
+    v.col("view", ui.Box {}) { mut v =>
+        // The headless font metrics underestimate CJK labels in intrinsic-width tabs.
+        // Two equal-width kit buttons preserve the complete labels in either locale.
+        v.row("mode", ui.Box { gap: 6.0, style: box }) { mut v =>
+            ui.kit.button(mut v, "all", all, ui.kit.ButtonStyle {
+                fill: true
+                kind: if s.focus { .Secondary } else { .Primary }
+            }, .Dark, Msg.Mode(0))
+            v.describe(if s.focus { ui.SELECTABLE } else { ui.SELECTABLE | ui.SELECTED }, "")
+            ui.kit.button(mut v, "related", related, ui.kit.ButtonStyle {
+                fill: true
+                kind: if s.focus { .Primary } else { .Secondary }
+            }, .Dark, Msg.Mode(1))
+            v.describe(if s.focus { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+        }
+        ui.kit.switch_compact(mut v, "names", labels, s.labels, Msg.Labels, .Dark)
+        ui.kit.switch_compact(mut v, "links", edges, s.edges, Msg.Edges, .Dark)
+        v.col("tools", ui.Box { style: box }) { mut v =>
+            ui.kit.button(mut v, "reset", reset, ui.kit.ButtonStyle { fill: true, radius: 8.0 }, .Dark, Msg.Reset)
+        }
+    }
+}
+
+/// Keep the action independent of the keyboard or pointer that issued it.
+pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    apply(mut s, move msg)
+    move cmds
+}

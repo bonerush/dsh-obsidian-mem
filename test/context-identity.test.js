@@ -697,3 +697,57 @@ test('a recreated subject within the same repository must reestablish a write se
   assert.equal(replaced.reason, 'context-changed')
   assert.equal((await locate('book/chapter')).areaId, initial.areaId)
 })
+
+test('several linked worktrees overlap bounded Git checks and still refuse a late conflict', async (t) => {
+  const { linked, locate, path, legacy } = await fixture(t)
+  await linked()
+  const original = await legacy('main')
+  for (let i = 1; i <= 5; i++)
+    await runGit(path('main'), ['worktree', 'add', '-q', '--detach', path('sibling ' + i)])
+  const { default: processes } = await import('node:child_process')
+  const { syncBuiltinESMExports } = await import('node:module')
+  const native = processes.execFile
+  const seen = new Set()
+  let active = 0
+  let peak = 0
+  // Only count the Git commands against siblings. Keep the real Git output,
+  // the real worktrees and the original filesystem checks.
+  const recorder = t.mock.method(
+    processes,
+    'execFile',
+    function (command, args, options, callback) {
+      if (command !== 'git' || !args.includes('--git-common-dir') || options.cwd === path('main'))
+        return native(command, args, options, callback)
+      active++
+      peak = Math.max(peak, active)
+      seen.add(options.cwd)
+      return native(command, args, options, (...results) => {
+        active--
+        callback(...results)
+      })
+    },
+  )
+  syncBuiltinESMExports()
+  try {
+    assert.equal((await locate('main')).binding.projectId, original.projectId)
+    assert.equal(active, 0)
+    assert.equal(seen.size, 6)
+    assert(
+      peak >= 2 && peak <= 3,
+      'expected two or three simultaneous sibling probes, observed ' + peak,
+    )
+  } finally {
+    recorder.mock.restore()
+    syncBuiltinESMExports()
+  }
+  const file = path('sibling 5', POINTER_FILENAME)
+  const p = JSON.parse(await readFile(original.pointerPath, 'utf8'))
+  await writeFile(file, JSON.stringify({ ...p, projectId: '937ead94-a136-468d-b13d-11043b4b4a91' }))
+  for (const writing of [false, true]) {
+    const result = await locate('main', writing)
+    assert.equal(result.kind, 'blocked')
+    assert.equal(result.reason, 'sibling-disagreement')
+  }
+  await rm(file)
+  assert.equal((await locate('main')).binding.projectId, original.projectId)
+})

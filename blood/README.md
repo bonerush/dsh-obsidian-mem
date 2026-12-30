@@ -32,7 +32,7 @@ npm run check
 
 ## Extending the engine
 
-`package.blood` sets an empty capability list. The compiled module has no imports. `lib.blood` dispatches pure operations over bounded UTF-8 frames. `cosines` takes rows of doubles directly. The host owns the exchange allocation and copies out results before releasing it. A larger output buffer can repeat a calculation. A tool call or file write must never be retried as part of that mechanism.
+`package.blood` sets an empty capability list. The compiled module has no imports. `lib.blood` dispatches pure operations over bounded UTF-8 frames. `cosines` takes rows of doubles directly. For Markdown sections the host can send well-formed text directly as UTF-8. The original JSON operation handles ill-formed UTF-16 and remains available for compatibility. The host owns the exchange allocation and copies out results before releasing it. A larger output buffer can repeat a calculation. A tool call or file write must never be retried as part of that mechanism.
 
 Keep private data out of operations that need only a flag, character count or identity. For example, the failure policy receives committed sequence numbers, safe tool names and known failure categories. The guest cannot select a workspace, authorize a different project, open a vault or call a model.
 

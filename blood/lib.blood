@@ -14,6 +14,10 @@ pub fn run_memory(op: [u8], input: [u8], mut output: [u8]) -> u32 {
 }
 
 priv fn run(name: str, bytes: [u8]) -> str fails { std.json.Bad } {
+    if name == "sections_utf8" {
+        let body = std.text.from_utf8_slice(bytes) catch { std.Malformed { .. } => { return "" } }
+        return std.json.encode(markdown(body))
+    }
     let input = std.json.Cursor.new(bytes)
     match name {
         "dispatch" => {
