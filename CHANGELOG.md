@@ -11,6 +11,12 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Changed
+
+- The unified graph, overview and health panel read up to three small sources concurrently in index order. Entries indexed above 64 KiB or without a known size are read alone. Size is a scheduling hint, never a permission check. Each call rereads the Markdown and applies the existing scope checks. The workspace preview and ordinary brief still read one source at a time.
+- The graph now starts at 1× with neutral nodes, lighter links in the light theme and the Obsidian 1.16.2 graph colors measured in both themes. Color groups can still use the five memory types. An exact match for the previous automatic five-color preset migrates to neutral once. Edited groups, scope, forces and filters remain local. The dashboard keeps its existing colors.
+- Graph frames carry a layout generation and positions. An earlier client can still request IDs. Tests cover identical D3 positions, stale frames, hidden pages, 1× and 2× hit testing, and a dense stack of 320 labels. The graph paints visible labels on demand and stops after motion settles. The overview reuses charts and stores thermal digits in typed arrays. These UI changes do not alter the graph permission boundary, note limits or data format.
+
 ## 4.1.0 — 2026-12-30
 
 **More reliable memory calls and a shared overview.** Codex Desktop can recover from a missed prompt hook in a verified workspace. Explore visible notes, updates and links in the same panel across DSH, Codex and Antigravity.

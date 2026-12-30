@@ -15,6 +15,17 @@ function renderer(locale = 'en') {
       children: children.flat(Infinity).filter((c) => c != null && c !== false),
     }),
     useRef: () => ({ current: null }),
+    useMemo: (create, deps) => {
+      const slot = i++
+      const prev = state[slot]
+      if (
+        !prev ||
+        deps.length !== prev.deps.length ||
+        deps.some((v, k) => !Object.is(v, prev.deps[k]))
+      )
+        state[slot] = { deps, value: create() }
+      return state[slot].value
+    },
     useEffect: () => {},
     useState: (init) => {
       const slot = i++
@@ -475,4 +486,35 @@ test('the flow model partitions the checked sample without inventing links, even
     ).paths.length,
     0,
   )
+})
+
+test('moving among dates, ribbons and notes only rebuilds the active chart and respects a new area', () => {
+  const { run, props, calls } = renderer()
+  const get = (nodes, clazz) => nodes.find((n) => n.props.className?.split(' ').includes(clazz))
+  const start = run()
+  start.find((n) => n.props['data-day']).props.onPointerEnter()
+  const afterDay = run()
+  for (const key of ['area-flow', 'area-explore', 'area-index', 'area-distribution'])
+    assert.ok(get(start, key) === get(afterDay, key), key + ' reused on calendar hover')
+  assert.ok(get(start, 'area-calendar') !== get(afterDay, 'area-calendar'))
+  afterDay.find((n) => n.props['data-flow']).props.onPointerEnter()
+  const afterFlow = run()
+  assert.ok(get(afterDay, 'area-calendar') === get(afterFlow, 'area-calendar'))
+  assert.ok(get(afterDay, 'area-explore') === get(afterFlow, 'area-explore'))
+  assert.ok(get(afterDay, 'area-flow') !== get(afterFlow, 'area-flow'))
+  afterFlow.find((n) => n.props['data-point'] === 1).props.onFocus()
+  const afterPoint = run()
+  assert.ok(get(afterFlow, 'area-calendar') === get(afterPoint, 'area-calendar'))
+  assert.ok(get(afterFlow, 'area-flow') === get(afterPoint, 'area-flow'))
+  assert.ok(get(afterFlow, 'area-explore') !== get(afterPoint, 'area-explore'))
+  const selected = []
+  const next = run({
+    area: { ...props.area, notes: [{ ...props.area.notes[0], title: 'New folder' }] },
+    onLookup: (title) => selected.push(title),
+  })
+  assert.doesNotMatch(content(next[0]), /Keyboard|Colors|Outline/u)
+  get(next, 'area-preview-title').props.onClick()
+  get(next, 'area-record-open').props.onClick()
+  assert.deepEqual(selected, ['New folder', 'New folder'])
+  assert.deepEqual(calls, [])
 })
