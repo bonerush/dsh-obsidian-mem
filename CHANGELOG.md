@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- On Windows, a private session lock can briefly return `EPERM` when two updates arrive together. The plugin retries opening the lock up to three times within the existing timeout. It runs the protected update only once and preserves persistent permission errors. A lock that disappears during inspection no longer causes deletion of a replacement lock. Six fault-injection cases in `test/private-lock.test.js` cover these behaviors. The original failure appeared during concurrent Antigravity updates on Windows with Node 24.
+
 ## 4.2.0 — 2026-12-30
 
 **An Obsidian-style graph with fewer redraws.** Hover over a note to highlight its direct connections. Use the color groups panel to restore the five memory colors. The overview reuses charts as you move between dates and notes.
