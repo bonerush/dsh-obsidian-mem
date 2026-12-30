@@ -437,9 +437,8 @@ test('the graph keeps its canvas and counts what it drew instead of truncating',
     script.includes("import('/obsidian-mem/graph-renderer.js')"),
     'the renderer is unchanged',
   )
-  // 图谱 draws every node in scope: a "first N nodes" notice is the defect the
-  // change removed, so the panel must not carry the vocabulary for it either.
-  assert.equal(script.includes('graph.truncated'), false, 'no truncation state is rendered')
+  // The legacy graph is unbounded. Only a scoped response can be a sample.
+  assert.ok(script.includes('graph.truncated'), 'the capped area graph indicates partial results')
   assert.equal(script.includes('仅显示前 '), false, 'the old partial-projection sentence is gone')
   assert.ok(script.includes('graph-count'), 'the drawn count is stated instead')
   assert.ok(script.includes("' 个节点 · '"), 'the count names the node total')
@@ -1134,7 +1133,9 @@ test('the shell keeps one persistent search box between the tab strip and the vi
   }
   tab('graph').props.onClick()
   assert.ok(component(panel(), 'GraphView'), '图谱 mounts the graph view')
-  assert.equal(panel().props['data-stage'], undefined)
+  assert.equal(panel().props['data-stage'], 'graph')
+  assert.equal(component(panel(), 'MemoryTabs').props.meta, null)
+  assert.equal(typeof component(panel(), 'MemoryTabs').props.onRefresh, 'function')
   assert.ok(boxElement(), 'the search box survives the tab switch')
 
   // Submitting enters search mode: the shell replaces the view body with the
@@ -1206,11 +1207,10 @@ test('the shell keeps one persistent search box between the tab strip and the vi
       new RegExp('SearchView,\\s*\\{[^}]*\\b' + prop + '\\b', 'u').test(shellSource),
       'SearchView receives ' + prop + ' from the shell',
     )
-  // 检索 is no longer a tab, so polling keeps to the two polling reads.
-  assert.ok(
-    script.includes("const polling = view === 'overview' || view === 'health'"),
-    'polling covers 概览 and 健康 only',
-  )
+  tab('graph').props.onClick()
+  const before = component(panel(), 'GraphView').props.refreshKey
+  component(panel(), 'MemoryTabs').props.onRefresh()
+  assert.equal(component(panel(), 'GraphView').props.refreshKey, before + 1)
   assert.equal(script.includes("view === 'search'"), false, 'no search tab branch survives')
 })
 
@@ -3211,4 +3211,49 @@ test('the unified embedded settings form gives a local alternative without writa
   assert.equal(settingsControl(tree, 'vaultPath').props.disabled, true)
   assert.equal(settingsButton(tree, '保存'), undefined)
   assert.ok(settingsStrings(tree).some((s) => s.includes('内嵌') && s.includes('本地')))
+})
+
+test('the graph footer describes its verified visible nodes and links and labels directory hubs', async () => {
+  const { shell, render } = await mountShell('session-visible-graph', enSandbox())
+  const tab = component(render(), 'MemoryTabs')
+  tab.props.change('graph')
+  const element = component(render(), 'GraphView')
+  const draw = () => shell.render(element.type, element.props)
+  draw()
+  const state = shell.slots(element.type).values
+  state[1] = {
+    nodes: [
+      { id: 'index', path: 'Projects/A/Docs/index.md', title: 'Docs', type: 'hub' },
+      { id: 'doc', path: 'Projects/A/Docs/Article.md', title: 'Article', type: 'doc' },
+      { id: 'unrelated', path: 'Projects/A/Docs/Other.md', title: 'Other', type: 'doc' },
+    ],
+    edges: [{ source: 'index', target: 'doc' }],
+    total: 3,
+    context: true,
+    truncated: true,
+  }
+  const caption = () => chromeText(byClass(draw(), 'graph-count')[0]).join('')
+  assert.match(caption(), /3 nodes · 1 link · Current memory area/u)
+  assert.match(caption(), /sample/iu)
+  assert.doesNotMatch(caption(), /All memories/u)
+  assert.equal(
+    component(draw(), 'GraphCanvas').props.graph.nodes.find((n) => n.id === 'index').directory,
+    'Documents',
+  )
+  byClass(draw(), 'tree-item-self')[0].props.onClick()
+  const input = byClass(draw(), 'search-input-container')[0].props.children.find(
+    (n) => n.type === 'input',
+  )
+  input.props.onChange({ target: { value: 'Other' } })
+  assert.match(caption(), /1 node · 0 links/u)
+  input.props.onChange({ target: { value: 'not-present' } })
+  assert.match(chromeText(draw()).join(' '), /No matching nodes/u)
+})
+
+test('the overview and graph use one set of default note colors', async () => {
+  const { render } = await mountShell('scope-palette', enSandbox())
+  const style = render().props.style
+  assert.equal(style['--mem-decision'], '#7b8ea6')
+  assert.equal(style['--mem-gotcha'], '#ab817c')
+  assert.equal(style['--mem-doc'], '#b39b6f')
 })

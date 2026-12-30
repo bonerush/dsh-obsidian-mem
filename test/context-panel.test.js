@@ -394,3 +394,75 @@ test('unified status filtering precedes ranking limits on real local and all-vis
     assert.equal((await find('proposed')).hits.length, 1)
   }
 })
+
+test('unified graph restores only verified directory links and keeps direct note edges', async (t) => {
+  const { set, api, ui, request, options } = await setup(t)
+  await set('enable')
+  const write = (tool, title, body = 'Local text', type = 'doc') =>
+    tool('mem_write', { type, title, body })
+  const first = await write(api, 'Paper')
+  const second = await write(api, 'Review', '[[Paper]] and [[Outside]]')
+  const third = await write(api, 'Caution', 'Read carefully', 'gotcha')
+  const other = await write(ui, 'Hidden sibling')
+  const graph = async () => {
+    const response = await request('/obsidian-mem/graph', {
+      sessionId: 'codex-panel',
+      scope: 'all',
+    })
+    assert.equal(response.status, 200)
+    assert.doesNotMatch(JSON.stringify(response), /Hidden sibling|Outside|INTERNAL|unresolved/u)
+    const { nodes, edges, total } = response.value
+    assert.equal(total, nodes.length)
+    const paths = new Map(nodes.map((n) => [n.id, n.path]))
+    assert.equal(paths.size, nodes.length)
+    return edges.map(({ source, target }) => [paths.get(source), paths.get(target)])
+  }
+  const docs = dirname(first.path) + '/index.md'
+  const pitfalls = dirname(third.path) + '/index.md'
+  const root = dirname(dirname(first.path)) + '/index.md'
+  const index = join(options.vaultRoot, docs)
+  const text = (await readFile(index, 'utf8')).replace('title: "Docs"', 'title: "INTERNAL"')
+  await writeFile(index, text + '\n[[Outside]]\n')
+  const edges = await graph()
+  assert.deepEqual(
+    edges.sort(),
+    [
+      [root, docs],
+      [root, pitfalls],
+      [docs, first.path],
+      [docs, second.path],
+      [pitfalls, third.path],
+      [second.path, first.path],
+    ].sort(),
+  )
+  const notePath = join(options.vaultRoot, first.path)
+  const sibling = parseNote(await readFile(join(options.vaultRoot, other.path))).data
+  const note = await readFile(notePath, 'utf8')
+  await writeFile(
+    notePath,
+    note.replace(/^mem_area: .*$/mu, 'mem_area: "' + sibling.mem_area + '"'),
+  )
+  assert.deepEqual(
+    (await graph()).sort(),
+    [
+      [root, docs],
+      [root, pitfalls],
+      [docs, second.path],
+      [pitfalls, third.path],
+    ].sort(),
+  )
+  // A scoped index or a tampered generated block cannot stand in for the project directory.
+  for (const unsafe of [
+    text.replace('type: "hub"', 'type: "hub"\nmem_share: "private"'),
+    text.replace('|Review]]', '|INTERNAL]]'),
+  ]) {
+    await writeFile(index, unsafe)
+    assert.deepEqual(
+      (await graph()).sort(),
+      [
+        [root, pitfalls],
+        [pitfalls, third.path],
+      ].sort(),
+    )
+  }
+})
