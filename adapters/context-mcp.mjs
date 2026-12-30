@@ -74,7 +74,7 @@ const workspaceHints = {
   'turn-mismatch':
     'The active turn does not match this workspace. Check the current folder and the prompt hook, then start a new turn.',
   'cwd-unverified':
-    'The launch folder is unverified. Open the project as a workspace root or set OBSIDIAN_MEM_CWD for this server.',
+    'Memory could not confirm the active project. Continue without memory when possible. To reconnect, open the project as a workspace root and check the prompt hook, or set OBSIDIAN_MEM_CWD for this server.',
   'cwd-missing':
     'The selected folder is unavailable or has changed. Reopen the workspace and restart the memory connection.',
   ambiguous:

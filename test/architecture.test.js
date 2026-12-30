@@ -880,7 +880,9 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Scoped directory links, shared charts and a bounded Desktop turn check
 // with one startup roots retry and themed icons. Measured 51,799. The graph
 // renderer and shell remain within their previous individual caps.
-const PROD_JS_BUDGET = 51800
+// Account for 65 additional lines to authenticate resumed Desktop rollouts
+// across dates and reject a replaced segment at delivery. Measured 51,864.
+const PROD_JS_BUDGET = 51900
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

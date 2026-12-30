@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import {
   readFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -701,17 +702,20 @@ test('uncertain roots can be resolved by later turn evidence only if the directo
 
 // Codex Desktop sometimes resumes a turn without re-running a changed prompt
 // hook. Its native turn context is independent of any arguments to mem_*.
-function desktopSession(f, cwd) {
-  const id = () => {
-    const hex = Date.now().toString(16).padStart(12, '0')
-    return hex.slice(0, 8) + '-' + hex.slice(8) + '-7' + randomUUID().slice(15)
-  }
-  const session = id()
-  const start = new Date(Number.parseInt(session.replaceAll('-', '').slice(0, 12), 16))
+function desktopId(time = Date.now()) {
+  const hex = time.toString(16).padStart(12, '0')
+  return hex.slice(0, 8) + '-' + hex.slice(8) + '-7' + randomUUID().slice(15)
+}
+
+function desktopSession(f, cwd, { session = desktopId(), segment, createdAt } = {}) {
+  const start = new Date(
+    createdAt ?? Number.parseInt((segment ?? session).replaceAll('-', '').slice(0, 12), 16),
+  )
   const date = new Date(+start - start.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
   const dir = join(f.env.CODEX_HOME, 'sessions', ...date.slice(0, 10).split('-'))
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const path = join(dir, 'rollout-' + date.replaceAll(':', '-') + '-' + session + '.jsonl')
+  const suffix = segment ? '_' + segment : ''
+  const path = join(dir, 'rollout-' + date.replaceAll(':', '-') + '-' + session + suffix + '.jsonl')
   const records = []
   const append = (type, payload) => {
     records.push(
@@ -731,7 +735,7 @@ function desktopSession(f, cwd) {
     thread_source: 'user',
     cwd,
   })
-  const next = (where = cwd, turn = id()) => {
+  const next = (where = cwd, turn = desktopId()) => {
     const facts = { turn_id: turn, root_turn_id: turn }
     append('event_msg', { type: 'task_started', ...facts })
     append('turn_context', { ...facts, cwd: where, disabled_plugin_ids: [] })
@@ -744,6 +748,174 @@ function desktopSession(f, cwd) {
   }
   return { session, next, append, path }
 }
+
+test('Desktop resume verifies the active segment even after a cached launch refusal', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'plain')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  await unbound(client, 'cwd-unverified')
+  const first = desktopSession(f, cwd, { session: desktopId(Date.now() - 10000) })
+  const old = first.next()
+  first.append('event_msg', { type: 'turn_aborted', turn_id: old['x-codex-turn-metadata'].turn_id })
+  const live = desktopSession(f, cwd, { session: first.session, segment: desktopId() })
+  const next = live.next()
+  const search = (meta) => client.call('mem_search', { query: 'Atlas' }, meta)
+  assert.deepEqual(value(await search(next)).hits, [])
+  assert.equal(
+    value(await client.call('mem_admin', { action: 'bind' }, next)).result.resolution.kind,
+    'personal',
+  )
+  assert.equal((await search(old)).isError, true)
+  assert.equal((await client.call('mem_write', note, next)).isError, true)
+  assert.equal(
+    (await client.call('mem_log', { text: 'Not verified for writes' }, next)).isError,
+    true,
+  )
+  live.append('event_msg', {
+    type: 'task_complete',
+    turn_id: next['x-codex-turn-metadata'].turn_id,
+  })
+  assert.equal((await search(next)).isError, true)
+  assert.deepEqual(readdirSync(cwd), [])
+})
+
+test('Desktop resume verifies an earlier hook digest across days only in the same workspace', async (t) => {
+  const f = await world(t)
+  const first = desktopSession(f, f.child, { session: desktopId(Date.now() - 3 * 86400000) })
+  const old = submit(f, f.child, first.session)
+  const turn = old['x-codex-turn-metadata'].turn_id
+  first.next(f.child, turn)
+  first.append('event_msg', { type: 'task_complete', turn_id: turn })
+  const live = desktopSession(f, f.child, { session: first.session, segment: desktopId() })
+  const meta = live.next()
+  const client = await connect(f, { cwd: f.child, declared: false, clientInfo: nativeClient })
+  const read = () => client.call('mem_read', { path: f.path }, meta)
+  assert.match(value(await read()).body, /PRIVATE_ATLAS_SENTINEL/u)
+  assert.equal((await client.call('mem_write', note, meta)).isError, true)
+  const fixed = await connect(f, { fixed: f.child, clientInfo: nativeClient })
+  assert.ok(value(await fixed.call('mem_write', { ...note, title: 'Verified exit' }, meta)).id)
+  submit(f, f.peer, first.session)
+  assert.equal((await read()).isError, true)
+})
+
+test('Desktop resume never falls back from a conflicting newer segment to an old open turn', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'working')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const original = desktopSession(f, cwd, { session: desktopId(Date.now() - 10000) })
+  const meta = original.next()
+  const read = () => client.call('mem_search', { query: 'Atlas' }, meta)
+  const another = desktopSession(f, cwd)
+  another.next(cwd, meta['x-codex-turn-metadata'].turn_id)
+  assert.deepEqual(value(await read()).hits, [])
+  const later = desktopSession(f, f.peer, { session: original.session, segment: desktopId() })
+  later.next(f.peer, meta['x-codex-turn-metadata'].turn_id)
+  assert.equal((await read()).isError, true)
+  writeFileSync(later.path, '{"type":"session_meta",')
+  assert.equal((await read()).isError, true)
+})
+
+test('Desktop resume rechecks the selected segment before delivering a tool result', async (t) => {
+  const f = await world(t)
+  const first = desktopSession(f, f.child, { session: desktopId(Date.now() - 10000) })
+  const old = submit(f, f.child, first.session)
+  const turn = old['x-codex-turn-metadata'].turn_id
+  first.next(f.child, turn)
+  first.append('event_msg', { type: 'turn_aborted', turn_id: turn })
+  const meta = first.next()
+  const fresh = desktopSession(f, f.child, { session: first.session, segment: desktopId() })
+  fresh.next()
+  renameSync(fresh.path, fresh.path + '.pending')
+  const client = await connect(f, {
+    cwd: f.child,
+    declared: false,
+    clientInfo: nativeClient,
+    afterRead:
+      'await (await import("node:fs/promises")).rename(' +
+      JSON.stringify(fresh.path + '.pending') +
+      ',' +
+      JSON.stringify(fresh.path) +
+      ')',
+  })
+  const result = await client.call('mem_read', { path: f.path }, meta)
+  assert.equal(existsSync(fresh.path), true)
+  assert.equal(result.isError, true)
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_ATLAS_SENTINEL/u)
+})
+
+test('Desktop waits for a delayed resumed rollout before the first search, including a second boundary', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'opening-resume')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  await unbound(client, 'cwd-unverified')
+  const original = desktopSession(f, cwd, { session: desktopId(Date.now() - 30000) })
+  const previous = original.next()
+  original.append('event_msg', {
+    type: 'task_complete',
+    turn_id: previous['x-codex-turn-metadata'].turn_id,
+  })
+  const time = Math.floor(Date.now() / 1000) * 1000 - 1
+  const live = desktopSession(f, cwd, {
+    session: original.session,
+    segment: desktopId(time),
+    createdAt: time + 30,
+  })
+  const meta = live.next()
+  renameSync(live.path, live.path + '.tmp')
+  const call = client.call('mem_search', { query: 'Atlas' }, meta)
+  const finish = setTimeout(() => renameSync(live.path + '.tmp', live.path), 50)
+  try {
+    assert.deepEqual(value(await call).hits, [])
+  } finally {
+    clearTimeout(finish)
+  }
+})
+
+test('Desktop ignores an unrelated thread but rejects conflicting IDs, duplicate names and linked files', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'changing')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const initial = desktopSession(f, cwd, { session: desktopId(Date.now() - 20000) })
+  const time = Date.now() - 10000
+  const live = desktopSession(f, cwd, { session: initial.session, segment: desktopId(time) })
+  const meta = live.next()
+  const read = () => client.call('mem_search', { query: 'Atlas' }, meta)
+  const raw = readFileSync(live.path, 'utf8')
+  const unrelated = desktopSession(f, cwd)
+  writeFileSync(unrelated.path, raw)
+  writeFileSync(
+    live.path,
+    raw.replace('"source":"vscode"', '"source":"vscode","session_id":"' + randomUUID() + '"'),
+  )
+  assert.equal((await read()).isError, true)
+  writeFileSync(live.path, raw)
+  assert.deepEqual(value(await read()).hits, [])
+  const conflicting = desktopSession(f, cwd, { session: initial.session, segment: desktopId(time) })
+  conflicting.next()
+  assert.equal((await read()).isError, true)
+  renameSync(conflicting.path, conflicting.path + '.tmp')
+  linkSync(live.path, live.path + '.linked')
+  assert.equal((await read()).isError, true)
+})
+
+test('missing workspace evidence gives the agent a recovery step and never suggests a retry loop', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'user-folder')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const result = await client.call('mem_search', { query: 'Atlas' })
+  assert.equal(result.isError, true)
+  const text = result.content[0].text
+  assert.match(text, /cwd-unverified/u)
+  assert.match(text, /workspace root/iu)
+  assert.match(text, /prompt hook/iu)
+  assert.match(text, /without memory/iu)
+  assert.doesNotMatch(text, /PRIVATE_|Atlas|user-folder/u)
+})
 
 test('native desktop context can corroborate only an active read at the launch directory', async (t) => {
   const f = await world(t, { seed: false })

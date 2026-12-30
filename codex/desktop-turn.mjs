@@ -1,6 +1,6 @@
 // @ts-check
 import { constants } from 'node:fs'
-import { lstat, open, realpath, stat } from 'node:fs/promises'
+import { lstat, open, opendir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { directoryId, isInside, resolveVaultRoot } from '../lib/paths.js'
@@ -9,20 +9,74 @@ const HEADER = 128 * 1024
 const CHUNK = 1024 * 1024
 const TAIL = 64 * CHUNK
 const pending = new Error('Incomplete desktop metadata')
+const fileName =
+  /^rollout-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})-([a-f0-9-]{36})(?:_([a-f0-9-]{36}))?\.jsonl$/iu
 
-// Desktop names each rollout with its UUIDv7 creation time in local time.
-// Never search the profile, inspect a neighbouring session or accept a path
-// from MCP arguments. A different naming convention simply supplies no proof.
-function coordinates(session) {
-  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu.test(session))
+// The first rollout uses the thread ID. Desktop can reopen the same thread in
+// a fresh file with a second UUIDv7, whose timestamp supplies the new name.
+function timestamp(id) {
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu.test(id))
     return null
-  const created = Number.parseInt(session.replaceAll('-', '').slice(0, 12), 16)
-  const offset = new Date(created).getTimezoneOffset() * 60000
-  const date = new Date(created - offset).toISOString().slice(0, 19)
-  return [
-    ...date.slice(0, 10).split('-'),
-    'rollout-' + date.replaceAll(':', '-') + '-' + session + '.jsonl',
-  ]
+  return Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16)
+}
+
+function localTime(ms) {
+  const offset = new Date(ms).getTimezoneOffset() * 60000
+  return new Date(ms - offset).toISOString().slice(0, 19).replaceAll(':', '-')
+}
+
+async function trusted(path, folder) {
+  const info = await lstat(path, { bigint: true })
+  if (folder ? !info.isDirectory() : !info.isFile() || info.nlink !== 1n) return null
+  if (process.getuid && (info.uid !== BigInt(process.getuid()) || info.mode & 0o022n)) return null
+  return info
+}
+
+// Only enumerate names in the date buckets for this thread and turn. Include
+// yesterday for a session resumed just before midnight. Never open another
+// thread, follow a symlink, or select a file by mtime or directory order.
+async function rollouts(root, session, turn) {
+  const created = timestamp(session)
+  if (created === null) return []
+  const started = timestamp(turn) ?? created
+  const days = new Set(
+    [created, created + 1000, started, started - 86400000].map((t) => localTime(t).slice(0, 10)),
+  )
+  const found = []
+  for (const day of days) {
+    let dir = root
+    try {
+      for (const part of ['', 'sessions', ...day.split('-')]) {
+        dir = join(dir, part)
+        if (!(await trusted(dir, true))) return []
+      }
+      if ((await realpath(dir)) !== dir) return []
+      let count = 0
+      for await (const { name } of await opendir(dir)) {
+        if (++count > 8192) return []
+        const match = fileName.exec(name)
+        if (!match || match[2] !== session) continue
+        const time = match[3] ? timestamp(match[3]) : created
+        // The host can create the file just after the second in which
+        // the ID was allocated. Both timestamps must still agree.
+        if (
+          time === null ||
+          time < created ||
+          !match[1].startsWith(day) ||
+          (match[1] !== localTime(time) && match[1] !== localTime(time + 1000))
+        )
+          return []
+        found.push({ time, path: join(dir, name) })
+        if (found.length > 128) return []
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
+  if (!found.length) throw pending
+  found.sort((a, b) => b.time - a.time)
+  if (found.length > 1 && found[0].time === found[1].time) return []
+  return found
 }
 
 async function readWindow(file, start, size) {
@@ -62,7 +116,8 @@ async function* records(file, first, size) {
 async function contextRows(file, first, size, cwd, turn) {
   let active,
     confirmed = false,
-    waiting = false
+    waiting = false,
+    seen = false
   const earlier = new Set()
   for await (const row of records(file, first, size)) {
     const header = row.toString('utf8', 0, 256)
@@ -76,6 +131,7 @@ async function contextRows(file, first, size, cwd, turn) {
       if (!['task_started', 'task_complete', 'turn_aborted'].includes(event)) continue
     } else if (kind !== 'turn_context') continue
     const { type, payload: event } = JSON.parse(row.toString('utf8'))
+    if (event.turn_id === turn) seen = true
     if (type === 'event_msg') {
       if (confirmed && active) earlier.add(active)
       active =
@@ -93,37 +149,12 @@ async function contextRows(file, first, size, cwd, turn) {
     }
   }
   if (waiting) throw pending
-  return confirmed && active === turn && !earlier.has(turn) ? earlier : null
+  return { current: !!confirmed && active === turn && !earlier.has(turn), earlier, seen }
 }
 
-async function inspect({ home, dataRoot, vaultRoot }, session, turn) {
-  const parts = coordinates(session)
-  const profile = process.env.CODEX_HOME || join(home, '.codex')
-  if (!parts || !isAbsolute(profile)) return null
-  const root = await realpath(profile)
-  const cwd = await realpath(process.cwd())
-  const vault = await resolveVaultRoot(vaultRoot, { home })
-  if (
-    isInside(vault.root, cwd) ||
-    isInside(cwd, vault.root) ||
-    isInside(cwd, root) ||
-    isInside(cwd, await realpath(dataRoot)) ||
-    isInside(await realpath(home), cwd)
-  )
-    return null
-  const dir = await stat(cwd, { bigint: true })
-  const id = directoryId(dir)
-  if (!id) return null
-  let path = root,
-    expected
-  for (const part of ['', 'sessions', ...parts]) {
-    path = join(path, part)
-    const info = await lstat(path, { bigint: true })
-    if (part === parts.at(-1)) expected = info
-    if (part === parts.at(-1) ? !info.isFile() || info.nlink !== 1n : !info.isDirectory())
-      return null
-    if (process.getuid && (info.uid !== BigInt(process.getuid()) || info.mode & 0o022n)) return null
-  }
+async function readSegment(path, session, turn, cwd) {
+  const expected = await trusted(path, false)
+  if (!expected) return null
   if ((await realpath(path)) !== path) return null
   const file = await open(
     path,
@@ -150,6 +181,7 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn) {
     if (
       type !== 'session_meta' ||
       meta.id !== session ||
+      (meta.session_id !== undefined && meta.session_id !== session) ||
       meta.originator !== 'Codex Desktop' ||
       meta.thread_source !== 'user' ||
       meta.source !== 'vscode' ||
@@ -157,13 +189,12 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn) {
       (await realpath(meta.cwd)) !== cwd
     )
       return null
-    const earlier = await contextRows(file, end + 1, size, meta.cwd, turn)
+    const rows = await contextRows(file, end + 1, size, meta.cwd, turn)
     const after = await file.stat({ bigint: true })
     if (after.size !== info.size || after.mtimeNs !== info.mtimeNs) throw pending
-    if (!earlier || after.nlink !== 1n) return null
+    if (!rows || after.nlink !== 1n) return null
     return {
-      identity: cwd + '/' + id,
-      earlier,
+      ...rows,
       fileId: [info.dev, info.ino, info.birthtimeNs].join('/'),
     }
   } finally {
@@ -171,13 +202,50 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn) {
   }
 }
 
+async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
+  const profile = process.env.CODEX_HOME || join(home, '.codex')
+  if (!isAbsolute(profile)) return null
+  const root = await realpath(profile)
+  const cwd = await realpath(process.cwd())
+  const vault = await resolveVaultRoot(vaultRoot, { home })
+  if (
+    isInside(vault.root, cwd) ||
+    isInside(cwd, vault.root) ||
+    isInside(cwd, root) ||
+    isInside(cwd, await realpath(dataRoot)) ||
+    isInside(await realpath(home), cwd)
+  )
+    return null
+  const dir = await stat(cwd, { bigint: true })
+  const id = directoryId(dir)
+  if (!id) return null
+  const identity = cwd + '/' + id
+  const files = await rollouts(root, session, turn)
+  if (!files.length) return null
+  const latest = await readSegment(files[0].path, session, turn, cwd)
+  if (latest && !latest.seen) throw pending
+  if (!latest?.current) return null
+  if (accepts(identity, latest.earlier)) return { identity, fileId: latest.fileId }
+
+  // A previous digest may describe a completed turn in the preceding file.
+  // Only use older evidence to verify this digest, never to select a workspace
+  // or to restore a turn missing from the latest file.
+  for (const file of files.slice(1, 4)) {
+    const prior = await readSegment(file.path, session, turn, cwd)
+    if (!prior || prior.current || prior.earlier.has(turn)) return null
+    if (accepts(identity, prior.earlier))
+      return { identity, fileId: latest.fileId + ':' + prior.fileId }
+  }
+  return null
+}
+
 /** Corroborate only the launch directory. Desktop may still be flushing
  * a new turn or appending events. Never retry a mismatch or the tool itself. */
-export async function desktopContext(location, session, turn) {
+export async function desktopContext(location, session, turn, accepts) {
   for (const wait of [0, 24, 72, 144]) {
     if (wait) await delay(wait)
     try {
-      return await inspect(location, session, turn)
+      return await inspect(location, session, turn, accepts)
     } catch (error) {
       if (error !== pending) throw error
     }

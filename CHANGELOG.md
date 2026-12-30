@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Codex Desktop can resume a conversation in a new rollout file. Verify the active segment and recheck it before returning memory. A prior segment can corroborate an earlier prompt digest in the same vault and folder. A short delay in creation no longer requires another tool call. Without independent workspace evidence this recovery remains read-only. In isolated tests, `node --test test/context-roots.test.js` passed 48 cases, including rotation, late creation, a changed active session and unsafe files. Fresh services using this Desktop session’s turn metadata passed read checks with a missing, old or current digest against a disposable vault. Existing processes need to reload the server. Other Desktop builds and moved profiles were not tested.
+
 ## 4.1.0 — 2026-12-30
 
 **More reliable memory calls and a shared overview.** Codex Desktop can recover from a missed prompt hook in a verified workspace. Explore visible notes, updates and links in the same panel across DSH, Codex and Antigravity.
