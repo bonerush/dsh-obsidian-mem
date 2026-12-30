@@ -22,6 +22,13 @@ test('plugin bundle manifest and schemas adhere strictly to Antigravity specs', 
   const manifestPath = join(PLUGIN_SOURCE_DIR, 'plugin.json')
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
   assert.equal(manifest.name, 'obsidian-mem')
+  const logo = await fs.readFile(join(PLUGIN_SOURCE_DIR, manifest.logo), 'utf8')
+  assert.match(logo, /prefers-color-scheme:\s*dark/u)
+  assert.match(logo, /#909090/u)
+  assert.match(logo, /#a3a3a3/iu)
+  for (const [, r, g, b] of logo.matchAll(/#([a-f0-9]{2})([a-f0-9]{2})([a-f0-9]{2})/giu))
+    assert.ok(r === g && g === b)
+  assert.doesNotMatch(logo, /<script|<image|href=|url\(/iu)
   for (const key of Object.keys(manifest)) {
     assert.ok(ALLOWED_PLUGIN_KEYS.has(key), `unexpected plugin.json key: ${key}`)
   }

@@ -66,10 +66,15 @@ export async function serve(io = {}) {
     }
     return memory
   }
+  const assets = new URL('./marketplace/plugins/dsh-obsidian-mem/assets/', import.meta.url)
   return serveStdioMcp({
     input: io.input,
     output: io.output,
     capabilities: { tools: {} },
+    icons: [
+      { file: new URL('brain.svg', assets), theme: 'light' },
+      { file: new URL('brain-dark.svg', assets), theme: 'dark' },
+    ],
     fixedWorkspace: () => fixed,
     warn,
     onCallTool: workspaceDispatcher({

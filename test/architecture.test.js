@@ -350,6 +350,9 @@ const LAYERS = {
   // The standalone browser views the panel shell imports at runtime have no
   // host imports. React is supplied by the active adapter.
   'memory-panel': 1,
+  'memory-charts': 0,
+  'memory-explore': 0,
+  'memory-heat': 0,
   'memory-surface': 1,
   'memory-style': 1,
   memory: 5,
@@ -441,8 +444,13 @@ const BUDGETS = {
   'lib/digest-write.js': 200,
   // Bound scope checks, accessible charts and the responsive area dashboard.
   'lib/memory-panel.js': 3550,
-  'lib/memory-surface.js': 430,
-  'lib/memory-style.js': 440,
+  // Isolate calendar math, the two interactive SVG views and thermal canvas
+  // lifecycle. The same surface and styles serve every adapter.
+  'lib/memory-charts.js': 255,
+  'lib/memory-explore.js': 295,
+  'lib/memory-heat.js': 190,
+  'lib/memory-surface.js': 480,
+  'lib/memory-style.js': 590,
   // Apply scope to verified source bytes before scoring and select aligned CJK evidence.
   'lib/index-db.js': 1750,
   'lib/index-stats.js': 125,
@@ -869,7 +877,10 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Measured 50,396 lines after Prettier.
 // Per-component Windows identity checks for policies, mappings and capture.
 // Measured 50,437 lines after Prettier.
-const PROD_JS_BUDGET = 50450
+// Scoped directory links, shared charts and a bounded Desktop turn check
+// with one startup roots retry and themed icons. Measured 51,799. The graph
+// renderer and shell remain within their previous individual caps.
+const PROD_JS_BUDGET = 51800
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

@@ -328,7 +328,11 @@ test('stdio MCP server switches workspace dynamically across roots/list_changed 
         get ownerDocument() {
           return fakeDoc
         },
-        style: {},
+        style: {
+          setProperty(key, value) {
+            this[key] = value
+          },
+        },
         childNodes: [],
         firstChild: null,
         lastChild: null,
@@ -420,6 +424,21 @@ test('stdio MCP server switches workspace dynamically across roots/list_changed 
         const bridgeState = sandbox.__agMcpBridge.getState()
         assert.equal(typeof bridgeState.panel, 'function')
         assert.equal(typeof bridgeState.settings, 'function')
+        // The embedded host resolves the same offline modules as the HTTP shell.
+        const charts = sandbox.__agImport('./memory-charts.js')
+        assert.equal(charts.calendarModel([]).total, 0)
+        const { createAreaView } = sandbox.__agImport('./memory-surface.js')
+        assert.equal(typeof createAreaView({ React: sandbox.React, locale: 'zh' }), 'function')
+        const { flowModel } = sandbox.__agImport('./memory-explore.js')
+        assert.equal(
+          flowModel(
+            [{ type: 'doc', level: 'here' }],
+            () => '',
+            () => '',
+          ).paths[0].id,
+          'here/doc',
+        )
+        assert.equal(typeof sandbox.__agImport('./memory-heat.js').mountHeatNumbers, 'function')
         const worker = new sandbox.Worker('/obsidian-mem/graph-worker.js')
         let workerErr = null
         worker.onerror = (err) => {

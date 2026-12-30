@@ -59,6 +59,7 @@
     "codex/settings.mjs",
     "codex/context-settings.mjs",
     "codex/turn-workspace.mjs",
+    "codex/desktop-turn.mjs",
     "lib/recall-resolve.js",
     "lib/recall-review.js",
     "lib/recall-evidence.js",

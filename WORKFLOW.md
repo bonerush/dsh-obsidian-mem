@@ -537,7 +537,9 @@ main` is accepted from the fetched commit it names. Do not merge `Vx` into
 `main` until the user confirms the release.
 
 **Release procedure.** Never commit a bump on `Vx` directly. Cut a typed
-branch from `Vx` (`chore/release-X.Y.Z`), bump `package.json` (plus
+branch from `Vx` (`chore/release-X-Y-Z`, for example `chore/release-4-1-0`
+for version `4.1.0`). Use hyphens in the branch name and dots in the version.
+Bump `package.json` (plus
 `dsh.plugin.json` and `codex/server.mjs` when they carry the version), cut the
 `CHANGELOG.md` section with `node scripts/changelog-order.mjs --cut <next>
 <today>`, merge that branch back into `Vx` with the marker, then merge `Vx` into
