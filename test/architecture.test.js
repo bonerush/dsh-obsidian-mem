@@ -869,7 +869,9 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Measured 50,396 lines after Prettier.
 // Per-component Windows identity checks for policies, mappings and capture.
 // Measured 50,437 lines after Prettier.
-const PROD_JS_BUDGET = 50450
+// Check the active Desktop workspace and retry initial root discovery once.
+// Measured 50,744 lines after Prettier.
+const PROD_JS_BUDGET = 50750
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

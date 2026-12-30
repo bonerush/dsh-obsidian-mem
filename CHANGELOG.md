@@ -11,6 +11,15 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Fixed
+
+- Codex Desktop checks the current session, turn and physical launch folder when a missing or stale prompt digest would block a read. An older digest must match a preceding turn in the same vault and folder. If a fixed setting or the host independently selects that exact folder, the adapter can clear a stale mismatch for any tool. Without that selection the additional check admits read-only requests. It cannot override a different workspace or enable a hook.
+- The MCP server retries a failed startup request for workspace roots once after initialization. Incomplete Desktop metadata can settle briefly before dispatch. Neither path repeats a tool call. Errors now distinguish a missing folder, ambiguous roots and a changed turn.
+
+### Verification and limits
+
+- Two isolated MCP launches recovered search and note reads and refused writes without independent workspace evidence. Unsupported session formats, missing metadata or a conflicting workspace can still block access. Trusted hooks remain necessary for automatic features.
+
 ## 4.0.0 — 2026-12-29
 
 **One vault across folders.** Open the standalone Codex panel and enable unified memory for the vault. Existing projects keep their IDs and notes. New folders can use the same vault without creating a pointer in each one. Existing installations keep their current mode until you opt in. Cross-project suggestions and automatic capture each have their own permission.
