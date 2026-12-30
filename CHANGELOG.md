@@ -18,6 +18,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Changed
 
+- On `try`, verify linked Git worktrees in groups of at most three. All siblings still have to agree before access. The host reads pointers in Git order and repeats verification at the existing read and write boundaries. A conflicting late sibling blocks both paths in `test/context-identity.test.js`. This can briefly run more Git children at once.
+- The Blood adapter passes valid Markdown section text as UTF-8 and reserves up to 64 KiB more return space for inputs up to 256 KiB. A normal multi-section note now takes one Wasm call in `test/blood.test.js`. Dense headings can still require a second calculation. Malformed UTF-16 keeps the existing JSON conversion. Other tool and storage operations are unchanged.
 - The Blood core plans the six tools and handles note routing, Markdown sections, excerpts, graph ranking, recall, briefs, delivery receipts, capture decisions and review. The DSH, Codex and Antigravity integrations load one bundled WebAssembly module. The panel and tool schemas retain their V4 interfaces. Missing or incompatible modules now report how to repair the installation.
 - `npm run blood:check` verified 60 native tests and a byte-identical build with Blood 0.0.27 on macOS arm64. `npm run blood:parity` matched 17,216 cases against V4 commit `803c401` and checked the panel sources. The tarball contains 141 entries including 128 JavaScript modules. The compiler and linker were not tested on other platforms.
 

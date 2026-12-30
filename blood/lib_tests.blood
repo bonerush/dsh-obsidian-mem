@@ -23,3 +23,12 @@ test "maintenance forwards only the keys of the requested operation" {
     assert !dispatch("mem_admin", "projects", false, false).optional.contains("retry")
     assert dispatch("mem_admin", "lint", false, false).flags == ["report", "prune"]
 }
+
+test "raw section input rejects invalid bytes and keeps JSON compatibility" {
+    let input = "## 标题\r\n\r\na \"quote\" \u{1f38d}"
+    let invalid: Vec<u8> = [255u8]
+    let raw = run("sections_utf8", input) ?? ""
+    assert !raw.is_empty()
+    assert raw == (run("sections", std.json.encode(input)) ?? "")
+    assert (run("sections_utf8", invalid) ?? "") == ""
+}
