@@ -229,14 +229,18 @@ export function workspaceDispatcher({ fixed, settings, invoke, close, turnFor })
       // several roots, refine a parent root or override a fixed selection.
       const named = explicit ? await workspaceFor(fixed, roots, location, identity, null) : null
       if (!named?.reason) {
-        const local = await turnFor(location, clientName, metadata, { desktop: true }).catch(
+        const desktop = await turnFor(location, clientName, metadata, { desktop: true }).catch(
           () => null,
         )
-        if (local && (!boundWrite || local.rootSelected === true)) {
-          const candidate = await workspaceFor(fixed, roots, location, identity, local)
+        // A prompt hook can finish during discovery. Give its exact proof
+        // one last look before invoking anything. Never replay a tool call.
+        const local = boundWrite && !desktop?.rootSelected ? null : desktop
+        const proof = local ?? (await turnFor(location, clientName, metadata).catch(() => null))
+        if (proof) {
+          const candidate = await workspaceFor(fixed, roots, location, identity, proof)
           if (!candidate.reason && (!named || named.cwd === candidate.cwd)) {
-            if (boundWrite) writeGuard = () => local.current().catch(() => false)
-            turn = local
+            if (boundWrite && local) writeGuard = () => local.current().catch(() => false)
+            turn = proof
             target = candidate
           }
         }

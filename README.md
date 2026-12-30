@@ -400,7 +400,7 @@ Only after deciding to share, use the panel confirmation or `enable-history --co
 
 The agent can save a confirmed decision, a verified pitfall or a lasting preference you explicitly state without waiting for a separate request. It checks for an existing note first. Tell the agent to skip memory or saving for a task. It should leave guesses, credentials and temporary requirements out of the vault.
 
-These are foreground `mem_write` calls. They use an `agent:v1:` idempotency key, cannot edit or supersede existing notes and do not bind a legacy project. Unified notes are private to the current area. Set `autoCapture` to `false` to stop proactive saves and background capture while retaining explicit tool writes. This behavior depends on the session model following the [writing guidance](skills/obsidian-mem/references/protocol.md#32-agent-initiated-memory). No additional model service is needed.
+These are foreground `mem_write` calls. They use an `agent:v1:` idempotency key, cannot edit or supersede existing notes and do not bind a legacy project. Unified notes are private to the current area. A replay must match the saved fact to return its receipt. Excluded projects receive no proactive saves. Set `autoCapture` to `false` to stop proactive saves and background capture while retaining explicit tool writes. Set `distill.learnHabits` to `false` to skip proactive preferences. This behavior depends on the session model following the [writing guidance](skills/obsidian-mem/references/protocol.md#32-agent-initiated-memory). No additional model service is needed.
 
 ## Configuration
 
@@ -488,9 +488,9 @@ These are design boundaries, written down so you can judge the tool before enabl
 
 ## Development and releases
 
-The `try` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, hot memory and brief assembly. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
+The `try` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, evidence selection, follow-up references, hot memory, brief assembly and delivery receipts. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
 
-To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
+To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. With V4 commit `803c401` in local history, `npm run blood:parity` compares the results and checks that panel sources are unchanged. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
 
 ```sh
 npm ci                  # install exactly the lockfile

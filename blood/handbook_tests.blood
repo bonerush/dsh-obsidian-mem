@@ -1,0 +1,12 @@
+namespace obsidian
+
+test "a handbook hides inline comments and excludes fenced instructions" {
+    let body = "  # Index\n ## 目录\n- [[Docs/index|文档]]\n- [[Notes/index|笔记]]\n~~~text\n## Hidden\n~~~\n## 公开<!-- internal -->信息\n## 条目"
+    assert handbook_outline(body) == ["- 目录：文档 · 笔记", "- 公开信息"]
+}
+
+test "preference groups keep only complete bullets, links and headings" {
+    let body = "## Empty\n * [[broken\n## Current\n- concise\n### Source\n+ [[A]]\n## Old\n"
+    assert handbook_preferences(body) == ["- Current", "- concise", "  - Source", "- [[A]]"]
+    assert handbook_lines("a <!--hidden--> b\n<!-- unmatched\n   ~~~\nsecret") == ["a  b", "<!-- unmatched"]
+}

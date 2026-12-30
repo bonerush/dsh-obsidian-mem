@@ -9,3 +9,13 @@ test "only evidence-backed agent calls have an automatically active status" {
     assert agent_status("convention", "observed", "") == ""
     assert agent_status("method", "observed", "") == ""
 }
+
+test "the habit setting applies only to a proactive preference" {
+    let fact = Candidate {
+        kind: "convention", assertion: "stated", status: "", enabled: true,
+        preferences: false, safe: true, create_only: true, local: true,
+    }
+    assert admission(fact) == ""
+    fact.kind = "decision"
+    assert admission(fact) == "accepted"
+}

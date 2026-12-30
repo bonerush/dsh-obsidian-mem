@@ -7,7 +7,9 @@ import { directoryId, isInside, resolveVaultRoot } from '../lib/paths.js'
 
 const HEADER = 128 * 1024
 const CHUNK = 1024 * 1024
+const MAX_RECORD = 2 * CHUNK
 const TAIL = 64 * CHUNK
+const EXTENDED = 256 * CHUNK
 const pending = new Error('Incomplete desktop metadata')
 const fileName =
   /^rollout-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})-([a-f0-9-]{36})(?:_([a-f0-9-]{36}))?\.jsonl$/iu
@@ -85,10 +87,23 @@ async function readWindow(file, start, size) {
   return buffer
 }
 
-// A single tool result or image can be larger than the entire old tail
-// window. Retain only a bounded line prefix across chunks, never its body.
-async function* records(file, first, size) {
-  let offset = Math.max(first, size - TAIL)
+function rowKind(row) {
+  const header = row.toString('utf8', 0, 256)
+  const type = /^\{(?:"timestamp":"[^"]+",)?(?:"ordinal":\d+,)?"type":"([^"]+)","payload":/u.exec(
+    header,
+  )?.[1]
+  if (!type || type === 'session_meta') return null
+  if (type === 'turn_context') return type
+  if (type !== 'event_msg') return 'skip'
+  const event = /"payload":\{"type":"([^"]+)"/u.exec(header)?.[1]
+  if (!event) return null
+  return ['task_started', 'task_complete', 'turn_aborted'].includes(event) ? event : 'skip'
+}
+
+// Read complete control records, including fields after long instructions.
+// An image or tool response can span many chunks. Never assemble its body.
+async function* records(file, first, size, tail) {
+  let offset = Math.max(first, size - tail)
   let skip = offset > first
   let prefix = Buffer.alloc(0)
   while (offset < size) {
@@ -97,9 +112,13 @@ async function* records(file, first, size) {
     for (let pos = 0; pos < block.length;) {
       const end = block.indexOf(10, pos)
       const limit = end < 0 ? block.length : end
-      if (!skip && prefix.length < HEADER) {
-        const part = block.subarray(pos, Math.min(limit, pos + HEADER - prefix.length))
+      if (!skip && prefix.length <= MAX_RECORD) {
+        const part = block.subarray(pos, Math.min(limit, pos + MAX_RECORD + 1 - prefix.length))
         prefix = prefix.length ? Buffer.concat([prefix, part]) : part
+        if (end < 0 && prefix.length >= 256 && rowKind(prefix) === 'skip') {
+          prefix = Buffer.alloc(0)
+          skip = true
+        }
       }
       if (end < 0) break
       if (!skip && prefix.length) yield prefix
@@ -113,23 +132,16 @@ async function* records(file, first, size) {
 
 // Read only top-level host events. A turn mentioned in a message, tool
 // output or quoted transcript cannot corroborate the running session.
-async function contextRows(file, first, size, cwd, turn) {
+async function contextRows(file, first, size, cwd, turn, tail) {
   let active,
     confirmed = false,
     waiting = false,
     seen = false
   const earlier = new Set()
-  for await (const row of records(file, first, size)) {
-    const header = row.toString('utf8', 0, 256)
-    const kind = /^\{(?:"timestamp":"[^"]+",)?(?:"ordinal":\d+,)?"type":"([^"]+)","payload":/u.exec(
-      header,
-    )?.[1]
-    if (!kind || kind === 'session_meta') return null
-    if (kind === 'event_msg') {
-      const event = /"payload":\{"type":"([^"]+)"/u.exec(header)?.[1]
-      if (!event) return null
-      if (!['task_started', 'task_complete', 'turn_aborted'].includes(event)) continue
-    } else if (kind !== 'turn_context') continue
+  for await (const row of records(file, first, size, tail)) {
+    const kind = rowKind(row)
+    if (kind === 'skip') continue
+    if (!kind || row.length > MAX_RECORD) return null
     const { type, payload: event } = JSON.parse(row.toString('utf8'))
     if (event.turn_id === turn) seen = true
     if (type === 'event_msg') {
@@ -152,7 +164,7 @@ async function contextRows(file, first, size, cwd, turn) {
   return { current: !!confirmed && active === turn && !earlier.has(turn), earlier, seen }
 }
 
-async function readSegment(path, session, turn, cwd) {
+async function readSegment(path, session, turn, cwd, sufficient) {
   const expected = await trusted(path, false)
   if (!expected) return null
   if ((await realpath(path)) !== path) return null
@@ -171,10 +183,14 @@ async function readSegment(path, session, turn, cwd) {
     )
       return null
     const size = Number(info.size)
-    const head = await readWindow(file, 0, Math.min(size, HEADER))
+    let head = await readWindow(file, 0, Math.min(size, HEADER))
+    while (head.indexOf(10) < 0 && head.length < Math.min(size, MAX_RECORD)) {
+      const more = Math.min(CHUNK, Math.min(size, MAX_RECORD) - head.length)
+      head = Buffer.concat([head, await readWindow(file, head.length, more)])
+    }
     const end = head.indexOf(10)
     if (end < 0) {
-      if (size < HEADER) throw pending
+      if (size < MAX_RECORD) throw pending
       return null
     }
     const { type, payload: meta } = JSON.parse(head.toString('utf8', 0, end))
@@ -189,7 +205,12 @@ async function readSegment(path, session, turn, cwd) {
       (await realpath(meta.cwd)) !== cwd
     )
       return null
-    const rows = await contextRows(file, end + 1, size, meta.cwd, turn)
+    let rows = await contextRows(file, end + 1, size, meta.cwd, turn, TAIL)
+    // Large results may displace task_started or the preceding hook proof.
+    // Only expand a complete but insufficient window, at most once.
+    if (rows && size - end - 1 > TAIL && !sufficient(rows)) {
+      rows = await contextRows(file, end + 1, size, meta.cwd, turn, EXTENDED)
+    }
     const after = await file.stat({ bigint: true })
     if (after.size !== info.size || after.mtimeNs !== info.mtimeNs) throw pending
     if (!rows || after.nlink !== 1n) return null
@@ -229,7 +250,13 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
   const identity = cwd + '/' + id
   const files = await rollouts(root, session, turn)
   if (!files.length) return null
-  const latest = await readSegment(files[0].path, session, turn, cwd)
+  const latest = await readSegment(
+    files[0].path,
+    session,
+    turn,
+    cwd,
+    (rows) => rows.current && accepts(identity, rows.earlier),
+  )
   if (latest && !latest.seen) throw pending
   if (!latest?.current) return null
   const rootSelected = latest.rootSelected
@@ -239,7 +266,13 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
   // Only use older evidence to verify this digest, never to select a workspace
   // or to restore a turn missing from the latest file.
   for (const file of files.slice(1, 4)) {
-    const prior = await readSegment(file.path, session, turn, cwd)
+    const prior = await readSegment(
+      file.path,
+      session,
+      turn,
+      cwd,
+      (rows) => rows.current || rows.earlier.has(turn) || accepts(identity, rows.earlier),
+    )
     if (!prior || prior.current || prior.earlier.has(turn)) return null
     if (accepts(identity, prior.earlier))
       return { identity, rootSelected, fileId: latest.fileId + ':' + prior.fileId }

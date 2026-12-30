@@ -1,0 +1,133 @@
+namespace obsidian
+
+@derive(std.Json, Copy)
+priv struct SourceMatch {
+    path: u64
+    hash: u64
+    score: f64
+    verified: bool
+    rerank: Option<f64> = .None
+}
+
+@derive(Copy)
+priv struct Winner { path: u64, hash: u64, distinct: bool, reranked: bool }
+
+// Similarity does not identify a source on its own. Require a verified
+// winner, a margin over the runner-up and agreement with any reranker.
+priv fn dense_winner(candidates: [SourceMatch]) -> Option<Winner> {
+    if candidates.is_empty() { return .None }
+    let best: u64 = 0
+    let next: Option<f64> = .None
+    let highest: Option<f64> = .None
+    for i in 0..candidates.len() {
+        let c = candidates[i]
+        if c.rerank is .Some(r) { highest = .Some(std.num.max(r, highest ?? r)) }
+        if i == 0 { continue }
+        if c.score > candidates[best].score {
+            next = .Some(candidates[best].score)
+            best = i
+        } else { next = .Some(std.num.max(c.score, next ?? c.score)) }
+    }
+    let top = candidates[best]
+    if !top.verified || top.score < (if next.is_some() { 0.50 } else { 0.58 }) { return .None }
+    if highest is .Some(r) {
+        let .Some(own) = top.rerank else { return .None }
+        if own < r { return .None }
+    }
+    let distinct = false
+    if next is .Some(runner) {
+        let margin = top.score - runner
+        if margin < 0.055 { return .None }
+        distinct = top.score >= 0.53 && margin >= (if top.score >= 0.60 { 0.09 } else { 0.12 })
+    }
+    .Some(Winner { path: top.path, hash: top.hash, distinct, reranked: top.rerank.is_some() })
+}
+
+@derive(std.Json)
+priv struct Subject {
+    path: u64
+    hash: u64
+    title: Vec<u64>
+    body: Vec<u64> = []
+    exact: bool = false
+    compressed: bool = false
+    suffix: bool = false
+    missing: bool = false
+}
+
+@derive(std.Json)
+priv struct Reference {
+    keys: Vec<u64>
+    detail: Vec<u64>
+    long: Vec<u64>
+    candidates: Vec<SourceMatch> = []
+    records: Vec<Subject>
+    quoting: bool = false
+    latin: bool = false
+}
+
+@derive(Copy)
+priv struct SubjectScore {
+    index: u64
+    weight: u64
+    semantic: bool
+    overlap: u64
+    specific: u64
+}
+
+priv fn subject_score(q: Reference, i: u64, winner: Option<Winner>) -> SubjectScore {
+    let item = q.records[i]
+    let overlap: u64 = 0
+    let specific: u64 = 0
+    let strong = false
+    for k in q.keys { if item.title.contains(k) || item.body.contains(k) { overlap += 1 } }
+    for k in q.detail {
+        if q.keys.contains(k) { continue }
+        let title = item.title.contains(k)
+        if title || item.body.contains(k) {
+            specific += 1
+            if title || q.long.contains(k) { strong = true }
+        }
+    }
+    let semantic = false
+    if winner is .Some(w) { semantic = w.path == item.path && w.hash == item.hash }
+    let strength: u64 = if item.exact { 4 }
+        else if overlap > 0 || item.compressed || (specific >= 2 && strong) { 2 }
+        else if semantic { 1 }
+        else { 0 }
+    SubjectScore { index: i, weight: strength, semantic, overlap, specific }
+}
+
+// Return an index into the recent history only. The general search result
+// cannot nominate an unseen topic or resolve a tie between two subjects.
+priv fn resolve_subject(q: Reference) -> Option<u64> {
+    if q.records.is_empty() { return .None }
+    let dense = dense_winner(q.candidates)
+    let best = subject_score(q, 0, dense)
+    let tied = false
+    for i in 1..q.records.len() {
+        let candidate = subject_score(q, i, dense)
+        if candidate.weight > best.weight {
+            best = candidate
+            tied = false
+        } else if candidate.weight == best.weight { tied = true }
+    }
+    if tied || best.weight == 0 { return .None }
+    if best.weight == 4 { return .Some(best.index) }
+    let record = q.records[best.index]
+    if dense.is_some() && !best.semantic { return .None }
+    if (q.quoting || best.weight == 1) && record.missing { return .None }
+    if best.weight == 1 && best.specific == 0 {
+        let .Some(w) = dense else { return .None }
+        if !w.reranked && !(w.distinct && q.keys.len() >= 2) { return .None }
+    }
+    if best.weight == 2 {
+        if !q.quoting && record.suffix { return .None }
+        if !best.semantic {
+            if q.keys.len() > 4 && !q.quoting && best.specific == 0 && best.overlap == 1 { return .None }
+            if q.latin && best.overlap < q.keys.len() && !(q.quoting && best.overlap >= 2) &&
+                !(best.specific > 0 && best.overlap > 0) && best.specific < 2 { return .None }
+        }
+    }
+    .Some(best.index)
+}

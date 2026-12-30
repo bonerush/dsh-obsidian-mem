@@ -1,0 +1,216 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct RecallPreferences {
+    host: str
+    model: str
+    capable: Option<bool> = .None
+    tools: bool = true
+    guide: bool = false
+    skill: bool = false
+    startup: bool = true
+    prompt: bool = true
+    disabled: bool = false
+    refused: bool = false
+    override: str = ""
+}
+
+@derive(std.Json)
+priv struct RecallRoute { mode: str, reason: str, brief: bool, search: bool, guidance: str }
+
+priv fn recall_mode(p: RecallPreferences, mode: str, reason: str) -> RecallRoute {
+    RecallRoute {
+        mode: mode.clone()
+        reason: reason.clone()
+        brief: mode == "automatic" && p.startup
+        search: (mode == "automatic" || mode == "assisted") && p.prompt
+        guidance: if p.guide { "project" } else if p.skill { "skill" } else { "unconfirmed" }
+    }
+}
+
+priv fn recall_route(p: RecallPreferences) -> RecallRoute {
+    if p.refused || p.disabled {
+        return recall_mode(p, "suppressed", if p.refused { "refused" } else { "disabled" })
+    }
+    let manual = if p.tools { "autonomous" } else { "unavailable" }
+    if p.override == "autonomous" { return recall_mode(p, manual, "override") }
+    let forced = p.override == "assisted" || p.override == "automatic"
+    let capable = p.capable ?? (p.host == "codex" && p.model == "gpt-6.3-astra")
+    if !forced && p.tools && capable {
+        return recall_mode(p, "autonomous", if p.capable == .Some(true) { "host-confirmed" } else { "codex-astra" })
+    }
+    if !p.prompt && (!p.startup || p.override == "assisted") {
+        return recall_mode(p, manual, "no-usable-read-hook")
+    }
+    if p.override == "assisted" || !p.startup {
+        return recall_mode(p, "assisted", if forced { "override" } else { "prompt-only" })
+    }
+    recall_mode(p, "automatic", if forced { "override" } else if !p.tools { "tools-missing" } else { "compatibility" })
+}
+
+@derive(std.Json, Copy)
+priv struct Semantic {
+    score: Option<f64> = .None
+    rerank: Option<f64> = .None
+    tokens: Option<f64> = .None
+}
+
+priv fn weak_lead(options: [Semantic]) -> Option<u64> {
+    let best: Option<u64> = .None
+    let first: f64 = -1.0
+    let runner: f64 = -1.0
+    let rerank: Option<f64> = .None
+    for i in 0..options.len() {
+        let row = options[i]
+        if row.rerank is .Some(score) {
+            rerank = .Some(std.num.max(score, rerank ?? score))
+        }
+        if row.score is .Some(score) {
+            if score > first {
+                runner = first
+                first = score
+                best = .Some(i)
+            } else if score > runner { runner = score }
+        }
+    }
+    let .Some(index) = best else { return .None }
+    if first < 0.55 { return .None }
+    if rerank is .Some(high) {
+        let .Some(own) = options[index].rerank else { return .None }
+        if own < high { return .None }
+    }
+    if first - runner < 0.02 && (first < 0.65 || options[index].tokens == .Some(0.0)) {
+        return .None
+    }
+    best
+}
+
+@derive(std.Json)
+priv struct Signal {
+    path: str
+    active: bool
+    labels: Vec<str>
+    semantic: Option<f64>
+    rank: Option<f64>
+    tokens: Option<f64>
+    floor: Option<f64>
+}
+
+// Suggestions have narrower eligibility than explicit searches. A score
+// cannot override the source restrictions or revive a broken note.
+priv fn eligible(s: Signal) -> bool {
+    let path = s.path
+    if !s.active || !path.ends_with(".md") || path.ends_with("/index.md") ||
+        path.ends_with("/_meta/hot.md") || s.labels.contains("frontmatter-broken") {
+        return false
+    }
+    if path.starts_with("Projects/") {
+        let pieces = path.split("/")
+        return pieces.len() < 4 || pieces[1].is_empty() || (pieces[2] != "Daily" && pieces[2] != "Inbox")
+    }
+    if !(path.starts_with("Methods/") || path.starts_with("Library/Notes/")) { return false }
+    for label in s.labels {
+        if label == "context:here" || label == "context:ancestor" || label == "context:shared" || label == "context:reference" { return true }
+    }
+    false
+}
+
+priv fn useful(s: Signal) -> bool {
+    eligible(s) && passes_threshold(s)
+}
+
+priv fn passes_threshold(s: Signal) -> bool {
+    let labels = s.labels
+    if labels.contains("title-evidence") && labels.contains("source-verified") {
+        for label in labels { if label.starts_with("context:") { return true } }
+    }
+    if labels.contains("title-exact") || labels.contains("title-contains") || labels.contains("phrase-contains") { return true }
+    if (s.semantic ?? 0.0) >= 0.92 && (s.rank ?? 3.0) <= 2.0 { return true }
+    let .Some(floor) = s.floor else { return false }
+    (s.tokens ?? 0.0) >= std.num.max(6.0, floor)
+}
+
+@derive(std.Json)
+priv struct Evidence {
+    subject: u64
+    digest: u64
+    warning: str = ""
+    named: bool = false
+    revisit: bool = false
+    useful: bool = false
+}
+
+@derive(std.Json)
+priv struct Choice {
+    index: u64
+    warning: str
+    navigation: bool = false
+    admitted: bool
+    revisit: bool
+    deferred: bool = false
+}
+
+// Group exact copies by (project, type, title, digest). If distinct bodies
+// compete, reserve one slot per subject before showing extra variants.
+// Never send the unverified text of a disputed subject as an answer.
+priv fn select_evidence(rows: [Evidence]) -> Vec<Choice> {
+    let groups = Map.new<u64, Map<u64, u64>>()
+    let entries = Vec.new<Choice>()
+    for i in 0..rows.len() {
+        let row = rows[i]
+        let admitted = row.revisit || row.named || row.useful
+        if !groups.contains(row.subject) { groups.insert(row.subject, Map.new()) }
+        let .Some(group) = groups.get_view(row.subject) else { continue }
+        if group.get_view(row.digest) is .Some(previous) {
+            let index = previous
+            if entries[index].warning.is_empty() { entries[index].warning = row.warning.clone() }
+            if !entries[index].admitted && admitted {
+                entries[index].index = i
+                entries[index].revisit = row.revisit
+                entries[index].admitted = true
+            }
+            continue
+        }
+        let index = entries.len()
+        let _ = groups.modify(row.subject) { mut items => items.insert(row.digest, index) }
+        entries.push(Choice { index: i, warning: row.warning.clone(), admitted, revisit: row.revisit })
+    }
+    for key in groups.keys_view() {
+        let .Some(group) = groups.get_view(key) else { continue }
+        if group.len() < 2 { continue }
+        let shown = false
+        for digest in group.keys_view() {
+            if entries[group.get(digest) ?? 0].admitted { shown = true }
+        }
+        if !shown { continue }
+        let later = false
+        for digest in group.keys_view() {
+            let idx = group.get(digest) ?? 0
+            entries[idx].revisit = false
+            entries[idx].navigation = true
+            entries[idx].admitted = true
+            entries[idx].deferred = later
+            entries[idx].warning = "[同名异文，请对照原文] ${entries[idx].warning}"
+            later = true
+        }
+    }
+    let result = Vec.new<Choice>()
+    for deferred in [false, true] {
+        for item in entries {
+            if item.admitted && item.deferred == deferred { result.push(item.clone()) }
+        }
+    }
+    result
+}
+
+@derive(std.Json, Copy)
+priv struct Assessment { eligible: bool, useful: bool }
+
+priv fn assess_hits(rows: [Signal]) -> Vec<Assessment> {
+    let output = Vec.new<Assessment>()
+    for row in rows {
+        let allowed = eligible(row)
+        output.push(Assessment { eligible: allowed, useful: allowed && passes_threshold(row) })
+    }
+    output
+}

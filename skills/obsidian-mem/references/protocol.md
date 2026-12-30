@@ -262,7 +262,10 @@ after the prefix. Reuse that key only for the same fact in this area. Omit
 table when omitted. In unified mode the note stays private to the current
 area. This is a foreground tool call. It does not enable any background
 capture, change sharing, or edit the global profile. With automatic capture
-disabled, skip proactive saves. Explicit requests retain their regular write
+disabled or the project excluded, skip proactive saves. When
+`distill.learnHabits` is off, skip proactive preferences. A key cannot stand
+for a different fact or a changed note. If a replay fails that check,
+leave the existing note untouched. Explicit requests retain their regular write
 path and use ordinary keys outside this namespace.
 
 For instance, after reproducing a resume problem and verifying the fix, a

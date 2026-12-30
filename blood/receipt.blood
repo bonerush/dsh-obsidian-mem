@@ -1,0 +1,75 @@
+namespace obsidian
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Progress {
+    generation: str
+    offset: i64
+    candidates: i64
+    prepared: i64 = 0
+    acked: i64 = 0
+    acknowledged: bool = false
+    last_turn: Option<i64> = .None
+}
+
+@derive(std.Json)
+priv struct DeliveryEvent {
+    phase: str
+    kind: str
+    generation: str
+    count: i64
+    plan: Option<Progress>
+    candidates: Option<i64> = .None
+    offset: Option<i64> = .None
+    turn: Option<i64> = .None
+    counted: bool = false
+}
+
+@derive(std.Json)
+priv struct DeliveryStep { plan: Option<Progress>, confirmed: bool = false, advanced: bool = false }
+
+// The storage adapter locks and authenticates the receipt. Preparing a
+// window spends an attempt. Only observation may advance its position.
+priv fn delivery_step(event: DeliveryEvent) -> DeliveryStep {
+    if event.phase == "prepare" && event.kind == "full" {
+        if event.candidates is .Some(candidates) {
+            if event.plan is .Some(ref) {
+                if ref.generation == event.generation && ref.acknowledged {
+                    let current = ref.clone()
+                    current.candidates = candidates
+                    return DeliveryStep { plan: .Some(move current) }
+                }
+            }
+            return DeliveryStep { plan: .Some(Progress {
+                generation: event.generation.clone(), offset: event.count, candidates,
+            }) }
+        }
+    }
+    let .Some(existing) = event.plan else { return DeliveryStep { plan: .None } }
+    let plan = existing.clone()
+    if plan.generation != event.generation { return DeliveryStep { plan: .Some(move plan) } }
+    if event.kind == "full" && !plan.acknowledged {
+        if event.phase == "discard" { return DeliveryStep { plan: .None } }
+        if event.phase == "ack" {
+            plan.acknowledged = true
+            plan.offset = event.count
+            plan.prepared = 0
+            plan.acked = 0
+            plan.last_turn = .None
+            return DeliveryStep { plan: .Some(move plan), confirmed: true }
+        }
+    }
+    if event.kind == "continuation" && event.offset == .Some(plan.offset) {
+        if event.phase == "prepare" {
+            if event.counted { plan.prepared += 1 }
+            plan.last_turn = event.turn
+        } else if event.phase == "discard" && event.counted {
+            plan.prepared = std.num.max(0, plan.prepared - 1)
+        } else if event.phase == "ack" {
+            plan.acked += 1
+            plan.offset += event.count
+            return DeliveryStep { plan: .Some(move plan), advanced: true }
+        }
+    }
+    DeliveryStep { plan: .Some(move plan) }
+}
