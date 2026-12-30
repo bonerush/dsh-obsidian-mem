@@ -1,0 +1,100 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Document {
+    path: str
+    group: u64
+    kind: str
+    valid: bool = true
+    checked: bool = true
+    contested: bool = false
+    review: str = ""
+    assertion: bool = false
+    confidence: Option<f64> = .None
+    decimal: str = ""
+    link: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct Appraisal {
+    today: str
+    threshold: f64
+    limit: u64
+    records: Vec<Document>
+}
+
+@derive(std.Json)
+priv struct Finding { code: str, index: u64, detail: str }
+
+@derive(std.Json)
+priv struct Findings { findings: Vec<Finding>, total: u64 }
+
+priv fn severity(code: str) -> u64 {
+    match code {
+        "review-overdue" | "dead-link" => 0
+        "unverified" | "duplicate-title" => 1
+        _ => 2
+    }
+}
+
+priv fn appraise_one(mut issues: Vec<Finding>, q: Appraisal, i: u64) {
+    let doc = q.records[i]
+    if !doc.checked || !doc.valid { return }
+    if doc.contested {
+        issues.push(Finding { code: "contested", index: i, detail: "status is contested; confirm or supersede" })
+    }
+    if !doc.review.is_empty() && doc.review < q.today {
+        issues.push(Finding { code: "review-overdue", index: i, detail: "review_after ${doc.review} is before ${q.today}" })
+    }
+    if doc.kind == "decision" || doc.kind == "convention" || doc.kind == "gotcha" {
+        if !doc.assertion {
+            issues.push(Finding { code: "unverified", index: i, detail: "no assertion field" })
+        } else if doc.confidence is .Some(value) {
+            if value >= 0.0 && value < q.threshold {
+                issues.push(Finding { code: "unverified", index: i, detail: "confidence ${doc.decimal} is below ${q.threshold}" })
+            }
+        }
+    }
+    if doc.link is .Some(link) {
+        issues.push(Finding { code: "dead-link", index: i, detail: "unresolved wikilink: $link" })
+    }
+}
+
+// A slow link resolver can exhaust the host's time budget. The title
+// inventory remains valid for the whole bounded prefix, even in that case.
+priv fn appraise(q: Appraisal) -> Findings {
+    let groups = Map.new<u64, Vec<u64>>()
+    let issues = Vec.new<Finding>()
+    for i in 0..q.records.len() {
+        let key = q.records[i].group
+        if !groups.contains(key) { groups.insert(key, Vec.new()) }
+        let _ = groups.modify(key) { mut entries => entries.push(i) }
+        appraise_one(mut issues, q, i)
+    }
+    for key in groups.keys_view() {
+        let .Some(indices) = groups.get_view(key) else { continue }
+        if indices.len() < 2 || !q.records[indices[0]].valid { continue }
+        let paths = Vec.new<str>()
+        for j in 0..std.num.min(3, indices.len()) { paths.push(q.records[indices[j]].path.clone()) }
+        let examples = std.text.join(paths, ", ")
+        issues.push(Finding {
+            code: "duplicate-title", index: indices[0], detail: "${indices.len()} notes share this title ($examples)",
+        })
+    }
+    let order = Vec.new<u64>()
+    for i in 0..issues.len() { order.push(i) }
+    order.sort_by { a, b =>
+        let left = issues[a]
+        let right = issues[b]
+        let l = severity(left.code)
+        let r = severity(right.code)
+        if l != r { return rank_order(l, r) }
+        let x = q.records[left.index].path
+        let y = q.records[right.index].path
+        if x != y { return path_order(x, y) }
+        rank_order(a, b)
+    }
+    let findings = Vec.new<Finding>()
+    for i in 0..std.num.min(q.limit, order.len()) { findings.push(issues[order[i]].clone()) }
+    Findings { findings, total: issues.len() }
+}

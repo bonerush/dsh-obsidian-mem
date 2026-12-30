@@ -1,0 +1,137 @@
+namespace obsidian
+
+// A refusal from these tools is still a failure for the caller. It must not
+// request memory about its own unavailability or create a project gotcha.
+priv fn memory_refusal(tool: str, reason: str) -> bool {
+    let name = tool.clone()
+    for prefix in ["mcp__obsidian_mem__", "mcp__obsidian-mem__", "mcp__dsh_obsidian_mem__", "mcp__dsh-obsidian-mem__"] {
+        if name.starts_with(prefix) {
+            name = tool[prefix.len()..tool.len()].clone()
+            break
+        }
+    }
+    match name {
+        "mem_read" | "mem_write" | "mem_log" | "mem_search" | "mem_admin" | "mem_brief" => {}
+        _ => { return false }
+    }
+    match reason {
+        "cwd-unverified" | "cwd-missing" | "turn-mismatch" | "roots-changed" | "roots-empty" |
+        "roots-invalid" | "roots-timeout" | "roots-unavailable" | "ambiguous" | "agent-memory-skipped" |
+        "context-changed" | "context-unavailable" | "policy-unavailable" | "policy-changed" => true
+        _ => false
+    }
+}
+
+@derive(std.Json)
+priv struct FailureEvent {
+    grade: str
+    hard: u64
+    soft: u64
+    same: bool
+    step: bool
+    reset: bool
+}
+
+@derive(std.Json,Copy)
+priv struct Streak { hard: u64, soft: u64, clear: bool = false, record: bool = false }
+
+priv fn failure_step(event: FailureEvent) -> Streak {
+    let next = Streak { hard: event.hard, soft: if event.same { event.soft } else { 0 } }
+    if event.grade == "ok" {
+        if event.reset { return Streak { hard: 0, soft: 0, clear: true } }
+    } else if event.grade == "hard" {
+        next.hard += 1
+        next.record = true
+    } else if event.step {
+        next.soft += 1
+        next.record = true
+    }
+    next
+}
+
+// Intervals cover persisted event sequence numbers, inclusive. Preserve
+// V4's oldest-first compaction once the private record reaches its cap.
+priv fn merge_ranges(ranges: Vec<Vec<u64>>, maximum: u64) -> Vec<Vec<u64>> {
+    if maximum == 0 { return [] }
+    let ordered = ranges.clone()
+    ordered.sort_by { a, b =>
+        if a[0] != b[0] { return rank_order(a[0], b[0]) }
+        rank_order(a[1], b[1])
+    }
+    let merged = Vec.new<Vec<u64>>()
+    for row in ordered {
+        if !merged.is_empty() {
+            let i = merged.len() - 1
+            if row[0] <= merged[i][1] + 1 {
+                merged[i][1] = std.num.max(merged[i][1], row[1])
+                continue
+            }
+        }
+        merged.push(row.clone())
+    }
+    if merged.len() <= maximum { return merged }
+    let from = merged.len() - maximum
+    merged[from][0] = merged[0][0]
+    merged.slice(from, merged.len())
+}
+
+@derive(std.Json)
+priv struct CaptureBudget { header: u64, budget: u64, costs: Vec<u64> }
+
+@derive(std.Json)
+priv struct Projection { keep: Vec<u64> = [], omit: Vec<u64> = [], clipped: bool = false }
+
+// Work from the newest event, then restore source order. If no whole event
+// will fit, use the newest one only when there is space for text and ellipsis.
+priv fn capture_window(q: CaptureBudget) -> Projection {
+    let result = Projection {}
+    let size = q.header
+    let i = q.costs.len()
+    while i > 0 {
+        i -= 1
+        let next = size + q.costs[i] + 1
+        if next <= q.budget {
+            result.keep.push(i)
+            size = next
+        } else { result.omit.push(i) }
+    }
+    result.clipped = !result.omit.is_empty() || size > q.budget
+    result.keep.reverse()
+    result.omit.reverse()
+    if result.keep.is_empty() && !q.costs.is_empty() && q.budget > q.header + 2 {
+        result.keep.push(q.costs.len() - 1)
+        let _ = result.omit.pop() ?? 0
+    }
+    result
+}
+
+@derive(std.Json,Copy)
+priv struct OpenTurn {
+    edge: u64
+    age: Option<f64>
+    route: bool
+    waiting: bool = true
+    truncated: bool = false
+    output: bool = false
+    started: bool = false
+    stale: bool = false
+}
+
+@derive(std.Json)
+priv struct MergeRequest { start: u64, idle: f64, open: Vec<OpenTurn> }
+
+// Check the route *after* selecting the nearest intact turn. A change of model
+// cannot revive an older job that happens to have used the current route.
+priv fn merge_target(q: MergeRequest) -> Option<u64> {
+    let best: Option<u64> = .None
+    for i in 0..q.open.len() {
+        let row = q.open[i]
+        if !row.waiting || row.truncated || row.output || row.started || row.stale || row.edge >= q.start { continue }
+        let .Some(age) = row.age else { continue }
+        if age > q.idle { continue }
+        if best is .Some(prev) { if q.open[prev].edge >= row.edge { continue } }
+        best = .Some(i)
+    }
+    if best is .Some(i) { if !q.open[i].route { return .None } }
+    best
+}

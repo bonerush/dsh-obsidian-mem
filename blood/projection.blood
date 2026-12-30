@@ -1,0 +1,135 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Topology {
+    keys: Vec<u64>
+    edges: Vec<Vec<u64>>
+    limit: u64
+}
+
+@derive(std.Json)
+priv struct VisibleGraph { nodes: Vec<u64>, edges: Vec<u64> }
+
+// Node indices arrive in host locale order, including unresolved targets.
+// Keep that order for equal degrees. Links are directed and their original
+// traversal order determines the worker's force iteration order.
+priv fn topology(q: Topology) -> VisibleGraph {
+    let size = q.keys.len()
+    let seen = std.Set.new<u64>()
+    let degree = Vec.filled<u64>(size, 0)
+    let unique = Vec.new<u64>()
+    for i in 0..q.edges.len() {
+        let a = q.edges[i][0]
+        let b = q.edges[i][1]
+        if a == b || a >= size || b >= size { continue }
+        let key = a * size + b
+        if seen.contains(key) { continue }
+        let _ = seen.insert(key)
+        unique.push(i)
+        degree[a] += 1
+        degree[b] += 1
+    }
+    let nodes = Vec.new<u64>()
+    for i in 0..size { nodes.push(i) }
+    nodes.sort_by { a, b =>
+        let left = degree[q.keys[a]]
+        let right = degree[q.keys[b]]
+        if left != right { return rank_order(right, left) }
+        rank_order(a, b)
+    }
+    if nodes.len() > q.limit { nodes.truncate(q.limit) }
+    let selected = Vec.filled<bool>(size, false)
+    for i in nodes { selected[q.keys[i]] = true }
+    let edges = Vec.new<u64>()
+    for i in unique {
+        if selected[q.edges[i][0]] && selected[q.edges[i][1]] { edges.push(i) }
+    }
+    VisibleGraph { nodes, edges }
+}
+
+priv fn filename_edges(text: str) -> str {
+    let start: u64 = 0
+    let end = text.len()
+    while start < end {
+        let ch = std.text.decode_char(text, start)
+        if ch.c != 46 && !space(ch.c) { break }
+        start += ch.len
+    }
+    while start < end {
+        let i = std.text.char_start_before(text, end)
+        let ch = std.text.decode_char(text, i)
+        if ch.c != 46 && !space(ch.c) { break }
+        end = i
+    }
+    text[start..end].clone()
+}
+
+priv fn fit_bytes(text: str, maximum: u64) -> str {
+    if text.len() <= maximum { return text.clone() }
+    text[0..std.text.floor_char_boundary(text, maximum)].clone()
+}
+
+priv fn clean_stem(title: str, budget: u64) -> str {
+    let stem = filename_edges(fit_bytes(filename_edges(title), budget))
+    if stem.ends_with(".md") || stem.ends_with(".MD") || stem.ends_with(".mD") || stem.ends_with(".Md") {
+        stem = filename_edges(stem[0..stem.len() - 3])
+    }
+    if stem.is_empty() { return "untitled" }
+    stem
+}
+
+// Suffixes go before the first dot. Uniqueness, case folding, NFC and the
+// digest itself are supplied by the host for filesystem compatibility.
+priv fn alternates(stem: str, digest: str, limit: u64, lengths: [u64]) -> Vec<str> {
+    let names = Vec.new<str>()
+    let dot = stem.find(".") ?? stem.len()
+    let head = stem[0..dot].clone()
+    let tail = stem[dot..stem.len()].clone()
+    for length in lengths {
+        if length > digest.len() || length + 1 > limit { continue }
+        let budget = limit - length - 1
+        let suffix = digest[0..length]
+        if tail.len() > budget {
+            let end = filename_edges(fit_bytes(tail, budget))
+            let keep = filename_edges(fit_bytes(head, budget - end.len()))
+            names.push("$keep-$suffix$end")
+        } else {
+            let keep = filename_edges(fit_bytes(head, budget - tail.len()))
+            names.push("$keep-$suffix$tail")
+        }
+    }
+    names
+}
+
+// The prose filter, unlike the Markdown section index, also accepts text
+// after a matching closing delimiter. Return only excluded line intervals.
+priv fn hidden_lines(text: str) -> Vec<Vec<u64>> {
+    let pairs = Vec.new<Vec<u64>>()
+    let line: u64 = 0
+    let offset: u64 = 0
+    let fence: u8 = 0
+    let width: u64 = 0
+    let start: u64 = 0
+    while offset <= text.len() {
+        let end = text.find_from("\n", offset) ?? text.len()
+        let pos = offset
+        while pos < end && pos < offset + 3 && text.byte(pos) == 32 { pos += 1 }
+        if pos < end && (text.byte(pos) == 96 || text.byte(pos) == 126) {
+            let marker = text.byte(pos)
+            let n: u64 = 1
+            while pos + n < end && text.byte(pos + n) == marker { n += 1 }
+            if width > 0 && marker == fence && n >= width {
+                pairs.push([start, line + 1])
+                width = 0
+            } else if width == 0 && n >= 3 {
+                width = n
+                fence = marker
+                start = line
+            }
+        }
+        line += 1
+        offset = end + 1
+    }
+    if width > 0 { pairs.push([start, line]) }
+    pairs
+}

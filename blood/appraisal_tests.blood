@@ -1,0 +1,16 @@
+namespace obsidian
+
+test "health findings preserve severity order, duplicate scope and source order" {
+    let q = Appraisal { today: "2026-12-30", limit: 3, threshold: 0.5, records: [
+        Document { path: "b", group: 0, kind: "decision", contested: true, link: .Some("Broken") },
+        Document { path: "a", group: 0, kind: "decision", assertion: true, review: "2026-01-01" },
+        Document { path: "c", group: 1, kind: "doc" },
+    ] }
+    let data = appraise(q)
+    assert data.total == 5 && data.findings.len() == 3
+    assert data.findings[0].code == "review-overdue"
+    assert data.findings[1].code == "dead-link"
+    assert data.findings[2].code == "unverified"
+    q.limit = 12
+    assert appraise(q).findings[3].detail == "2 notes share this title (b, a)"
+}

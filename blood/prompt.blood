@@ -1,0 +1,90 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct PromptHit {
+    path: u64
+    label: str
+    excerpt: u64
+    warning: str = ""
+    suppressed: bool = false
+    repeated: bool = false
+    reference: bool = false
+    revisit: bool = false
+    changed: bool = false
+}
+
+@derive(std.Json)
+priv struct PromptBudget {
+    header: u64
+    budget: u64
+    maximum: u64
+    hits: Vec<PromptHit>
+    extend: bool = false
+    recap: bool = false
+    returning: bool = false
+    required: Vec<u64> = []
+}
+
+@derive(std.Json)
+priv struct PromptLine { index: u64, prefix: str, origin: bool }
+
+@derive(std.Json)
+priv struct PromptPlan {
+    lines: Vec<PromptLine> = []
+    accepted: u64 = 0
+    shown: u64 = 0
+    blocked: bool = false
+    spare: Option<u64> = .None
+}
+
+priv fn prompt_label(q: PromptBudget, i: u64) -> PromptLine {
+    let item = q.hits[i]
+    let prefix = "\n- "
+    if item.reference { prefix.push("[跨项目参考，非本项目规则] ") }
+    if q.recap { prefix.push("[复盘来源，请核对适用范围] ") }
+    else if item.revisit {
+        if q.returning { prefix.push("[恢复先前来源，请核对适用性] ") }
+        else { prefix.push("[上轮来源，请核对适用性] ") }
+    }
+    if item.changed { prefix.push("[正文有变更，重新核对相关步骤] ") }
+    prefix.push(item.warning)
+    prefix.push(item.label)
+    if item.excerpt > 0 { prefix.push("\n  > ") }
+    PromptLine { index: i, prefix, origin: q.recap || item.revisit }
+}
+
+// Charge the original quotes before any excerpt refinement. A cheaper quote
+// may not buy another source, and a hidden competitor still counts.
+priv fn prompt_plan(q: PromptBudget) -> PromptPlan {
+    let plan = PromptPlan {}
+    let charged = q.header
+    let paths = std.Set.new<u64>()
+    let hint = false
+    for i in 0..q.hits.len() {
+        if plan.lines.len() >= q.maximum { break }
+        plan.accepted += 1
+        let item = q.hits[i]
+        if paths.contains(item.path) || item.repeated || (item.suppressed && !item.revisit) {
+            plan.shown += 1
+            continue
+        }
+        let line = prompt_label(q, i)
+        let cost = std.text.char_count(line.prefix) + item.excerpt
+        if (item.reference && cost > 240) || charged + cost > q.budget { continue }
+        charged += cost
+        if item.excerpt == 0 { hint = true }
+        let _ = paths.insert(item.path)
+        plan.lines.push(move line)
+    }
+    if q.recap {
+        plan.blocked = hint || paths.len() != 2
+        for path in q.required { if !paths.contains(path) { plan.blocked = true } }
+    }
+    if q.extend && plan.lines.len() == 1 && plan.accepted == 1 {
+        let hit = q.hits[plan.lines[0].index]
+        if !hit.changed && !hit.reference && hit.warning.is_empty() {
+            plan.spare = .Some(q.budget - charged)
+        }
+    }
+    plan
+}

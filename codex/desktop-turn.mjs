@@ -34,28 +34,51 @@ async function trusted(path, folder) {
   return info
 }
 
-// Only enumerate names in the date buckets for this thread and turn. Include
-// yesterday for a session resumed just before midnight. Never open another
-// thread, follow a symlink, or select a file by mtime or directory order.
-async function rollouts(root, session, turn) {
+// A resumed segment can remain open for days. Walk only the calendar
+// between the thread and this turn, newest first. Never open another
+// thread or pick a segment by mtime or directory enumeration order.
+async function* rollouts(root, session, turn) {
   const created = timestamp(session)
-  if (created === null) return []
-  const started = timestamp(turn) ?? created
-  const days = new Set(
-    [created, created + 1000, started, started - 86400000].map((t) => localTime(t).slice(0, 10)),
-  )
+  if (created === null || !(await trusted(root, true))) return
+  const from = localTime(created).slice(0, 10)
+  const to = localTime(Math.max(created, timestamp(turn) ?? 0, Date.now()) + 1000).slice(0, 10)
+  let remaining = 32768
+  async function* dates(dir, prefix = '') {
+    if (!(await trusted(dir, true)) || (await realpath(dir)) !== dir)
+      throw new Error('Unsafe session directory')
+    if (prefix.length === 10) {
+      yield { day: prefix, dir }
+      return
+    }
+    const children = []
+    for await (const { name } of await opendir(dir)) {
+      if (--remaining < 0) throw new Error('Session listing exceeded its budget')
+      if (!(prefix ? /^\d{2}$/u : /^\d{4}$/u).test(name)) continue
+      const date = prefix ? prefix + '-' + name : name
+      if (date >= from.slice(0, date.length) && date <= to.slice(0, date.length))
+        children.push(name)
+    }
+    for (const name of children.sort().reverse())
+      yield* dates(join(dir, name), prefix ? prefix + '-' + name : name)
+  }
+
   const found = []
-  for (const day of days) {
-    let dir = root
-    try {
-      for (const part of ['', 'sessions', ...day.split('-')]) {
-        dir = join(dir, part)
-        if (!(await trusted(dir, true))) return []
-      }
-      if ((await realpath(dir)) !== dir) return []
+  let matches = 0
+  function* ready(day) {
+    found.sort((a, b) => b.time - a.time)
+    // A midnight filename can still belong to the preceding second.
+    // Keep it until a competing file on the previous day is ruled out.
+    while (found.length && localTime(found[0].time).slice(0, 10) >= day) {
+      const current = found.shift()
+      if (found[0]?.time === current.time) throw new Error('Ambiguous session segment')
+      yield current.path
+    }
+  }
+  try {
+    for await (const { day, dir } of dates(join(root, 'sessions'))) {
       let count = 0
       for await (const { name } of await opendir(dir)) {
-        if (++count > 8192) return []
+        if (++count > 8192 || --remaining < 0) return
         const match = fileName.exec(name)
         if (!match || match[2] !== session) continue
         const time = match[3] ? timestamp(match[3]) : created
@@ -67,18 +90,18 @@ async function rollouts(root, session, turn) {
           !match[1].startsWith(day) ||
           (match[1] !== localTime(time) && match[1] !== localTime(time + 1000))
         )
-          return []
+          return
         found.push({ time, path: join(dir, name) })
-        if (found.length > 128) return []
+        if (++matches > 128) return
       }
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error
+      yield* ready(day)
     }
+  } catch (error) {
+    if (error.code === 'ENOENT') throw pending
+    throw error
   }
-  if (!found.length) throw pending
-  found.sort((a, b) => b.time - a.time)
-  if (found.length > 1 && found[0].time === found[1].time) return []
-  return found
+  if (!matches) throw pending
+  yield* ready('')
 }
 
 async function readWindow(file, start, size) {
@@ -248,26 +271,28 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
   const id = directoryId(dir)
   if (!id) return null
   const identity = cwd + '/' + id
-  const files = await rollouts(root, session, turn)
-  if (!files.length) return null
-  const latest = await readSegment(
-    files[0].path,
-    session,
-    turn,
-    cwd,
-    (rows) => rows.current && accepts(identity, rows.earlier),
-  )
-  if (latest && !latest.seen) throw pending
-  if (!latest?.current) return null
-  const rootSelected = latest.rootSelected
-  if (accepts(identity, latest.earlier)) return { identity, rootSelected, fileId: latest.fileId }
+  let latest
+  let priorCount = 0
+  for await (const path of rollouts(root, session, turn)) {
+    if (!latest) {
+      latest = await readSegment(
+        path,
+        session,
+        turn,
+        cwd,
+        (rows) => rows.current && accepts(identity, rows.earlier),
+      )
+      if (latest && !latest.seen) throw pending
+      if (!latest?.current) return null
+      if (accepts(identity, latest.earlier))
+        return { identity, rootSelected: latest.rootSelected, fileId: latest.fileId }
+      continue
+    }
 
-  // A previous digest may describe a completed turn in the preceding file.
-  // Only use older evidence to verify this digest, never to select a workspace
-  // or to restore a turn missing from the latest file.
-  for (const file of files.slice(1, 4)) {
+    // Only a previous stamp can require older evidence. A previous file can
+    // never select the workspace or restore a turn missing in the latest.
     const prior = await readSegment(
-      file.path,
+      path,
       session,
       turn,
       cwd,
@@ -275,7 +300,12 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
     )
     if (!prior || prior.current || prior.earlier.has(turn)) return null
     if (accepts(identity, prior.earlier))
-      return { identity, rootSelected, fileId: latest.fileId + ':' + prior.fileId }
+      return {
+        identity,
+        rootSelected: latest.rootSelected,
+        fileId: latest.fileId + ':' + prior.fileId,
+      }
+    if (++priorCount >= 3) break
   }
   return null
 }

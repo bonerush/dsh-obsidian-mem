@@ -335,3 +335,58 @@ test('the query names the error kind before the tool, and is bounded', () => {
   // Duplicates collapse, and blank values never become query tokens.
   assert.equal(queryForFailure({ kinds: ['x', 'x'], tools: ['', 'bash', 'bash'] }), 'bash')
 })
+
+test('memory refusals cannot trigger another automatic memory lookup', () => {
+  const streak = new FailureStreak()
+  let seq = 0
+  for (const name of [
+    'mem_search',
+    'mcp__obsidian_mem__mem_write',
+    'mcp__obsidian-mem__mem_read',
+  ]) {
+    for (const code of [
+      'cwd-unverified',
+      'turn-mismatch',
+      'agent-memory-skipped',
+      'roots-changed',
+    ]) {
+      const id = 'm' + seq
+      streak.observe(call(id, name, seq++))
+      const event = result({
+        text: code + ': test only',
+        isError: true,
+        seq: seq++,
+        toolCallId: id,
+      })
+      assert.equal(classifyResult(event.data, name), 'hard')
+      streak.observe(event)
+    }
+  }
+  assert.equal(streak.consume(), null)
+  for (let n = 0; n < HARD_STREAK_THRESHOLD; n++) {
+    const id = 'tool' + seq
+    streak.observe(call(id, 'bash', seq++))
+    streak.observe(
+      result({
+        text: 'cwd-unverified: from another tool',
+        isError: true,
+        seq: seq++,
+        toolCallId: id,
+      }),
+    )
+  }
+  assert.deepEqual(streak.consume().tools, ['bash'])
+})
+
+test('an unrelated memory service failure still counts as a real tool failure', () => {
+  const streak = new FailureStreak()
+  for (let i = 0; i < 3; i++)
+    streak.observe(
+      result({
+        name: 'mem_search',
+        isError: true,
+        text: 'Service failed while quoting cwd-unverified: unrelated text',
+      }),
+    )
+  assert.deepEqual(streak.consume().tools, ['mem_search'])
+})

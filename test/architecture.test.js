@@ -889,7 +889,10 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Account for 65 additional lines to authenticate resumed Desktop rollouts
 // across dates and reject a replaced segment at delivery. Measured 51,864.
 // Moving planning, retrieval and rendering to Blood brings JS to 51,387 lines.
-const PROD_JS_BUDGET = 51500
+// Blood now owns the delivery and capture decisions, visibility ranking,
+// review and graph grouping. With Desktop verification and the Wasm bridge,
+// the formatted production JavaScript total is 51,162 lines.
+const PROD_JS_BUDGET = 51200
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

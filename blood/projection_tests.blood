@@ -1,0 +1,25 @@
+namespace obsidian
+
+test "visible graph deduplicates directed edges and applies degree before host collation" {
+    let q = Topology { keys: [2, 0, 1], limit: 2, edges: [[1,0],[1,0],[1,2],[1,1],[0,1]] }
+    let graph = topology(q)
+    assert graph.nodes == [2,1]
+    assert graph.edges == [0,4]
+    q.edges = []
+    assert topology(q).nodes == [0,1]
+}
+
+test "the compact filename fits UTF-8 bytes and preserves the extension after a collision" {
+    assert clean_stem(" . 资料.md.. ", 197) == "资料"
+    assert clean_stem("𠮷🌿", 7) == "𠮷"
+    assert clean_stem(" .. ", 197) == "untitled"
+    let names = alternates("笔记.v1", "0123456789abcdef", 15, [8,12])
+    assert names[0] == "笔-01234567.v1"
+    assert names[1].len() <= 15
+}
+
+test "a prose fence remembers the opening marker and width" {
+    let text = "intro\n  ~~~~js\nsecret\n~~~\nmore\n~~~~ it\nend"
+    assert hidden_lines(text) == [[1, 6]]
+    assert hidden_lines("~~~\nnext\n") == [[0, 3]]
+}

@@ -1,13 +1,40 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { blood } from '../lib/blood.js'
 import { TOOL_PARAMETERS, ADMIN_ACTION_PARAMETERS } from '../lib/tool-schema.js'
 
 test('the shipped Blood module matches its source and requires no compiler at runtime', () => {
   const script = fileURLToPath(new URL('../scripts/build-blood.mjs', import.meta.url))
   execFileSync(process.execPath, [script, '--check'], { env: { PATH: '' } })
+})
+
+test('a missing, broken or incompatible engine gives an actionable installation error', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'memory-core-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'adapter.mjs')
+  await copyFile(new URL('../lib/blood.js', import.meta.url), path)
+  for (const [n, data] of [
+    null,
+    Buffer.from('invalid'),
+    Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]),
+  ].entries()) {
+    if (data) await writeFile(join(dir, 'blood.wasm'), data)
+    await assert.rejects(
+      () => import(pathToFileURL(path).href + '?revision=' + n),
+      (error) => {
+        assert.equal(error.code, 'memory-engine-unavailable')
+        assert.match(error.message, /reinstall/iu)
+        assert.match(error.message, /blood:build/u)
+        assert.ok(!error.message.includes(dir))
+        return true
+      },
+    )
+  }
 })
 
 test('the Blood call plans exactly cover the public schemas and each maintenance action', () => {

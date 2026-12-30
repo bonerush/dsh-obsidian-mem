@@ -1,0 +1,81 @@
+namespace obsidian
+
+// The input uses host-interned exact/near fingerprints and the host's
+// UTF-16 path order. Grouping never needs to handle the raw note content.
+@derive(std.Json, Copy)
+priv struct IdentityRow { exact: u64, near: Option<u64>, order: u64 }
+
+@derive(std.Json)
+priv struct Grouping { rows: Vec<IdentityRow>, limit: Option<u64> = .None }
+
+@derive(std.Json)
+priv struct Members { first: u64, rows: Vec<u64> }
+
+@derive(std.Json)
+priv struct Groups { exact: Vec<Members>, near: Vec<Members> }
+
+priv fn grouped(rows: [IdentityRow], near: bool, singletons: bool) -> Vec<Members> {
+    let pools = Map.new<u64, Vec<u64>>()
+    for i in 0..rows.len() {
+        let key = rows[i].exact
+        if near {
+            let .Some(title) = rows[i].near else { continue }
+            key = title
+        }
+        if !pools.contains(key) { pools.insert(key, Vec.new()) }
+        let _ = pools.modify(key) { mut ids => ids.push(i) }
+    }
+    let result = Vec.new<Members>()
+    for key in pools.keys_view() {
+        let .Some(indices) = pools.get_view(key) else { continue }
+        if !singletons && indices.len() < 2 { continue }
+        let members = Vec.new<u64>()
+        let seen = std.Set.new<u64>()
+        for i in indices {
+            if near && seen.contains(rows[i].exact) { continue }
+            if near { let _ = seen.insert(rows[i].exact) }
+            members.push(i)
+        }
+        if !singletons && members.len() < 2 { continue }
+        members.sort_by { a, b => rank_order(rows[a].order, rows[b].order) }
+        result.push(Members { first: indices[0], rows: move members })
+    }
+    result.sort_by { a, b => rank_order(rows[a.rows[0]].order, rows[b.rows[0]].order) }
+    result
+}
+
+priv fn group_sources(q: Grouping) -> Groups {
+    let exact = grouped(q.rows, false, q.limit.is_some())
+    if q.limit is .Some(limit) {
+        if exact.len() > limit { exact.truncate(limit) }
+        return Groups { exact, near: [] }
+    }
+    Groups { exact, near: grouped(q.rows, true, false) }
+}
+
+@derive(std.Json)
+priv struct FindingCheck { kind: str, checked: bool, present: bool }
+
+@derive(std.Json)
+priv struct Reconciliation { complete: bool, truncated: bool, partial: bool, pending: Vec<FindingCheck> }
+
+// Incomplete evidence must leave a proposal pending. A link also needs the
+// full resolver and a near duplicate needs a complete, untruncated pass.
+priv fn retired(q: Reconciliation) -> Vec<u64> {
+    let result = Vec.new<u64>()
+    for i in 0..q.pending.len() {
+        let row = q.pending[i]
+        if !row.checked || row.present { continue }
+        if row.kind == "dead-wikilink" && (q.partial || !q.complete) { continue }
+        if row.kind == "near-duplicate" && (!q.complete || q.truncated) { continue }
+        result.push(i)
+    }
+    result
+}
+
+priv fn transition(current: str, next: str) -> str {
+    if current == next { return "same" }
+    if current == "pending" && (next == "applied" || next == "rejected" || next == "retired") { return "write" }
+    if current == "rejected" && next == "retired" { return "write" }
+    "refuse"
+}

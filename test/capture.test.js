@@ -1380,3 +1380,31 @@ test('an imported instruction block labelled as user is excluded from the commit
     [2],
   )
 })
+
+test('confirmed workspace refusals stay out of the pending failure evidence', async (t) => {
+  const queueRoot = await queueIn(t)
+  const events = [
+    turnStart(0),
+    userMessage(1, 'Check the workspace'),
+    toolCall(2, 'mem_search'),
+    toolResult(3, 'cwd-unverified: test only', { callId: 'call-mem_search', isError: true }),
+    toolCall(4, 'mem_write'),
+    toolResult(5, 'agent-memory-skipped: test only', { callId: 'call-mem_write', isError: true }),
+    toolCall(6, 'bash'),
+    toolResult(7, 'cwd-unverified: unrelated to memory', { isError: true }),
+    assistantMessage(8, [text('Done')]),
+    turnEnd(9, COMPLETED),
+  ]
+  const job = await enqueueTurn({
+    session: sessionOf(events),
+    event: events.at(-1),
+    binding: BINDING,
+    queueRoot,
+    config: CONFIG,
+  })
+  assert.deepEqual(
+    job.allowedEvents.filter((e) => e.kind === 'tool').map((e) => e.name),
+    ['bash'],
+  )
+  assert.doesNotMatch(job.safeInput, /mem_search|mem_write/u)
+})

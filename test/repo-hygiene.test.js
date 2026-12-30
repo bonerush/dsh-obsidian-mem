@@ -11,8 +11,11 @@
 // `scripts/verify-pack.mjs` start with one, and a marker written above it is a hard
 // `TS18026` (plus `TS1005`) rather than a harmless comment.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +43,34 @@ const DOCUMENTS = ['AGENTS.md', 'README.md', 'README.zh.md']
  * worker globals and the program's `types` is `["node"]` alone.
  */
 const SCANNED_DIRECTORIES = ['lib', 'adapters', 'scripts', 'codex', 'client', 'antigravity']
+
+test('the suite cannot inherit a developer’s vault or workspace overrides', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'mem-runner-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, 'scripts'))
+  await mkdir(join(dir, 'test'))
+  const runner = join(dir, 'scripts', 'run-tests.mjs')
+  await copyFile(join(ROOT, 'scripts', 'run-tests.mjs'), runner)
+  const overrides = {
+    OBSIDIAN_MEM_VAULT: join(dir, 'outside-vault'),
+    OBSIDIAN_MEM_CWD: join(dir, 'outside-project'),
+    OBSIDIAN_MEM_BIND_HINT: '0',
+    OBSIDIAN_MEM_RECALL_MODE: 'autonomous',
+    OBSIDIAN_MEM_HOOK_DEBUG: '1',
+  }
+  // Run only a recorder inside the real wrapper. A nested test process inherits
+  // NODE_TEST_CONTEXT and may silently skip the probe if that marker is present.
+  const env = { ...process.env, ...overrides }
+  delete env.NODE_TEST_CONTEXT
+  await writeFile(
+    join(dir, 'test', 'probe.test.js'),
+    `require('node:fs').writeFileSync('overrides.json', JSON.stringify(
+      ${JSON.stringify(Object.keys(overrides))}.filter(key => key in process.env)
+    ))`,
+  )
+  execFileSync(process.execPath, [runner], { cwd: dir, env })
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'overrides.json'), 'utf8')), [])
+})
 
 /** The `files` list from `tsconfig.json`, as repository-relative POSIX paths. */
 function configuredFiles() {

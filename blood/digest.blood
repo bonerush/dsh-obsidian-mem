@@ -1,0 +1,67 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Observation {
+    kind: str
+    path: str
+    created: bool
+    updated: bool
+    superseded: bool
+    time: Option<i64> = .None
+}
+
+@derive(std.Json)
+priv struct TypeTotals { kind: str, created: u64 = 0, updated: u64 = 0 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Totals {
+    created: u64 = 0
+    updated: u64 = 0
+    superseded: u64 = 0
+    by_type: Vec<TypeTotals> = []
+}
+
+@derive(std.Json)
+priv struct Digest { notes: Totals, recent: Vec<u64> }
+
+// The host supplies calendar facts in its own time zone. A superseded note
+// counts in the current snapshot even if last updated outside the window.
+priv fn summarize(records: [Observation]) -> Digest {
+    let notes = Totals {}
+    let recent = Vec.new<u64>()
+    let keys = std.BTreeMap.new<str, u64>()
+    for i in 0..records.len() {
+        recent.push(i)
+        let row = records[i]
+        if row.superseded { notes.superseded += 1 }
+        if !row.created && !row.updated { continue }
+        let index = keys.get_cloned(row.kind) ?? notes.by_type.len()
+        if index == notes.by_type.len() {
+            keys.insert(row.kind.clone(), index)
+            notes.by_type.push(TypeTotals { kind: row.kind.clone() })
+        }
+        if row.created {
+            notes.created += 1
+            notes.by_type[index].created += 1
+        }
+        if row.updated {
+            notes.updated += 1
+            notes.by_type[index].updated += 1
+        }
+    }
+    notes.by_type.sort_by { a, b =>
+        if a.created != b.created { return rank_order(b.created, a.created) }
+        path_order(a.kind, b.kind)
+    }
+    recent.sort_by { a, b =>
+        let left = records[a].time ?? std.i64.MIN
+        let right = records[b].time ?? std.i64.MIN
+        if left != right { return if left > right { .Less } else { .Greater } }
+        let cmp = path_order(records[a].path, records[b].path)
+        if cmp == .Equal { return rank_order(a, b) }
+        cmp
+    }
+    if recent.len() > 8 { recent.truncate(8) }
+    Digest { notes, recent }
+}

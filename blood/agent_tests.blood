@@ -15,7 +15,8 @@ test "the habit setting applies only to a proactive preference" {
         kind: "convention", assertion: "stated", status: "", enabled: true,
         preferences: false, safe: true, create_only: true, local: true,
     }
-    assert admission(fact) == ""
+    assert admission(fact).status == ""
+    assert admission(fact).message == "Preference learning is disabled."
     fact.kind = "decision"
-    assert admission(fact) == "accepted"
+    assert admission(fact).status == "accepted"
 }

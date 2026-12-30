@@ -1,0 +1,127 @@
+namespace obsidian
+
+// A committed event contributes its sequence number, a host-interned
+// (turn, tool) identity, a safe name and a fixed error category. No output,
+// command or conversation text is needed for this decision.
+@derive(std.Json)
+priv struct FactEvent {
+    seq: i64
+    key: u64 = 0
+    tool: str = ""
+    category: str = ""
+    failed: bool = false
+    success: bool = false
+    explained: bool = false
+}
+
+@derive(std.Json)
+priv struct Citation { index: u64, seqs: Vec<i64> }
+
+@derive(std.Json)
+priv struct FailureReview {
+    limit: u64
+    items: u64
+    evidence: Vec<Citation>
+    events: Vec<FactEvent>
+    threshold: u64 = 3
+}
+
+priv struct Incident {
+    key: u64
+    tool: str
+    start: i64
+    end: i64
+    categories: Vec<str> = []
+    seqs: Vec<i64> = []
+    recovery: Option<i64> = .None
+    count: u64 = 0
+}
+
+@derive(std.Json)
+priv struct Correction { index: u64, inbox: bool, reasons: Vec<str> }
+@derive(std.Json)
+priv struct ReviewLead { tool: str, category: str, seqs: Vec<i64> }
+@derive(std.Json)
+priv struct ReviewPlan { changes: Vec<Correction> = [], extra: Vec<ReviewLead> = [] }
+
+// A success from another turn, an unknown tool or an unverified soft
+// result cannot substantiate a fix. Preserve the first 63 failed events so
+// even a very long run leaves one slot for the proof of recovery.
+priv fn incidents(q: FailureReview) -> Vec<Incident> {
+    let active = Map.new<u64, u64>()
+    let history = Vec.new<Incident>()
+    let selected = Vec.new<u64>()
+    for e in q.events {
+        if e.failed {
+            let i = active.get(e.key) ?? history.len()
+            if i == history.len() {
+                history.push(Incident { key: e.key, tool: e.tool.clone(), start: e.seq, end: e.seq })
+                active.insert(e.key, i)
+                if active.len() > 256 {
+                    let oldest = active.keys_view()[0]
+                    let _ = active.shift_remove(oldest)
+                }
+            }
+            history[i].count += 1
+            history[i].end = e.seq
+            if history[i].seqs.len() < 63 { history[i].seqs.push(e.seq) }
+            if !e.category.is_empty() && !history[i].categories.contains(e.category) {
+                history[i].categories.push(e.category.clone())
+            }
+            if history[i].count == q.threshold { selected.push(i) }
+        } else if e.success {
+            if active.shift_remove(e.key) is .Some(i) {
+                if e.tool != "unknown" { history[i].recovery = .Some(e.seq) }
+            }
+        }
+    }
+    let runs = Vec.new<Incident>()
+    let start: u64 = if selected.len() > 16 { selected.len() - 16 } else { 0 }
+    for j in start..selected.len() { runs.push(history[selected[j]].clone()) }
+    runs
+}
+
+priv fn failure_review(q: FailureReview) -> ReviewPlan {
+    let runs = incidents(q)
+    let plan = ReviewPlan {}
+    if runs.is_empty() { return plan }
+    let covered = std.Set.new<u64>()
+    for item in q.evidence {
+        let related = false
+        let recovered = true
+        let described = false
+        for e in q.events {
+            if !item.seqs.contains(e.seq) { continue }
+            if e.explained { described = true }
+            if !e.failed { continue }
+            for i in 0..runs.len() {
+                let run = runs[i]
+                if run.key != e.key || e.seq < run.start || e.seq > run.end { continue }
+                related = true
+                let _ = covered.insert(i)
+                if run.recovery is .Some(seq) {
+                    if !item.seqs.contains(seq) { recovered = false }
+                } else { recovered = false }
+            }
+        }
+        if !related { continue }
+        let reasons = Vec.new<str>()
+        reasons.push("failure-cause-unverified")
+        if !recovered { reasons.push("failure-unresolved") }
+        if !described { reasons.push("failure-without-description") }
+        plan.changes.push(Correction { index: item.index, inbox: !recovered || !described, reasons })
+    }
+    for i in 0..runs.len() {
+        if q.items + plan.extra.len() >= q.limit { break }
+        if covered.contains(i) { continue }
+        let run = runs[i]
+        let kinds = run.categories.clone()
+        kinds.sort()
+        if kinds.len() > 2 { kinds.truncate(2) }
+        let category = if kinds.is_empty() { "unknown" } else { std.text.join(kinds, " ") }
+        let seqs = run.seqs.clone()
+        if run.recovery is .Some(seq) { seqs.push(seq) }
+        plan.extra.push(ReviewLead { tool: run.tool.clone(), category, seqs })
+    }
+    plan
+}

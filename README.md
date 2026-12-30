@@ -488,9 +488,9 @@ These are design boundaries, written down so you can judge the tool before enabl
 
 ## Development and releases
 
-The `try` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, evidence selection, follow-up references, hot memory, brief assembly and delivery receipts. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
+The `try` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, evidence selection, follow-up references, hot memory, brief assembly, capture decisions, curation and delivery receipts. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
 
-To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. With V4 commit `803c401` in local history, `npm run blood:parity` compares the results and checks that panel sources are unchanged. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
+To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. With V4 commit `803c401` in local history, `npm run blood:parity` compares the results and checks that panel sources are unchanged. The source checkout includes a development guide in `blood/README.md`. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
 
 ```sh
 npm ci                  # install exactly the lockfile
