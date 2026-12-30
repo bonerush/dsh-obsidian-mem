@@ -122,7 +122,7 @@ Boundaries: human files (`trust: owner`, no plugin ownership record, or edited s
 - `engines.node >=22.22.2` is a measurement: SQLite 3.47.2 in Node 22.13.0 has **no FTS5**; 22.22.2 and 25.9.0 do; 22.14–22.21 are untested.
 - `test/architecture.test.js` checks the real import graph for cycles and enforces downward-only imports. It also checks per-module and aggregate line limits.
 - Dogfooding really does falsify the README: the 12-item checklist passed 10, and item F1 falsified the "binding happens on first write" claim → an automatic binding path and 15 real-seam cases were added, 558/558.
-- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 134 archive entries, including 123 lib modules.
+- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 137 archive entries, including 126 lib modules.
 
 ---
 
@@ -132,8 +132,8 @@ Open **Memory** to check the current folder, search original notes and inspect t
 
 ### Unified memory
 
-- **Overview** shows how the folder was identified and whether history is enabled. Switch between Type and Source, then select a row of dots to filter recent notes. Inherited notes can come from an ancestor folder or a project-wide rule. Select a title to search within the current area. If the folder or permissions changed, return to Overview and refresh. Only **Show child progress** requests known, verified subfolders.
-- **Health** shows index readiness, folder identity, history and the share of visible notes with a valid update date. Choose a date category to see the records. The sample begins with up to 100 recent candidates, checks permissions and Markdown sources, and may shrink to meet the response budget. Progress, constraints and preferences each show up to six items. Project-wide maintenance pauses in unified mode.
+- **Overview** identifies the current folder and history setting. Select a number to show all visible notes, recent updates or inherited notes. Switch between **Type** and **Source** or choose a **Memory flow** band to combine the two. Inheritance includes ancestor folders and project-wide rules. The 16-week calendar counts each note once on its last update date. Pick a day to narrow the list and the dots in **Explore notes**. Hover or focus a dot to preview its title, or try **Shuffle**. Select a dot or title to search within this area. Only **Show child progress** requests verified subfolders.
+- **Health** shows index readiness, folder identity, history and the share of visible notes with a valid update date. Choose a date category to see the records. Both views start with up to 100 recent candidates, check permissions and Markdown sources and may show a smaller sample to fit the response budget. Refresh Overview if the folder or permissions change. Project-wide maintenance pauses in unified mode.
 - **Search** starts in the current area. Filter by status before paging through results, including accepted decisions and local proposals. **All visible** widens this particular request subject to exclusions and privacy rules. Expand **Match details** to see available title, term and source checks. A manual result does not predict whether automatic recall will cite it next turn.
 - **Settings** groups controls by task. The standalone Codex panel also offers memory scope and hook controls. Enabling historical references asks once per vault. Existing pointers keep working. Antigravity’s embedded settings are read-only in unified mode. Use the local settings panel for edits. Other controls depend on the host.
 
@@ -141,7 +141,7 @@ Open **Memory** to check the current folder, search original notes and inspect t
 
 Project mode retains project totals, a 371-day heatmap, activity and composition charts, tags and a timeline. Focus the heatmap and use arrow keys, Home or End, or tap a day. Health still requires preview and confirmation to requeue, compact the hot layer, publish a digest, or approve or reject a proposal. A manually typed search in an unbound project can still fall back to all projects.
 
-The graph retains the D3 layout, group colors and interactions modeled on Obsidian 1.14.4. In unified mode it displays nodes visible in the current area.
+The graph uses the same tabs and search field as the other views and retains the D3 layout and group colors modeled on Obsidian 1.14.4. In unified mode it checks up to 200 recent candidates. It shows links between visible notes and verified links from project and directory indexes. Directory nodes use generic names. Hidden targets stay out of the graph. A note with no verified links can still stand alone.
 
 ### Evolution: every round driven by measurement
 
@@ -157,7 +157,7 @@ The revert removed only the visualization (`lib/semantic-map.js`, `lib/recall-tr
 
 ### Screenshots
 
-The standalone panel is shown with a temporary sample vault. The light overview filters by note type. Health shows update-date coverage in dark mode.
+The overview and graph show a DSH sidebar with a temporary sample vault. The standalone panel uses the same components. Health shows update-date coverage in dark mode.
 
 ![Unified overview with type and source filters](assets/memory-overview-en.png)
 
@@ -172,9 +172,7 @@ The standalone panel is shown with a temporary sample vault. The light overview 
 
 ![Memory scope and hook preferences](assets/memory-settings-en.png)
 
-![Historical link graph screenshot](assets/panel-graph.png)
-
-The original graph screenshot dates from 2026-10-31. The default palette later changed to Morandi groups. This revision leaves the graph unchanged.
+![Visible notes and verified directory links in the DSH sidebar](assets/memory-graph-en.png)
 
 </details>
 
@@ -288,7 +286,7 @@ sequenceDiagram
 
 ### Layers
 
-`lib/` has 123 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
+`lib/` has 126 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
 ### Three entry points
 
@@ -387,7 +385,7 @@ Omit the search scope for everyday use. Unified mode looks for current evidence 
 - Ask for a child progress overview to use `mem_brief(section="workspace")`. This on-demand view lists known, verified children only. Other projects require cross-project recall. Opening a folder does not crawl its descendants.
 - Use `memoryScope` on `mem_write` for `here` (default on create), `subtree` or `project` (within one project). `memoryShare="private"` confines the note to its area in unified mode. The setting `auto` follows vault policy.
 - Explicit searches (`project`, `global`, `all`) and direct reads retain their wider uses even with suggestions off. A project exclusion blocks reads across its boundary in unified mode. This is a plugin visibility rule. Anyone with file access can read the Markdown.
-- The preview uses local lexical search and source-checked excerpts. The optional embedding route, broad reports and automatic curation are outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. MCP-only clients without roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
+- The preview uses local lexical search and source-checked excerpts. The optional embedding route, broad reports and automatic curation are outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. If the prompt hook was missed, Codex Desktop can verify explicit reads against [local session metadata](codex/README.md) for the same launch folder. Automatic hooks still require trust in Codex. Other MCP-only clients that omit workspace roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
 
 ```sh
 node lib/context-cli.js --vault "/absolute/path/to/vault" enable

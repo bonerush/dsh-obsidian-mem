@@ -194,6 +194,7 @@ export async function serve(io = {}) {
     input: io.input,
     output: io.output,
     capabilities: { tools: {}, resources: { subscribe: false, listChanged: false } },
+    icons: [{ file: new URL('./plugin/assets/logo.svg', import.meta.url) }],
     fixedWorkspace: () => fixedCwd,
     warn,
     extraTools: listUiTools,
