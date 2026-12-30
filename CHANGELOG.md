@@ -11,6 +11,12 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 4.2.0 — 2026-12-30
+
+**An Obsidian-style graph with fewer redraws.** Hover over a note to highlight its direct connections. Use the color groups panel to restore the five memory colors. The overview reuses charts as you move between dates and notes.
+
+**更接近 Obsidian 的图谱，减少重复绘制。** 悬停笔记即可高亮直接关联，想恢复五色节点时可在「颜色组」中选择「按记忆类型配色」。在概览中切换日期和笔记时，面板会复用已有图表。
+
 ### Changed
 
 - The unified graph, overview and health panel read up to three small sources concurrently in index order. Entries indexed above 64 KiB or without a known size are read alone. Size is a scheduling hint, never a permission check. Each call rereads the Markdown and applies the existing scope checks. The workspace preview and ordinary brief still read one source at a time.
