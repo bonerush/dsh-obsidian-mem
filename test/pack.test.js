@@ -157,6 +157,8 @@ function verify(t, options = {}) {
     'lib/graph-data.js': '// graph topology fixture\n',
     'lib/graph-links.js': '// graph link fixture\n',
     'lib/graph-worker.js': '// worker fixture\n',
+    'lib/blood.wasm': 'fixture',
+    'lib/blood.LICENSE': 'MIT\n',
     'lib/graph-worker.LICENSE': 'ISC\n',
     'lib/tools.js': facadeSource(),
     'lib/tool-registry.js': registrySource(),

@@ -1,0 +1,11 @@
+namespace obsidian
+
+test "only evidence-backed agent calls have an automatically active status" {
+    assert agent_status("decision", "stated", "") == "accepted"
+    assert agent_status("decision", "stated", "proposed") == ""
+    assert agent_status("gotcha", "observed", "") == "active"
+    assert agent_status("convention", "stated", "") == "active"
+    assert agent_status("gotcha", "inferred", "") == ""
+    assert agent_status("convention", "observed", "") == ""
+    assert agent_status("method", "observed", "") == ""
+}

@@ -1,0 +1,26 @@
+namespace obsidian
+
+test "only visible ATX headings shape the table of contents" {
+    let body = "intro\r\n# 主节\r\n~~~txt\n## code\n~~~\n<!--\n# hidden\n-->## Child\n%% # private %%\n## Child\n"
+    let parts = markdown(body)
+    assert parts.len() == 4
+    assert parts[0].heading.is_none()
+    assert parts[1].heading == .Some("主节")
+    assert parts[2].path == ["主节", "Child"]
+    assert parts[3].occurrence == 2
+    assert parts[3].start == 10
+    assert parts[3].end == 11
+}
+
+test "chunks keep the lead raw and give each heading priority over overlaps" {
+    let body = "# First\n"
+    for _ in 0..1000 { body.push("文") }
+    body.push("\n## Child\n说明")
+    let parts = chunks(ChunkRequest { title: "Title", body, retrieval: "", tags: ["x"] })
+    assert parts.len() == 3
+    assert parts[0].text.starts_with("Title\n# First")
+    assert parts[1].text.starts_with("[Title > First | x]\n")
+    assert parts[2].text.starts_with("[Title > First > Child | x]\n")
+    assert parts[2].start == 3
+    assert parts[2].end == 4
+}

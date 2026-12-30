@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import {
   readFileSync,
+  realpathSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -1170,4 +1171,94 @@ test('desktop verification can find the current turn across a large image respon
     writeFileSync(host.path, replaced)
     assert.equal((await read()).isError, true)
   }
+})
+
+function declareDesktopRoot(host, roots, session = host.session) {
+  const records = readFileSync(host.path, 'utf8').trimEnd().split('\n')
+  const first = JSON.parse(records[0])
+  Object.assign(first.payload, { session_id: session, runtime_workspace_roots: roots })
+  records[0] = JSON.stringify(first)
+  writeFileSync(host.path, records.join('\n') + '\n')
+}
+
+test('an exact Desktop workspace root and registered project recover a missed prompt for note and log writes', async (t) => {
+  const f = await world(t)
+  const { session, current } = missedTurn(f)
+  const client = await connect(f, { cwd: f.child, declared: false, clientInfo: nativeClient })
+  const args = {
+    ...note,
+    title: 'Bound root',
+    assertion: 'stated',
+    idempotencyKey: 'agent:v1:root-bound',
+  }
+  const write = () => client.call('mem_write', args, current)
+  for (const roots of [[], [f.hub], [f.peer], [f.child, f.peer], [f.child, f.child]]) {
+    declareDesktopRoot(session, roots)
+    assert.equal((await write()).isError, true)
+  }
+  declareDesktopRoot(session, [f.child])
+  const saved = value(await write())
+  assert.equal(value(await write()).receipt.txId, saved.receipt.txId)
+  assert.equal(value(await client.call('mem_read', { path: saved.path }, current)).id, saved.id)
+  assert.ok(value(await client.call('mem_log', { text: 'Verified log' }, current)).txId)
+  assert.equal(
+    (await client.call('mem_admin', { action: 'hot', operation: 'compact' }, current)).isError,
+    true,
+  )
+  session.append('event_msg', {
+    type: 'task_complete',
+    turn_id: current['x-codex-turn-metadata'].turn_id,
+  })
+  assert.equal((await write()).isError, true)
+})
+
+test('a Desktop root without a registered project cannot bind a new folder or publish a note', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'empty')
+  mkdirSync(cwd)
+  for (const work of [cwd, f.child]) {
+    const session = desktopSession(f, work)
+    const previous = submit(f, work, session.session)
+    const turn = previous['x-codex-turn-metadata'].turn_id
+    session.next(work, turn)
+    session.append('event_msg', { type: 'turn_aborted', turn_id: turn })
+    const current = session.next()
+    declareDesktopRoot(session, [work])
+    const client = await connect(f, { cwd: work, declared: false, clientInfo: nativeClient })
+    assert.equal((await client.call('mem_write', note, current)).isError, true)
+    assert.equal((await client.call('mem_log', { text: 'Blocked' }, current)).isError, true)
+    assert.equal(existsSync(join(work, '.obsidian-mem')), false)
+    assert.deepEqual(readdirSync(f.vault), [])
+  }
+})
+
+test('losing the selected Desktop root under the write lock leaves no note or log entry', async (t) => {
+  const f = await world(t)
+  const memory = openMemory({
+    home: f.home,
+    cwd: realpathSync.native(f.child),
+    vaultPath: f.vault,
+    dshHome: join(f.home, 'dsh'),
+  })
+  f.cleanup(() => memory.services.close())
+  const before = readFileSync(join(f.vault, f.path))
+  for (const [name, args] of [
+    ['mem_write', { ...note, title: 'Late publish', body: 'UNSAVED_ROOT_CHANGE' }],
+    ['mem_log', { text: 'UNSAVED_ROOT_CHANGE' }],
+  ]) {
+    let checks = 0
+    await assert.rejects(
+      () =>
+        callMemoryTool(memory, name, args, {
+          writeGuard: async () => ++checks < 3,
+        }),
+      { code: 'cwd-unverified' },
+    )
+    assert.equal(checks, 3)
+  }
+  assert.deepEqual(readFileSync(join(f.vault, f.path)), before)
+  assert.deepEqual(
+    (await callMemoryTool(memory, 'mem_search', { query: 'UNSAVED_ROOT_CHANGE' })).hits,
+    [],
+  )
 })

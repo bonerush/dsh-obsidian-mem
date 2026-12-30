@@ -22,7 +22,7 @@ export { PROTOCOL_VERSION, SERVER_INFO, jsonSchemaFor, listTools, openMemory }
  * @param {object} memory
  * @param {string} name
  * @param {object} [args]
- * @param {{abortSignal?: AbortSignal}} [execOptions]
+ * @param {{abortSignal?: AbortSignal, writeGuard?: Function}} [execOptions]
  * @returns {Promise<unknown>}
  */
 export async function callMemoryTool(memory, name, args = {}, execOptions = {}) {
@@ -86,9 +86,9 @@ export async function serve(io = {}) {
         const { config, dataRoot, home } = runtimeSettings({ raw, cwd: fixed ?? '' })
         return { raw, location: { vaultRoot: config.vaultPath, dataRoot, home } }
       },
-      async invoke({ name, args, cwd, raw, abortSignal, policy }) {
+      async invoke({ name, args, cwd, raw, abortSignal, policy, writeGuard }) {
         const opened = await openOnce(cwd, raw, policy.generation)
-        return { value: await callMemoryTool(opened, name, args, { abortSignal }) }
+        return { value: await callMemoryTool(opened, name, args, { abortSignal, writeGuard }) }
       },
     }),
     onClose: close,

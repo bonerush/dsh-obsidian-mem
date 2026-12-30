@@ -105,10 +105,12 @@ export async function codexTurn(location, clientName, meta, { desktop = false } 
     const host = await check()
     if (!host) return null
     return {
+      rootSelected: host.rootSelected,
       matches: (identity) => identity === host.identity,
       current: async () => {
         const now = await check()
         if (now?.fileId !== host.fileId || now.identity !== host.identity) return false
+        if (host.rootSelected && !now.rootSelected) return false
         // The prompt hook may have finished while this call was running.
         // Accept only an unchanged stamp or proof for this exact invocation.
         const fresh = await read()

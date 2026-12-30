@@ -195,6 +195,13 @@ async function readSegment(path, session, turn, cwd) {
     if (!rows || after.nlink !== 1n) return null
     return {
       ...rows,
+      // A root supplied by Desktop itself can only corroborate the
+      // already verified launch folder. It cannot choose another path.
+      rootSelected:
+        meta.session_id === session &&
+        Array.isArray(meta.runtime_workspace_roots) &&
+        meta.runtime_workspace_roots.length === 1 &&
+        meta.runtime_workspace_roots[0] === meta.cwd,
       fileId: [info.dev, info.ino, info.birthtimeNs].join('/'),
     }
   } finally {
@@ -225,7 +232,8 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
   const latest = await readSegment(files[0].path, session, turn, cwd)
   if (latest && !latest.seen) throw pending
   if (!latest?.current) return null
-  if (accepts(identity, latest.earlier)) return { identity, fileId: latest.fileId }
+  const rootSelected = latest.rootSelected
+  if (accepts(identity, latest.earlier)) return { identity, rootSelected, fileId: latest.fileId }
 
   // A previous digest may describe a completed turn in the preceding file.
   // Only use older evidence to verify this digest, never to select a workspace
@@ -234,7 +242,7 @@ async function inspect({ home, dataRoot, vaultRoot }, session, turn, accepts) {
     const prior = await readSegment(file.path, session, turn, cwd)
     if (!prior || prior.current || prior.earlier.has(turn)) return null
     if (accepts(identity, prior.earlier))
-      return { identity, fileId: latest.fileId + ':' + prior.fileId }
+      return { identity, rootSelected, fileId: latest.fileId + ':' + prior.fileId }
   }
   return null
 }

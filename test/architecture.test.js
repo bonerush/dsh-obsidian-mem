@@ -41,6 +41,9 @@ const LIB = join(ROOT, 'lib')
  * lateral coupling is as much a decision as a cycle is.
  */
 const LAYERS = {
+  // No imports from the plugin. The WebAssembly module exposes pure, synchronous
+  // operations below the domain leaves and cannot perform host I/O.
+  blood: -1,
   // `debug.js` imports nothing from `lib/`, so it sits at the bottom with the
   // other leaves; everything that records through it points downward.
   debug: 0,
@@ -366,6 +369,7 @@ const LAYERS = {
   // else, which puts it at L3; the registrations import the contract and nothing
   // else, which puts them at L4. Both were inside `tools.js` before Task 11.
   'tool-schema': 3,
+  'agent-memory': 2,
   'tool-registry': 4,
   // The service layer calls `buildBrief`, so it sits above `brief`; that single
   // edge is what fixes its layer, and it is the reason the split is L7/L8/L9/L10
@@ -389,6 +393,8 @@ const LAYERS = {
  * (measured lines + ~5-10% headroom, rounded cleanly to nearest 25/50).
  */
 const BUDGETS = {
+  'lib/blood.js': 150,
+  'lib/agent-memory.js': 75,
   'lib/debug.js': 175,
   'lib/diagnostic-codec.js': 250,
   'lib/diagnostic-journal.js': 275,
@@ -882,7 +888,8 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // renderer and shell remain within their previous individual caps.
 // Account for 65 additional lines to authenticate resumed Desktop rollouts
 // across dates and reject a replaced segment at delivery. Measured 51,864.
-const PROD_JS_BUDGET = 51900
+// Moving planning, retrieval and rendering to Blood brings JS to 51,387 lines.
+const PROD_JS_BUDGET = 51500
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

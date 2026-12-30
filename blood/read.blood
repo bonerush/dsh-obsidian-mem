@@ -1,0 +1,219 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct ReadRequest {
+    path: str
+    hash: str
+    body: str
+    title: str = ""
+    kind: str = ""
+    status: str = ""
+    start: u64 = 1
+    max_lines: u64 = 40
+    max_chars: u64 = 4000
+    section: Option<str> = .None
+    around: Option<str> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct TocEntry {
+    heading: str
+    level: u64
+    from_line: u64
+    to_line: u64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Excerpt {
+    view: str = "excerpt"
+    path: str
+    hash: str
+    @std.Json(omit_empty) title: str
+    @std.Json(omit_empty, rename: "type") kind: str
+    @std.Json(omit_empty) status: str
+    line_base: str = "body"
+    section: Option<str> = .None
+    from_line: u64 = 0
+    to_line: u64 = 0
+    text: str = ""
+    truncated: bool = false
+    max_chars: u64
+    next_hint: Option<str> = .None
+    toc: Vec<TocEntry> = []
+    chars: u64 = 0
+}
+
+@derive(std.Json)
+priv struct ReadResult { code: str = "", message: str = "", value: Option<Excerpt> = .None }
+
+priv fn base_excerpt(req: ReadRequest) -> Excerpt {
+    Excerpt {
+        path: req.path.clone()
+        hash: req.hash.clone()
+        title: req.title.clone()
+        kind: req.kind.clone()
+        status: req.status.clone()
+        max_chars: req.max_chars
+        section: req.section.clone()
+    }
+}
+
+// Budget the complete serialized response, not just the note text. Escapes,
+// long paths and the digits of the final count consume budget too.
+priv fn measured(move item: Excerpt, limit: u64) -> Option<Excerpt> {
+    if item.text.len() > 4 * limit { return .None }
+    let fixed = std.json.encode(item).char_count() - 1
+    let length = fixed
+    for _ in 0..6 {
+        let next = fixed + std.text.decimal_len(length)
+        if next == length { break }
+        length = next
+    }
+    if length > limit { return .None }
+    item.chars = length
+    .Some(move item)
+}
+
+priv fn anchored(req: ReadRequest, target: str) -> ReadResult {
+    let anchor = prepare_anchor(req.body, target, req.max_lines, req.max_chars)
+    if !anchor.error.is_empty() { return ReadResult { code: "range", message: anchor.error.clone() } }
+    let low: u64 = 0
+    let high = req.max_chars + 1
+    let best: Option<Excerpt> = .None
+    while low < high {
+        let mid = low + (high - low - 1) / 2
+        let part = passage(anchor, mid)
+        let item = base_excerpt(req)
+        item.text = part.text.clone()
+        item.from_line = part.from_line
+        item.to_line = part.to_line
+        item.truncated = part.truncated
+        let result = measured(move item, req.max_chars)
+        if result.is_some() {
+            best = move result
+            low = mid + 1
+        } else { high = mid }
+    }
+    if best.is_none() {
+        return ReadResult { code: "budget-too-small", message: "around and metadata exceed maxChars" }
+    }
+    ReadResult { value: best }
+}
+
+priv struct ExcerptPage {
+    lines: Vec<str>
+    toc: Vec<TocEntry>
+    start: u64
+    end: u64
+    total: u64
+}
+
+priv fn page_draft(req: ReadRequest, page: ExcerptPage, count: u64, cut: bool, hint: bool) -> Excerpt {
+    let item = base_excerpt(req)
+    let start = page.start
+    item.from_line = start
+    item.toc = page.toc.clone()
+    if cut {
+        item.text = clip(page.lines[0], count)
+        item.to_line = start
+    } else {
+        item.text = std.text.join(page.lines.slice(0, count), "\n")
+        item.to_line = start + count - 1
+    }
+    let end = if req.section.is_some() { page.end } else { page.total }
+    item.truncated = cut || count < page.lines.len() || item.to_line < end
+    let next = item.to_line + 1
+    if hint && item.truncated && next <= page.total {
+        let path = std.json.encode(req.path)
+        item.next_hint = .Some("mem_read(path=$path, view=\"excerpt\", fromLine=$next, maxLines=${req.max_lines})")
+    }
+    item
+}
+
+priv fn fit_page(req: ReadRequest, page: ExcerptPage, cut: bool, hint: bool) -> Option<Excerpt> {
+    let size = if cut { page.lines[0].char_count() } else { page.lines.len() }
+    let low: u64 = 0
+    let high = size + 1
+    let best: Option<Excerpt> = .None
+    while low < high {
+        let mid = low + (high - low - 1) / 2
+        let result = measured(page_draft(req, page, mid, cut, hint), req.max_chars)
+        if result.is_some() {
+            best = move result
+            low = mid + 1
+        } else { high = mid }
+    }
+    best
+}
+
+priv fn pack_page(req: ReadRequest, move page: ExcerptPage) -> ReadResult {
+    let original = page.toc.clone()
+    for hint in [true, false] {
+        page.toc = original.clone()
+        while !page.toc.is_empty() {
+            let empty = page_draft(req, page, 0, false, hint)
+            if measured(move empty, req.max_chars - 120).is_some() { break }
+            page.toc.truncate(page.toc.len() - 1)
+        }
+        let complete = fit_page(req, page, false, hint)
+        if complete is .Some(item) {
+            if page.lines.is_empty() || item.to_line >= page.start {
+                if page.lines.is_empty() || !item.text.is_empty() {
+                    return ReadResult { value: complete }
+                }
+                continue
+            }
+        }
+        if !page.lines.is_empty() {
+            let cropped = fit_page(req, page, true, hint)
+            if cropped is .Some(item) {
+                if !item.text.is_empty() { return ReadResult { value: cropped } }
+            }
+        }
+    }
+    ReadResult { code: "budget-too-small", message: "minimum excerpt envelope exceeds maxChars (${req.max_chars}) for ${req.path}" }
+}
+
+priv fn read_excerpt(req: ReadRequest) -> ReadResult {
+    if req.around is .Some(target) { return anchored(req, target) }
+    let lines: Vec<str> = if req.body.is_empty() { [] } else { req.body.replace("\r\n", "\n").split("\n") }
+    let total = lines.len()
+    let parts = markdown(req.body)
+    let toc = Vec.new<TocEntry>()
+    for part in parts {
+        if toc.len() == 24 { break }
+        if part.heading is .Some(text) {
+            toc.push(TocEntry { heading: text.clone(), level: part.level, from_line: part.start, to_line: part.end })
+        }
+    }
+    let start = req.start
+    let end = std.num.min(total, start + req.max_lines - 1)
+    if req.section is .Some(wanted) {
+        let positions = Vec.new<str>()
+        let level: u64 = 0
+        for part in parts {
+            if part.heading == .Some(wanted.clone()) {
+                start = part.start
+                end = part.end
+                level = part.level
+                positions.push("L$start-$end")
+            } else if level > 0 && part.level > level {
+                end = part.end
+            } else { level = 0 }
+        }
+        let quoted = std.json.encode(wanted)
+        if positions.is_empty() {
+            return ReadResult { code: "section-not-found", message: "no heading $quoted in ${req.path}" }
+        }
+        if positions.len() > 1 {
+            let ranges = std.text.join(positions, ", ")
+            return ReadResult { code: "ambiguous-section", message: "heading $quoted matched multiple ranges ($ranges)" }
+        }
+    } else if start > total && !(start == 1 && total == 0) {
+        return ReadResult { code: "range-not-found", message: "fromLine $start exceeds note body length ($total)" }
+    }
+    let page = ExcerptPage { lines: lines.slice(start - 1, end), toc, start, end, total }
+    pack_page(req, move page)
+}

@@ -1,0 +1,108 @@
+namespace obsidian
+
+// Retain only the raw match and the largest possible surrounding window.
+// The location is measured in body lines. CRLF and all whitespace inside
+// the actual match are preserved, regardless of the normalized query.
+@derive(std.Json)
+priv struct Anchor {
+    error: str = ""
+    first: u64 = 0
+    last: u64 = 0
+    bytes: u64 = 0
+    left: str = ""
+    raw: str = ""
+    right: str = ""
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Passage { text: str, from_line: u64, to_line: u64, truncated: bool }
+
+priv fn suffix(text: str, count: u64) -> str {
+    let start = text.len()
+    for _ in 0..count {
+        if start == 0 { break }
+        start = std.text.char_start_before(text, start)
+    }
+    text[start..text.len()].clone()
+}
+
+priv fn trim_head(text: str) -> str {
+    let start: u64 = 0
+    while start < text.len() && (text.byte(start) == 10 || text.byte(start) == 13) { start += 1 }
+    text[start..text.len()].clone()
+}
+
+priv fn trim_tail(text: str) -> str {
+    let end = text.len()
+    while end > 0 && (text.byte(end - 1) == 10 || text.byte(end - 1) == 13) { end -= 1 }
+    text[0..end].clone()
+}
+
+priv fn fold_spaces(text: str) -> str {
+    let result = ""
+    let gap = false
+    for ch in text.chars() {
+        if space(ch) {
+            if !gap { result.push(" ") }
+            gap = true
+        } else {
+            result.push_char(ch)
+            gap = false
+        }
+    }
+    result
+}
+
+priv fn prepare_anchor(body: str, needle: str, lines: u64, chars: u64) -> Anchor {
+    let folded = fold_spaces(body)
+    let start = folded.find(needle) ?? folded.len()
+    if start == folded.len() || needle.is_empty() { return Anchor { error: "around not found" } }
+    let second = start + std.text.decode_char(folded, start).len
+    if (folded.find_from(needle, second) ?? folded.len()) < folded.len() {
+        return Anchor { error: "around is ambiguous" }
+    }
+    // Translate folded byte positions without retaining a per-character map.
+    let end = start + needle.len()
+    let pos: u64 = 0
+    let gap = false
+    while pos < end {
+        let ch = std.text.decode_char(body, pos)
+        let blank = space(ch.c)
+        let extra = if blank && gap { ch.len } else if blank { ch.len - 1 } else { 0 }
+        if pos < start || (pos == start && gap && blank) { start += extra }
+        end += extra
+        pos += ch.len
+        gap = blank
+    }
+    let raw = body[start..end].clone()
+    let first = body[0..start].count("\n") + 1
+    let last = first + raw.count("\n")
+    if last - first + 1 > lines { return Anchor { error: "around exceeds maxLines" } }
+    let spare = lines - (last - first + 1)
+    let left = trim_head(suffix(body[0..start], chars)).split("\n")
+    let right = trim_tail(clip(body[end..body.len()], chars)).split("\n")
+    let shortfall = spare - std.num.min(spare, right.len() - 1)
+    let back = std.num.min(left.len() - 1, std.num.max(spare / 2, shortfall))
+    Anchor {
+        first
+        last
+        bytes: body.len()
+        raw
+        left: std.text.join(left.slice(left.len() - 1 - back, left.len()), "\n")
+        right: std.text.join(right.slice(0, std.num.min(spare - back + 1, right.len())), "\n")
+    }
+}
+
+priv fn passage(span: Anchor, radius: u64) -> Passage {
+    let prefix = trim_head(suffix(span.left, radius))
+    let tail = trim_tail(clip(span.right, radius))
+    let text = "$prefix${span.raw}$tail"
+    let truncated = text.len() < span.bytes
+    Passage {
+        text
+        from_line: span.first - prefix.count("\n")
+        to_line: span.last + tail.count("\n")
+        truncated
+    }
+}

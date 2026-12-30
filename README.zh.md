@@ -122,7 +122,7 @@
 - `engines.node >=22.22.2` 是实测结论：22.13.0 的 SQLite 3.47.2 **没有 FTS5**；22.22.2 / 25.9.0 有；22.14–22.21 未测。
 - `test/architecture.test.js` 检查实际导入图，要求无环且只允许向下层导入，同时检查各模块和整体的行数上限。
 - dogfood 真的会证伪 README：12 项清单 10 PASS，其中 F1 证伪了"首次写入自动绑定"的断言 → 新增自动绑定路径与 15 个用例，全套 558/558。
-- 每次发布都运行 `npm run check`（lint → format:check → types → prepack → 真实 tarball）。本次 `npm run pack:check` 实测归档包共有 137 个条目，其中 126 个是 lib 模块。
+- 每次发布都运行 `npm run check`（lint → format:check → types → prepack → 真实 tarball）。本次 `npm run pack:check` 实测归档包共有 141 个条目，其中 128 个是 `lib/` 下的 JavaScript 模块。
 
 ---
 
@@ -286,7 +286,7 @@ sequenceDiagram
 
 ### 分层
 
-`lib/` 有 126 个模块，按 L0–L12 分层，依赖只能向下：入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
+`lib/` 有 128 个 JavaScript 模块。WebAssembly 适配层位于 L0 之下，其余模块按 L0–L12 分层，依赖只能向下。入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
 
 ### 三个入口
 
@@ -389,7 +389,7 @@ sequenceDiagram
 - 用户询问子目录进度时使用 `mem_brief(section="workspace")`，只列出已知且能核验的子目录。查看其他项目需要开启跨项目联想。打开父目录不会递归扫描子目录。
 - `mem_write` 的 `memoryScope` 可选 `here`（新建默认）、`subtree` 或 `project`（限同一项目）。统一模式下 `memoryShare="private"` 仅本范围可见，`auto` 跟随库设置。
 - 关闭联想后仍可按明确请求使用 `project`、`global`、`all` 或直接按路径读取。排除某项目可在统一模式内阻止跨边界读取。这些限制只控制插件的可见性，有文件访问权限的人可以直接阅读 Markdown。
-- 预览路径采用本机词法检索并核对原文，不调用可选向量服务，不运行全库报告和自动整理。维护工具支持查看身份、列出项目、提升为方法和管理热记忆。范围简报按偏移量翻页。Codex 提示钩子可用会话、轮次和目录身份的本机摘要核对工具位置。钩子未执行时，Codex 桌面端可以用[本机会话元数据](codex/README.md)核验同一启动目录的主动读取。自动钩子仍需在 Codex 中受信任。其他仅通过 MCP 接入且不提供根目录的宿主，可能需要为普通文件夹显式指定 `OBSIDIAN_MEM_CWD`。目录缺失或多个根无法区分时可能暂停访问。
+- 预览路径采用本机词法检索并核对原文，不调用可选向量服务，不运行全库报告和自动整理。维护工具支持查看身份、列出项目、提升为方法和管理热记忆。范围简报按偏移量翻页。Codex 提示钩子可用会话、轮次和目录身份的本机摘要核对工具位置。钩子未执行时，Codex 桌面端可以用[本机会话元数据](codex/README.md)核验同一启动目录的主动读取。当桌面端将该目录指定为唯一工作区根目录，且项目已登记、项目首页核验通过时，也可以写入笔记和日志。自动钩子仍需在 Codex 中受信任。其他仅通过 MCP 接入且不提供根目录的宿主，可能需要为普通文件夹显式指定 `OBSIDIAN_MEM_CWD`。目录缺失或多个根无法区分时可能暂停访问。
 
 ```sh
 node lib/context-cli.js --vault "/记忆库的绝对路径" enable
@@ -399,6 +399,12 @@ node lib/context-cli.js --vault "/记忆库的绝对路径" status
 决定共享后，在面板确认，或将第二条命令的 `status` 换成 `enable-history --confirm-history`。要停止新联想，使用 `disable-history`，这会保留范围和排除检查。已经发出的摘录无法撤回。加上 `--help` 运行命令可以查看采集和项目排除选项。
 
 **回退前**先停止写入，保留库、队列、收据和本机设置。使用 `disable` 清除三个开关并恢复旧行为，笔记和指针原样保留。旧客户端和旧模式可以直接读取私密笔记，也不执行项目排除。依赖这些限制时请避免混用。中断的范围任务须留给兼容的工作进程处理，降级前请核对任务状态。
+
+## Agent 主动记忆
+
+Agent 可以自行判断哪些已确认的决策、验证过的踩坑和你明确表达的长期偏好值得保存。无需每次另说“记住这件事”。它会先检查是否已有相同记录。你可以要求本次不使用记忆或不保存。猜测、凭据和临时要求都应跳过。
+
+主动记忆由当前 Agent 调用 `mem_write`，使用 `agent:v1:` 开头的幂等键。该路径不能修改或取代旧笔记，也不会自动绑定旧模式项目。在统一记忆模式下，笔记仅当前区域可见。设 `autoCapture` 为 `false` 可同时关闭主动保存和后台采集，仍可明确要求工具写入。实际效果取决于会话模型是否遵循[写入说明](skills/obsidian-mem/references/protocol.md#32-agent-initiated-memory)。无需额外模型服务。
 
 ## 配置
 
@@ -487,6 +493,10 @@ DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采�
 ---
 
 ## 开发与发布
+
+`try` 分支通过 WebAssembly 在进程内运行 [Blood](https://github.com/anomalyco/blood) 核心，负责六个工具的调用计划、主动写入校验、笔记路由和链接、Markdown 分节、摘录、排序、热记忆与简报组装。JavaScript 连接宿主、文件事务、SQLite、模型服务和原有侧栏。安装时直接使用随包模块，无需编译器、额外进程或新的运行时依赖。
+
+修改核心时安装 Blood 0.0.27 和 `wasm-ld`，也可以用 `BLOOD_WASM_LD` 指定链接器。运行 `npm run blood:build` 和 `npm run blood:check`。源码、`blood/build.json` 与 `lib/blood.wasm` 一起提交。常规打包检查只核对模块与源码摘要，不重新构建。Blood 编译器尚处于早期预览阶段，升级工具链时需要重新验证兼容性。
 
 ```sh
 npm ci                  # 按 lockfile 安装

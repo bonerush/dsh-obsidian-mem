@@ -1,0 +1,43 @@
+namespace obsidian
+
+test "a short preview accounts for the entire source and quotes whole entries" {
+    let job = Brief {
+        sections: [Section { key: "conventions", title: "约定", units: ["- 保留 𠮷"], considered: 10, quote: true }]
+        preamble: "开始"
+        footer: "/800 chars"
+        budget: 800
+    }
+    let .Some(output) = compose(job) else { assert false
+        return }
+    assert output.text.contains("开始\n\n## 约定\n> - 保留 𠮷")
+    assert output.text.contains("coverage=conventions:1/10")
+    assert output.chars == output.text.char_count()
+    assert output.omitted == 9
+    assert !output.truncated
+}
+
+test "unified and legacy budgets never split an entry or a code point" {
+    let job = Brief {
+        sections: [Section { key: "recent", title: "最近", units: ["短", "超长段落不能放入这一条"], considered: 2 }]
+        preamble: "开始"
+        footer: "/12 chars"
+        budget: 12
+    }
+    let output = scoped_brief(job)
+    assert output.text == "开始\n最近\n- 短"
+    assert output.coverage.shown == 1
+    assert compose(job).is_none()
+    assert clip("中文𠮷文", 3) == "中文𠮷"
+}
+
+test "a delta notice uses the original hot entry position" {
+    let job = Brief {
+        sections: [Section { key: "delta", title: "增量", units: ["A", "B"], considered: 2 }]
+        preamble: "p"
+        footer: "/300 chars"
+        budget: 300
+        offsets: [10, 21]
+        path: "hot.md"
+    }
+    assert render(job, 1, 0, false, true).text.contains("offset=21, limit=20")
+}

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
+import { WRITE_GUIDANCE } from '../lib/agent-memory.js'
 import { executeMemoryTool } from '../lib/tool-registry.js'
 import { TOOL_NAMES, TOOL_PARAMETERS } from '../lib/tool-schema.js'
 
@@ -16,8 +17,7 @@ export const TOOL_DESCRIPTIONS = Object.freeze({
     'Search project memory and return ranked notes with their vault-relative paths. Omit scope for normal recall (project by default, context in unified mode). Use "global" for Methods/ and _meta/user.md. Use "all" only for an explicit request across projects. References never set local rules.',
   mem_read:
     'Read one note by its vault-relative path, preferring view="excerpt" (with section or fromLine/maxLines) for targeted low-token reads and view="full" when full body verification is needed.',
-  mem_write:
-    'Create or update one memory note and index it. Unified mode needs no new pointer and writes to the current area by default. Omitting "id" always creates a new note; pass an existing "id" to update it. Nothing is ever deleted — to correct a fact, write the new note with "supersedes".',
+  mem_write: WRITE_GUIDANCE,
   mem_log:
     'Append one entry to the project day log under Daily/. With section "hot" it edits the controlled hot zone instead.',
   mem_brief:
@@ -56,7 +56,7 @@ export function listTools() {
  * @param {{ services: Record<string, any>, cwd?: string, conversationId?: string|null, flushActivity?: () => Promise<void> }} memory
  * @param {string} name
  * @param {Record<string, any>} [args]
- * @param {{ conversationId?: string|null, defaultSessionId?: string|null, signal?: AbortSignal, abortSignal?: AbortSignal, onAdminJobsRetry?: (memory: any, args: Record<string, any>, result: any) => Promise<void>|void }} [execOptions]
+ * @param {{ writeGuard?: Function, conversationId?: string|null, defaultSessionId?: string|null, signal?: AbortSignal, abortSignal?: AbortSignal, onAdminJobsRetry?: (memory: any, args: Record<string, any>, result: any) => Promise<void>|void }} [execOptions]
  * @returns {Promise<any>}
  */
 export async function callMemoryTool(memory, name, args = {}, execOptions = {}) {
@@ -65,9 +65,10 @@ export async function callMemoryTool(memory, name, args = {}, execOptions = {}) 
     execOptions.conversationId ?? memory?.conversationId ?? execOptions.defaultSessionId ?? null
   const hasConv = typeof conversationId === 'string' && conversationId !== ''
   const exec =
-    hasConv || signal !== undefined
+    hasConv || signal !== undefined || execOptions.writeGuard
       ? {
           ...(signal !== undefined ? { signal } : {}),
+          ...(execOptions.writeGuard ? { writeGuard: execOptions.writeGuard } : {}),
           ...(hasConv
             ? { agent: { session: { header: { id: conversationId, cwd: memory?.cwd } } } }
             : {}),
