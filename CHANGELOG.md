@@ -11,6 +11,8 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 4.1.0 — 2026-12-30
+
 **More reliable memory calls and a shared overview.** Codex Desktop can recover from a missed prompt hook in a verified workspace. Explore visible notes, updates and links in the same panel across DSH, Codex and Antigravity.
 
 **记忆工具与侧栏更新。** Codex 桌面端可在提示钩子漏跑时重新核验当前工作区。DSH、Codex 和 Antigravity 共用新版概览，可按日期、来源和类型联动筛选，在图谱中查看可见笔记与目录之间的链接。

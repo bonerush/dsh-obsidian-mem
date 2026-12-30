@@ -2,7 +2,7 @@
 
 > Long-term project memory as plain Markdown in an Obsidian vault: readable by people, diffable by git, readable by any tool. The AI is only one adapter that writes and maintains it.
 
-`4.0.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
+`4.1.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
 
 **New in 4.0** Keep one vault across folders without adding a pointer to each one. [Enable unified memory](#unified-memory-preview) once per vault. Existing project pointers keep working. Cross-project history stays off until you confirm it separately.
 
