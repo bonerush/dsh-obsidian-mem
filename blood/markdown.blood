@@ -1,0 +1,225 @@
+namespace obsidian
+
+// ECMAScript uses a slightly different set than Unicode White_Space.
+// Match the host when trimming headings, excerpts and query terms.
+priv fn space(c: std.text.Char) -> bool {
+    c == 65279 || (c != 133 && std.text.is_whitespace(c))
+}
+
+priv fn trim_bounds(text: str) -> Span {
+    let start: u64 = 0
+    let end = text.len()
+    while start < end {
+        let ch = std.text.decode_char(text, start)
+        if !space(ch.c) { break }
+        start += ch.len
+    }
+    while end > start {
+        let at = std.text.char_start_before(text, end)
+        if !space(std.text.decode_char(text, at).c) { break }
+        end = at
+    }
+    Span { start, end }
+}
+
+@derive(Copy)
+priv struct Span { start: u64, end: u64 }
+
+priv fn trimmed(text: str) -> str {
+    let span = trim_bounds(text)
+    text[span.start..span.end].clone()
+}
+
+@derive(std.Json)
+priv struct MarkdownPart {
+    heading: Option<str>
+    level: u64
+    path: Vec<str>
+    occurrence: u64
+    start: u64
+    end: u64
+    text: str
+}
+
+priv struct Heading { level: u64, text: str }
+priv struct Visibility { closer: str = "", fence: u8 = 0, width: u64 = 0 }
+
+priv fn fenced(mut state: Visibility, line: str) -> bool {
+    let i: u64 = 0
+    while i < line.len() && i < 3 && line.byte(i) == 32 { i += 1 }
+    if i == line.len() || (line.byte(i) != 96 && line.byte(i) != 126) { return state.width > 0 }
+    let marker = line.byte(i)
+    let n: u64 = 1
+    while i + n < line.len() && line.byte(i + n) == marker { n += 1 }
+    if state.width > 0 {
+        if marker == state.fence && n >= state.width && trimmed(line[(i + n)..line.len()]).is_empty() {
+            state.width = 0
+        }
+        return true
+    }
+    if n < 3 { return false }
+    state.width = n
+    state.fence = marker
+    true
+}
+
+// Remove matched comment pairs first. A multi-line comment can end on the
+// same line as a heading. A delimiter inside a code fence has no effect.
+priv fn visible(mut state: Visibility, line: str) -> str {
+    let at: u64 = 0
+    if !state.closer.is_empty() {
+        let end = line.find(state.closer) ?? line.len()
+        if end == line.len() { return "" }
+        at = end + state.closer.len()
+        state.closer = ""
+    } else if fenced(mut state, line) {
+        return ""
+    }
+    let result = ""
+    while at < line.len() {
+        let html = line.find_from("<!--", at) ?? line.len()
+        let obsidian = line.find_from("%%", at) ?? line.len()
+        let open = std.num.min(html, obsidian)
+        result.push(line[at..open])
+        if open == line.len() { break }
+        let close = if open == html { "-->" } else { "%%" }
+        let start = open + if open == html { 4 } else { 2 }
+        let end = line.find_from(close, start) ?? line.len()
+        if end == line.len() {
+            state.closer = move close
+            break
+        }
+        at = end + close.len()
+    }
+    result
+}
+
+priv fn parse_heading(line: str) -> Option<Heading> {
+    let depth: u64 = 0
+    while depth < line.len() && line.byte(depth) == 35 { depth += 1 }
+    if depth == 0 || depth > 6 || depth == line.len() { return .None }
+    if !space(std.text.decode_char(line, depth).c) { return .None }
+    let content = trimmed(line[depth..line.len()])
+    if content.is_empty() || content.contains("\r") || content.contains("\u{2028}") || content.contains("\u{2029}") { return .None }
+    .Some(Heading { level: depth, text: content })
+}
+
+priv fn markdown(body: str) -> Vec<MarkdownPart> {
+    if body.is_empty() { return [] }
+    let lines = body.replace("\r\n", "\n").split("\n")
+    let parts = Vec.new<MarkdownPart>()
+    let stack = Vec.new<Heading>()
+    let seen = std.BTreeMap.new<str, u64>()
+    let state = Visibility {}
+    let current = MarkdownPart { heading: .None, level: 0, path: [], occurrence: 1, start: 1, end: 0, text: "" }
+    for i in 0..lines.len() {
+        let heading = parse_heading(visible(mut state, lines[i]))
+        if heading is .Some(h) {
+            if i > 0 && (current.heading.is_some() || !trimmed(current.text).is_empty()) {
+                current.end = i
+                parts.push(move current)
+            }
+            while !stack.is_empty() && stack[stack.len() - 1].level >= h.level {
+                let _ = stack.pop() ?? Heading { level: 0, text: "" }
+            }
+            let occurrence = (seen.get_cloned(h.text) ?? 0) + 1
+            seen.insert(h.text.clone(), occurrence)
+            let path = Vec.new<str>()
+            for parent in stack { path.push(parent.text.clone()) }
+            path.push(h.text.clone())
+            current = MarkdownPart {
+                heading: .Some(h.text.clone())
+                level: h.level
+                path
+                occurrence
+                start: i + 1
+                end: 0
+                text: ""
+            }
+            stack.push(Heading { level: h.level, text: h.text.clone() })
+        }
+        if i + 1 > current.start { current.text.push("\n") }
+        current.text.push(lines[i])
+    }
+    if current.heading.is_some() || !trimmed(current.text).is_empty() {
+        current.end = lines.len()
+        parts.push(move current)
+    }
+    parts
+}
+
+@derive(std.Json)
+priv struct ChunkRequest { title: str, body: str, retrieval: str, tags: Vec<str> }
+
+@derive(std.Json)
+priv struct Chunk {
+    text: str
+    seed: Option<str>
+    heading: Option<str>
+    start: u64
+    end: u64
+}
+
+priv fn chunks(note: ChunkRequest) -> Vec<Chunk> {
+    let parts = markdown(note.body)
+    let ret = if note.retrieval.is_empty() { "" } else { "${note.retrieval}\n" }
+    let lead = clip("${note.title}\n$ret${note.body}", 1200)
+    let end = if parts.is_empty() { 1 } else { parts[parts.len() - 1].end }
+    let primary: Vec<Chunk> = [Chunk { text: lead, seed: .None, heading: .None, start: 1, end }]
+    let secondary = Vec.new<Chunk>()
+    let title = trimmed(note.title)
+    let tags = if note.tags.is_empty() { "" } else { " | ${std.text.join(note.tags, ", ")}" }
+    for i in 0..parts.len() {
+        if primary.len() == 16 { break }
+        let part = parts[i]
+        let span = trim_bounds(part.text)
+        if span.start == span.end { continue }
+        let headings = std.text.join(part.path, " > ")
+        let names: Vec<str> = [title.clone(), headings]
+        let labels = names.filter { s => !s.is_empty() }
+        let label = clip(std.text.join(labels, " > "), 240)
+        let header = if label.is_empty() && tags.is_empty() { "" } else { "[$label$tags]\n" }
+        let content = part.text[span.start..span.end]
+        let start_line = part.start + part.text[0..span.start].count("\n")
+        let points = Vec.new<u64>()
+        let offset: u64 = 0
+        // The lead plus at most 15 other chunks can be returned. Stop
+        // indexing the rest of a very long paragraph once no window can use it.
+        while offset < content.len() && points.len() < 15 * 840 + 960 {
+            points.push(offset)
+            offset += std.text.decode_char(content, offset).len
+        }
+        points.push(offset)
+        let win: u64 = 0
+        let line = start_line
+        let pos: u64 = 0
+        while pos + 1 < points.len() {
+            let to = std.num.min(points.len() - 1, pos + 960)
+            let last = points[to] == content.len()
+            let first = win == 0 || (i == 0 && win == 1)
+            if !(i == 0 && win == 0) {
+                if !first && secondary.len() + primary.len() >= 16 { break }
+                let slice = content[points[pos]..points[to]]
+                let seed = "${std.text.join(part.path, "\u{0}")}\u{0}${part.occurrence}\u{0}$win"
+                let inside = slice.count("\n") - if slice.ends_with("\n") { 1 } else { 0 }
+                let item = Chunk {
+                    text: clip("$header$slice", 1200)
+                    seed: .Some(move seed)
+                    heading: part.heading.clone()
+                    start: if pos == 0 { part.start } else { line }
+                    end: if last { part.end } else { std.num.min(part.end, line + inside) }
+                }
+                if first { primary.push(move item) } else { secondary.push(move item) }
+            }
+            if last || pos + 840 >= points.len() { break }
+            line += content[points[pos]..points[pos + 840]].count("\n")
+            win += 1
+            pos += 840
+        }
+    }
+    for chunk in move secondary {
+        if primary.len() == 16 { break }
+        primary.push(move chunk)
+    }
+    primary
+}

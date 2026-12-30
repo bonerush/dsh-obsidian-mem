@@ -1,0 +1,97 @@
+namespace obsidian
+
+// All lengths are Unicode scalar counts. The host keeps the original lines
+// so that a partial final line and unowned Markdown are never re-encoded.
+@derive(std.Json, Copy)
+priv struct HotLine {
+    chars: u64
+    entry: bool = false
+    pointer: bool = false
+    count: u64 = 0
+    excluded: bool = false
+    selected: bool = false
+}
+
+@derive(std.Json)
+priv struct HotBatch {
+    operation: str
+    size: u64
+    trigger: f64
+    pointer_width: u64
+    must_help: bool
+    zones: Vec<Vec<HotLine>>
+}
+
+@derive(std.Json)
+priv struct HotZone {
+    entries: u64 = 0
+    pointers: u64 = 0
+    candidates: Vec<u64> = []
+    archived: Vec<u64> = []
+    removed: Vec<u64> = []
+    count: u64 = 0
+}
+
+priv fn outline(rows: Vec<HotLine>) -> HotZone {
+    let zone = HotZone {}
+    for i in 0..rows.len() {
+        let line = rows[i]
+        if line.pointer {
+            zone.pointers += 1
+        } else if line.entry {
+            zone.entries += 1
+            if !line.excluded { zone.candidates.push(i) }
+        }
+    }
+    zone
+}
+
+// The only non-additive cost is the digit count of the new aggregate.
+// Updating that cost as entries are taken avoids re-rendering the entire
+// note for every prefix. The first prefix that fits is still authoritative.
+priv fn archive(input: HotBatch) -> Vec<HotZone> {
+    let zones = Vec.new<HotZone>()
+    let size = input.size.to_i64()
+    let folding = input.operation == "fold"
+    let applying = input.operation == "apply"
+    let planning = input.operation == "plan"
+    for rows in input.zones {
+        let zone = outline(rows)
+        let dropped: i64 = 0
+        let count: u64 = 0
+        for i in 0..rows.len() {
+            let row = rows[i]
+            if row.pointer && row.count > 0 {
+                zone.removed.push(i)
+                count += row.count
+                dropped += row.chars.to_i64() + 1
+            }
+        }
+        let before = size
+        for i in zone.candidates {
+            if planning && size.to_f64() <= input.trigger { break }
+            if !planning && !(applying && rows[i].selected) { continue }
+            zone.archived.push(i)
+            count += 1
+            dropped += rows[i].chars.to_i64() + 1
+            size = before - dropped + (input.pointer_width + std.text.decimal_len(count) + 1).to_i64()
+        }
+        let saves = (input.pointer_width + std.text.decimal_len(count) + 1).to_i64() < dropped
+        if !zone.archived.is_empty() || (folding && saves) {
+            zone.count = count
+            for i in zone.archived { zone.removed.push(i) }
+            zone.removed.sort()
+        } else {
+            zone.removed.clear()
+        }
+        zones.push(move zone)
+    }
+    if planning && input.must_help && size >= input.size.to_i64() {
+        for zone in mut zones {
+            zone.archived.clear()
+            zone.removed.clear()
+            zone.count = 0
+        }
+    }
+    zones
+}

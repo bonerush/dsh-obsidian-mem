@@ -1,0 +1,42 @@
+namespace obsidian
+
+test "a complete prefix is archived in section order and existing pointers fold only there" {
+    let batch = HotBatch {
+        operation: "plan"
+        size: 400
+        trigger: 340.0
+        pointer_width: 40
+        must_help: false
+        zones: [
+            [HotLine { chars: 44, pointer: true, count: 4 }, HotLine { chars: 65, entry: true }],
+            [HotLine { chars: 100, entry: true }],
+        ]
+    }
+    let zones = archive(batch)
+    assert zones[0].archived == [1]
+    assert zones[0].removed == [0,1]
+    assert zones[0].count == 5
+    assert zones[1].archived.is_empty()
+}
+
+test "a fragment, pinned item and unparseable pointer stay where they are" {
+    let batch = HotBatch {
+        operation: "plan"
+        size: 200
+        trigger: 150.0
+        pointer_width: 100
+        must_help: true
+        zones: [[
+            HotLine { chars: 30, entry: true, excluded: true },
+            HotLine { chars: 60, pointer: true },
+            HotLine { chars: 55 },
+            HotLine { chars: 55, entry: true },
+        ]]
+    }
+    let zone = archive(batch)[0]
+    assert zone.entries == 2
+    assert zone.pointers == 1
+    assert zone.candidates == [3]
+    assert zone.archived.is_empty()
+    assert zone.removed.is_empty()
+}

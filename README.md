@@ -122,7 +122,7 @@ Boundaries: human files (`trust: owner`, no plugin ownership record, or edited s
 - `engines.node >=22.22.2` is a measurement: SQLite 3.47.2 in Node 22.13.0 has **no FTS5**; 22.22.2 and 25.9.0 do; 22.14–22.21 are untested.
 - `test/architecture.test.js` checks the real import graph for cycles and enforces downward-only imports. It also checks per-module and aggregate line limits.
 - Dogfooding really does falsify the README: the 12-item checklist passed 10, and item F1 falsified the "binding happens on first write" claim → an automatic binding path and 15 real-seam cases were added, 558/558.
-- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 137 archive entries, including 126 lib modules.
+- Each release runs `npm run check` (lint → format:check → types → prepack → real tarball). For this change, `npm run pack:check` verified 141 archive entries, including 128 JavaScript modules in `lib/`.
 
 ---
 
@@ -286,7 +286,7 @@ sequenceDiagram
 
 ### Layers
 
-`lib/` has 126 modules in L0–L12, and imports may only go downward: entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
+`lib/` has 128 JavaScript modules. A WebAssembly adapter sits below L0. All other layers import downward from entry and assembly (L8–L12) → orchestration and background work (L5–L7) → domain and policy (L2–L4: memory, vault, transaction, pending, search, hybrid-recall, config, index-db) → leaves and single-domain parts (L0–L1: fs-atomic, pointer, frontmatter, paths, model-egress, model-transport). Layer numbers and line budgets are enforced by a test that reads the real import graph.
 
 ### Three entry points
 
@@ -385,7 +385,7 @@ Omit the search scope for everyday use. Unified mode looks for current evidence 
 - Ask for a child progress overview to use `mem_brief(section="workspace")`. This on-demand view lists known, verified children only. Other projects require cross-project recall. Opening a folder does not crawl its descendants.
 - Use `memoryScope` on `mem_write` for `here` (default on create), `subtree` or `project` (within one project). `memoryShare="private"` confines the note to its area in unified mode. The setting `auto` follows vault policy.
 - Explicit searches (`project`, `global`, `all`) and direct reads retain their wider uses even with suggestions off. A project exclusion blocks reads across its boundary in unified mode. This is a plugin visibility rule. Anyone with file access can read the Markdown.
-- The preview uses local lexical search and source-checked excerpts. The optional embedding route, broad reports and automatic curation are outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. If the prompt hook was missed, Codex Desktop can verify explicit reads against [local session metadata](codex/README.md) for the same launch folder. Automatic hooks still require trust in Codex. Other MCP-only clients that omit workspace roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
+- The preview uses local lexical search and source-checked excerpts. The optional embedding route, broad reports and automatic curation are outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. If the prompt hook was missed, Codex Desktop can verify explicit reads against [local session metadata](codex/README.md) for the same launch folder. If Desktop identifies that exact folder as the sole workspace root, note and log writes can also proceed for a registered project with a verified hub. Automatic hooks still require trust in Codex. Other MCP-only clients that omit workspace roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
 
 ```sh
 node lib/context-cli.js --vault "/absolute/path/to/vault" enable
@@ -395,6 +395,12 @@ node lib/context-cli.js --vault "/absolute/path/to/vault" status
 Only after deciding to share, use the panel confirmation or `enable-history --confirm-history` in place of `status`. To stop new references, use `disable-history`. This preserves area and exclusion checks. It cannot recall excerpts already sent. Run the command with `--help` to see capture and exclusion controls.
 
 **Before rollback**, stop writers and preserve the vault, queues, receipts and private settings first. Use `disable` to clear all three switches and restore legacy behavior. No note or pointer is removed. Older clients and legacy mode can read private notes and ignore project exclusions. Avoid mixing clients when you rely on those limits. Leave interrupted area jobs for a compatible worker and check their status before downgrading.
+
+## Agent-initiated memory
+
+The agent can save a confirmed decision, a verified pitfall or a lasting preference you explicitly state without waiting for a separate request. It checks for an existing note first. Tell the agent to skip memory or saving for a task. It should leave guesses, credentials and temporary requirements out of the vault.
+
+These are foreground `mem_write` calls. They use an `agent:v1:` idempotency key, cannot edit or supersede existing notes and do not bind a legacy project. Unified notes are private to the current area. Set `autoCapture` to `false` to stop proactive saves and background capture while retaining explicit tool writes. This behavior depends on the session model following the [writing guidance](skills/obsidian-mem/references/protocol.md#32-agent-initiated-memory). No additional model service is needed.
 
 ## Configuration
 
@@ -481,6 +487,10 @@ These are design boundaries, written down so you can judge the tool before enabl
 ---
 
 ## Development and releases
+
+The `try` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, hot memory and brief assembly. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
+
+To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
 
 ```sh
 npm ci                  # install exactly the lockfile

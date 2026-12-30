@@ -1,0 +1,29 @@
+namespace obsidian
+
+// The session model judges whether a fact is useful. This check can reject
+// weak evidence but cannot infer consent or a preference from prose.
+priv fn agent_status(kind: str, assertion: str, status: str) -> str {
+    let expected = match kind {
+        "decision" if assertion == "stated" => "accepted"
+        "gotcha" if assertion == "observed" => "active"
+        "convention" if assertion == "stated" => "active"
+        _ => ""
+    }
+    if status.is_empty() || status == expected { expected.clone() } else { "" }
+}
+
+@derive(std.Json)
+priv struct Candidate {
+    kind: str
+    assertion: str
+    status: str
+    enabled: bool
+    safe: bool
+    create_only: bool
+    local: bool
+}
+
+priv fn admission(candidate: Candidate) -> str {
+    if !candidate.enabled || !candidate.safe || !candidate.create_only || !candidate.local { return "" }
+    agent_status(candidate.kind, candidate.assertion, candidate.status)
+}

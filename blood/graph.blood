@@ -1,0 +1,127 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Graph {
+    paths: Vec<str>
+    edges: Vec<Vec<u64>>
+    groups: Vec<Vec<u64>>
+    lexical: Vec<Lexical>
+    dense: Vec<Score>
+}
+
+@derive(std.Json, Copy)
+priv struct Propagation { key: u64, score: f64, via: u64 }
+
+priv fn connect(mut row: Map<u64, f64>, to: u64, w: f64) {
+    let previous = row.get(to) ?? 0.0
+    row.insert(to, previous + w)
+}
+
+priv fn adjacency(data: Graph) -> Vec<Map<u64, f64>> {
+    let edges = Vec.new<Map<u64, f64>>()
+    for _ in 0..data.paths.len() { edges.push(Map.new()) }
+    for pair in data.edges {
+        let u = pair[0]
+        let v = pair[1]
+        if u == v { continue }
+        connect(mut edges[u], v, 1.0)
+        connect(mut edges[v], u, 0.7)
+    }
+    // A vault-wide tag is taxonomy, not evidence that two notes are related.
+    for group in data.groups {
+        if group.len() < 2 || group.len() > 12 { continue }
+        let w = 0.25 / (group.len() - 1).to_f64().sqrt()
+        for i in 0..group.len() {
+            for j in (i + 1)..group.len() {
+                connect(mut edges[group[i]], group[j], w)
+                connect(mut edges[group[j]], group[i], w)
+            }
+        }
+    }
+    edges
+}
+
+priv fn restart(data: Graph) -> Vec<f64> {
+    let n = data.paths.len()
+    let raw = Vec.filled<f64>(n, 0.0)
+    let anchored = false
+    for i in 0..std.num.min(10, data.lexical.len()) {
+        let hit = data.lexical[i]
+        if hit.key >= n || weight(hit) < 1.0 { continue }
+        let strength = if hit.exact || hit.contains { 2.0 } else { 1.0 }
+        raw[hit.key] += strength / (i + 1).to_f64()
+        anchored = true
+    }
+    let factor = if anchored { 0.15 } else { 1.0 }
+    let count: u64 = if anchored { 5 } else { 1 }
+    for i in 0..std.num.min(count, data.dense.len()) {
+        let hit = data.dense[i]
+        if hit.key < n && hit.score >= 0.25 {
+            raw[hit.key] += factor * (hit.score - 0.15) / (i + 1).to_f64()
+        }
+    }
+    let total: f64 = 0.0
+    for mass in raw { total += mass }
+    if total <= 0.0 { return [] }
+    for mass in mut raw { mass /= total }
+    raw
+}
+
+// Personalized PageRank. Dangling mass restarts at the seeds. Only flow
+// through neighbours may rescue a document, so remove the last restart.
+priv fn propagate(data: Graph) -> Vec<Propagation> {
+    let p0 = restart(data)
+    if p0.is_empty() { return [] }
+    let n = p0.len()
+    let edges = adjacency(data)
+    for row in mut edges {
+        let total: f64 = 0.0
+        for key in row.keys_view() { total += (row.get(key) ?? 0.0) }
+        for key in row.keys() {
+            let normalized = (row.get(key) ?? 0.0) / total
+            row.insert(key, normalized)
+        }
+    }
+    let p = p0.clone()
+    let scale: f64 = 0.5
+    for _ in 0..12 {
+        let next = Vec.filled<f64>(n, 0.0)
+        let dangle: f64 = 0.0
+        for u in 0..n {
+            if p[u] == 0.0 { continue }
+            let row = edges[u]
+            if row.is_empty() { dangle += p[u] }
+            for v in row.keys_view() { next[v] += p[u] * (row.get(v) ?? 0.0) }
+        }
+        scale = 0.5 + 0.5 * dangle
+        let delta: f64 = 0.0
+        for u in 0..n {
+            let updated = 0.5 * next[u] + scale * p0[u]
+            delta += (updated - p[u]).abs()
+            next[u] = updated
+        }
+        p = move next
+        if delta < 0.00001 { break }
+    }
+    let result = Vec.new<Propagation>()
+    for u in 0..n {
+        let score = p[u] - scale * p0[u]
+        if edges[u].is_empty() || score < 0.0001 { continue }
+        let via = n
+        let best: f64 = 0.0
+        for v in edges[u].keys_view() {
+            let flow = p[v] * (edges[v].get(u) ?? 0.0)
+            if flow > best || (flow > 0.0 && flow == best && via < n && path_order(data.paths[v], data.paths[via]) == .Less) {
+                best = flow
+                via = v
+            }
+        }
+        result.push(Propagation { key: u, score, via })
+    }
+    result.sort_by { a, b =>
+        if a.score > b.score { return .Less }
+        if a.score < b.score { return .Greater }
+        path_order(data.paths[a.key], data.paths[b.key])
+    }
+    result
+}

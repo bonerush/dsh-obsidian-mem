@@ -1,0 +1,25 @@
+namespace obsidian
+
+test "all six public calls enter the same memory engine" {
+    let actions = ["search", "read", "write", "log", "brief", "admin"]
+    for name in actions {
+        let plan = dispatch("mem_$name", "bind", false, false)
+        assert plan.service == name
+    }
+    assert dispatch("__proto__", "", false, false).service == ""
+}
+
+test "explicit search scope and project filter never pick a wider area" {
+    assert dispatch("mem_search", "", false, false).implicit
+    assert !dispatch("mem_search", "", true, false).implicit
+    assert !dispatch("mem_search", "", false, true).implicit
+    assert !dispatch("mem_read", "", false, false).implicit
+}
+
+test "maintenance forwards only the keys of the requested operation" {
+    let plan = dispatch("mem_admin", "bind", false, false)
+    assert plan.optional == ["mode"]
+    assert plan.default_value == "show"
+    assert !dispatch("mem_admin", "projects", false, false).optional.contains("retry")
+    assert dispatch("mem_admin", "lint", false, false).flags == ["report", "prune"]
+}

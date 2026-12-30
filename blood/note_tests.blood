@@ -1,0 +1,35 @@
+namespace obsidian
+
+test "routing keeps stable names, private directories and per-area day logs" {
+    let project = Destination { kind: "decision", base: "Projects/one", library: false, area: "", inbox: false }
+    assert route(project).directory == "Projects/one/Decisions"
+    assert route(project).moc == "Projects/one/Decisions/index.md"
+    project.library = true
+    assert route(project).naming == "id"
+    assert route(project).moc == ""
+    project.kind = "session-log"
+    project.area = "scope"
+    assert route(project).directory == "Projects/one/Daily/scope"
+    project.kind = "method"
+    assert route(project).directory == "Methods"
+    project.inbox = true
+    assert route(project).directory == "Projects/one/Inbox"
+}
+
+test "a new decision is a proposal unless accepted or disputed" {
+    let plan = Draft { kind: "decision", project: true, slug: "demo", path: "new.md", title: "Design", relation: "", previous: "", label: "" }
+    assert draft(plan).status == "proposed"
+    assert draft(plan).tags == ["dsh-mem/decision", "project/demo"]
+    plan.relation = "supersedes"
+    plan.previous = "Notes/First.md"
+    plan.label = "First"
+    assert draft(plan).forward == "- 取代 [[Notes/First|First]]。\n"
+    assert draft(plan).reverse == "- 已被 [[new|Design]] 取代。\n"
+    plan.relation = "contested"
+    assert draft(plan).status == "contested"
+}
+
+test "append log blocks to their own section including a Unicode heading" {
+    assert insert_log(LogEntry { note: "## 日志\nA\n## Next\n", heading: "## 日志", text: "B", marker: "<end>" }) == "## 日志\nA\n\nB\n\n<end>\n## Next\n"
+    assert insert_log(LogEntry { note: "intro", heading: "## Day", text: "B", marker: "id" }) == "intro\n\n## Day\n\nB\n\nid\n"
+}

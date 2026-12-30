@@ -30,14 +30,20 @@ The working directory supplied to the hooks and the root advertised to MCP shoul
 
 If a prompt hook was missed, Codex Desktop can confirm that the active turn, session and launch directory match. An older digest must refer to a preceding turn in the same directory and vault.
 
-- Without a host root or fixed directory, this additional check can admit `mem_search`, `mem_read`, `mem_brief` and read-only `mem_admin` operations for the binding, projects or hot status.
+- With only a verified launch directory and no host-selected root or fixed directory, the additional check can admit `mem_search`, `mem_read`, `mem_brief` and read-only `mem_admin` operations for the binding, projects or hot status.
+- Desktop can also declare one root in the active session’s `runtime_workspace_roots`. If that root is the launch directory, the verified project is already registered and its hub matches, `mem_write` and `mem_log` can proceed without the prompt digest. The adapter rechecks the current turn under the write lock. This path cannot select a child, register a project, bind a folder, or run administrative changes. The host does not have to enable a hook for these explicit tool calls.
 - If the host or a fixed setting already selects the same single directory, the check can clear a stale digest for any of the six tools. It cannot select among roots, override a directory or expand write permissions.
-- The adapter opens only the host session's local rollout under `CODEX_HOME/sessions`. It scans up to the first 128 KiB and last 64 MiB in chunks of at most 1 MiB, keeps only the necessary identifiers in memory and rechecks before delivery. It can wait up to 240 ms in total per check for partial metadata to settle. A moved, incomplete or differently named rollout can leave the workspace unverified.
+- Desktop may create a new rollout when a conversation resumes. The adapter checks the session and turn dates under `CODEX_HOME/sessions`, including the previous day for midnight resumes. It opens only records for the same session. Only the newest matching file can confirm an active turn. Up to three prior files can corroborate an older hook digest. Each read covers at most the first 128 KiB and last 64 MiB in chunks of up to 1 MiB. The adapter rechecks before delivery and can wait up to 240 ms per check for a pending record. A missing, ambiguous, moved or unreadable record can still leave the folder unverified.
+- If memory is unavailable right after updating the plugin, reconnect the memory server so it loads the new code. Continue independent work without memory. Leave the vault, index and pending writes in place.
 - If the initial request for host roots times out or fails during startup, the server can retry discovery once after initialization. It never replays a memory operation.
 
 In a temporary Codex CLI 0.177.4 run, the client launched MCP in the active folder without advertising roots. A plain folder in this configuration needs a trusted UserPromptSubmit hook or a fixed directory. The MCP-only variant cannot always verify a plain folder. Run `node scripts/check-context-codex.mjs` only in a trusted checkout on a test machine. This optional test uses a disposable Codex home, a loopback response fixture and the three commands from this checkout with per-invocation hook trust bypass. It never installs the plugin.
 
 For ordinary queries, omit scope. To review known child folders, ask for `mem_brief(section="workspace")`. Cross-project examples never establish current rules. Turn off **Recall across projects** to stop suggestions while retaining exclusions and private-note checks. Legacy mode and older clients cannot enforce those checks.
+
+## Agent-initiated notes
+
+The agent can call `mem_write` for a confirmed decision, a verified pitfall or a preference the user explicitly states for future work. Check existing evidence before writing. Use `agent:v1:` keys only for these proactive, create-only calls. The agent skips a save when memory or saving is refused. `autoCapture: false` blocks this path and leaves explicit user requests available. See [the portable protocol](../skills/obsidian-mem/references/protocol.md#32-agent-initiated-memory) for the evidence rules.
 
 ## Choose the recall path
 

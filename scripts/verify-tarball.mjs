@@ -35,6 +35,8 @@ export const REQUIRED_ENTRIES = [
   ['package/lib/graph-data.js', 'the graph-only topology projection'],
   ['package/lib/graph-links.js', 'the graph link parser and resolver'],
   ['package/lib/graph-worker.js', 'the graph force simulator'],
+  ['package/lib/blood.wasm', 'the compiled Blood core'],
+  ['package/lib/blood.LICENSE', 'the bundled Blood runtime notices'],
   ['package/lib/graph-worker.LICENSE', 'the bundled D3 license notices'],
   ['package/skills/obsidian-mem/SKILL.md', 'the portable methodology skill'],
   ['package/skills/obsidian-mem/references/protocol.md', 'the on-demand memory protocol'],

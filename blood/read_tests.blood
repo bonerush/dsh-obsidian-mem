@@ -1,0 +1,26 @@
+namespace obsidian
+
+test "an anchor preserves raw spaces and checks overlapping duplicates" {
+    let found = prepare_anchor("before\r\n保留\t\t一切\r\nafter", "保留 一切", 1, 512)
+    assert found.error == ""
+    let line = passage(found, 512)
+    assert line.text == "保留\t\t一切"
+    assert line.from_line == 2
+    assert line.to_line == 2
+    assert prepare_anchor("abcabcabc", "abcabc", 1, 512).error == "around is ambiguous"
+}
+
+test "a section includes children, and the exact serialized payload stays in budget" {
+    let req = ReadRequest { path: "one.md", hash: "x", body: "# A\nfirst\n## B\nnext\n# C\nlast", section: .Some("A"), max_chars: 512 }
+    let result = read_excerpt(req)
+    let .Some(item) = result.value else { assert false
+        return }
+    assert item.from_line == 1
+    assert item.to_line == 4
+    assert item.text == "# A\nfirst\n## B\nnext"
+    assert item.chars == std.json.encode(item).char_count()
+    assert std.json.encode(item).contains("\"fromLine\"")
+    assert !std.json.encode(item).contains("\"title\"")
+    req.body = "# A\nfirst\n# A"
+    assert read_excerpt(req).code == "ambiguous-section"
+}

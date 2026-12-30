@@ -1,0 +1,142 @@
+namespace obsidian
+
+// This table is also exported to host adapters that validate the stable
+// prefix and to the registry that creates navigation pages.
+@derive(std.Json)
+priv struct Kind {
+    name: str
+    prefix: str
+    directory: str
+    moc: bool
+}
+
+priv fn catalog() -> Vec<Kind> {
+    [
+        Kind { name: "doc", prefix: "doc", directory: "Docs", moc: true },
+        Kind { name: "decision", prefix: "dec", directory: "Decisions", moc: true },
+        Kind { name: "gotcha", prefix: "got", directory: "Pitfalls", moc: true },
+        Kind { name: "convention", prefix: "con", directory: "Conventions", moc: true },
+        Kind { name: "session-log", prefix: "log", directory: "Daily", moc: false },
+        Kind { name: "hub", prefix: "hub", directory: "", moc: false },
+        Kind { name: "glossary", prefix: "glo", directory: "Docs", moc: true },
+        Kind { name: "method", prefix: "met", directory: "Methods", moc: false },
+    ]
+}
+
+@derive(std.Json)
+priv struct Destination {
+    kind: str
+    base: str
+    library: bool
+    area: str
+    inbox: bool
+}
+
+@derive(std.Json)
+priv struct Route {
+    directory: str
+    moc: str
+    naming: str
+}
+
+priv fn route(target: Destination) -> Route {
+    let base = target.base
+    let kind = target.kind
+    let directory = base.clone()
+    let navigable = false
+    for entry in catalog() {
+        if entry.name != kind { continue }
+        navigable = entry.moc
+        if target.inbox {
+            directory = "$base/Inbox"
+        } else if kind == "method" {
+            directory = entry.directory.clone()
+        } else if kind == "session-log" && !target.area.is_empty() {
+            directory = "$base/Daily/${target.area}"
+        } else if target.library {
+            directory = "$base/Notes"
+        } else if !entry.directory.is_empty() {
+            directory = "$base/${entry.directory}"
+        }
+        break
+    }
+    let moc = if !target.library && (target.inbox || navigable) { "$directory/index.md" } else { "" }
+    let naming = if target.library && (target.inbox || (kind != "session-log" && kind != "method")) {
+        "id"
+    } else if target.inbox || kind == "method" {
+        "title"
+    } else {
+        match kind {
+            "session-log" => "day"
+            "hub" => "index"
+            "glossary" => "glossary"
+            "decision" => "adr"
+            _ => "note"
+        }
+    }
+    Route { directory, moc, naming }
+}
+
+@derive(std.Json)
+priv struct Draft {
+    kind: str
+    project: bool
+    slug: str
+    path: str
+    title: str
+    relation: str
+    previous: str
+    label: str
+}
+
+@derive(std.Json)
+priv struct Lifecycle {
+    status: str
+    tags: Vec<str>
+    forward: str
+    reverse: str
+    prior_status: str
+}
+
+priv fn draft(input: Draft) -> Lifecycle {
+    let status = if input.kind == "decision" { "proposed" } else { "active" }
+    let tags: Vec<str> = ["dsh-mem/${input.kind}"]
+    if input.project { tags.push("project/${input.slug}") }
+    let plan = Lifecycle { status, tags, forward: "", reverse: "", prior_status: "" }
+    if input.relation.is_empty() { return plan }
+    let old = input.previous.strip_suffix(".md") ?? input.previous.clone()
+    let new_path = input.path.strip_suffix(".md") ?? input.path.clone()
+    let source = "[[$old|${input.label}]]"
+    let target = "[[$new_path|${input.title}]]"
+    if input.relation == "supersedes" {
+        plan.forward = "- 取代 $source。\n"
+        plan.reverse = "- 已被 $target 取代。\n"
+        plan.prior_status = "superseded"
+    } else {
+        plan.status = "contested"
+        plan.prior_status = "contested"
+        plan.forward = "- 与 $source 并存（contested，双方证据保留）。\n"
+        plan.reverse = "- 与 $target 并存（contested，双方证据保留）。\n"
+    }
+    plan
+}
+
+@derive(std.Json)
+priv struct LogEntry { note: str, heading: str, text: str, marker: str }
+
+priv fn insert_log(entry: LogEntry) -> str {
+    let note = entry.note
+    let heading = entry.heading
+    let text = entry.text
+    let marker = entry.marker
+    let fragment = "\n$text\n\n$marker\n"
+    let line = "$heading\n"
+    let base = if note.ends_with("\n") { note.clone() } else { "$note\n" }
+    let absent = note.len()
+    let at = if note.starts_with(line) { 0 } else { note.find("\n$line") ?? absent }
+    if at == absent { return "$base\n$heading\n$fragment" }
+    let start = if at == 0 { 0 } else { at + 1 }
+    let next = note.find_from("\n## ", start + line.len()) ?? absent
+    if next == absent { return "$base$fragment" }
+    "${note[0..(next + 1)]}$fragment${note[(next + 1)..note.len()]}"
+}

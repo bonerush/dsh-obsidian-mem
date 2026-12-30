@@ -74,7 +74,7 @@ const workspaceHints = {
   'turn-mismatch':
     'The active turn does not match this workspace. Check the current folder and the prompt hook, then start a new turn.',
   'cwd-unverified':
-    'The launch folder is unverified. Open the project as a workspace root or set OBSIDIAN_MEM_CWD for this server.',
+    'Memory could not confirm the active project. Continue without memory when possible. To reconnect, open the project as a workspace root and check the prompt hook, or set OBSIDIAN_MEM_CWD for this server.',
   'cwd-missing':
     'The selected folder is unavailable or has changed. Reopen the workspace and restart the memory connection.',
   ambiguous:
@@ -104,7 +104,8 @@ function unavailable(name, reason) {
 }
 
 // A local session can only corroborate these explicit reads on its own.
-// A mutation still needs an exact hook proof or an independent host root.
+// A mutation still needs an exact hook proof or a host-selected root.
+// A Desktop runtime root also requires an existing registered project.
 function inspection(name, args) {
   if (['mem_search', 'mem_brief', 'mem_read'].includes(name)) return true
   if (name !== 'mem_admin') return false
@@ -200,8 +201,9 @@ export function workspaceDispatcher({ fixed, settings, invoke, close, turnFor })
       return result
     }
 
+    let writeGuard
     const execute = (cwd, signal) =>
-      invoke({ name, args, abortSignal: signal, cwd, raw, policy, roots, location })
+      invoke({ name, args, abortSignal: signal, cwd, raw, policy, roots, location, writeGuard })
     if (!policy.enabled)
       return deliver(await execute(fixed ?? roots?.paths[0] ?? process.cwd(), abortSignal))
     if (refreshed !== null) await close()
@@ -212,7 +214,8 @@ export function workspaceDispatcher({ fixed, settings, invoke, close, turnFor })
       return unavailable(name, 'turn-mismatch')
     }
     const explicit = fixed !== null || roots !== null
-    const recover = turnFor && metadata && (explicit || inspection(name, args))
+    const boundWrite = !explicit && (name === 'mem_write' || name === 'mem_log')
+    const recover = turnFor && metadata && (explicit || boundWrite || inspection(name, args))
     if (
       launchRefusal &&
       (fixed !== null || !roots) &&
@@ -229,9 +232,10 @@ export function workspaceDispatcher({ fixed, settings, invoke, close, turnFor })
         const local = await turnFor(location, clientName, metadata, { desktop: true }).catch(
           () => null,
         )
-        if (local) {
+        if (local && (!boundWrite || local.rootSelected === true)) {
           const candidate = await workspaceFor(fixed, roots, location, identity, local)
           if (!candidate.reason && (!named || named.cwd === candidate.cwd)) {
+            if (boundWrite) writeGuard = () => local.current().catch(() => false)
             turn = local
             target = candidate
           }

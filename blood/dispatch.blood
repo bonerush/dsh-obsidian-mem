@@ -1,0 +1,84 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Request {
+    name: str
+    action: str
+    scoped: bool
+    filtered: bool
+}
+
+// Never send a note body, credentials or a host execution object to plan a
+// call. The host projects these fields from the original object, retaining
+// cancellation, non-JSON values and the identity of optional arguments.
+@derive(std.Json)
+priv struct Call {
+    service: str
+    required: Vec<str> = []
+    optional: Vec<str> = []
+    flags: Vec<str> = []
+    default_key: str = ""
+    default_value: str = ""
+    implicit: bool = false
+}
+
+priv fn maintenance(action: str) -> Call {
+    let plan = Call { service: "admin", required: ["action"] }
+    match action {
+        "lint" => { plan.flags = ["report", "prune"] }
+        "index" => { plan.flags = ["rebuild"] }
+        "bind" => {
+            plan.default_key = "mode"
+            plan.default_value = "show"
+        }
+        "promote" => { plan.optional = ["path"] }
+        "jobs" => {
+            plan.optional = ["jobId"]
+            plan.flags = ["retry"]
+        }
+        "curation" | "hot" | "digest" => {
+            plan.default_key = "operation"
+            plan.default_value = if action == "digest" { "read" } else { "status" }
+        }
+        _ => ()
+    }
+    if !plan.default_key.is_empty() { plan.optional.push(plan.default_key.clone()) }
+    if action == "digest" { plan.optional.push("days") }
+    plan
+}
+
+priv fn admin_parameters() -> Map<str, Vec<str>> {
+    let actions = Map.new<str, Vec<str>>()
+    for action in ["lint", "index", "bind", "projects", "promote", "jobs", "diagnostics", "curation", "hot", "appraise", "digest"] {
+        let plan = maintenance(action)
+        let keys = plan.optional.clone()
+        for flag in plan.flags { keys.push(flag.clone()) }
+        actions.insert(action.clone(), move keys)
+    }
+    actions
+}
+
+priv fn dispatch(name: str, action: str, scoped: bool, filtered: bool) -> Call {
+    match name {
+        "mem_search" => Call {
+            service: "search"
+            required: ["query"]
+            optional: ["scope", "type", "projectId", "includeHistory", "limit", "context"]
+            implicit: !scoped && !filtered
+        }
+        "mem_read" => Call {
+            service: "read"
+            required: ["path"]
+            optional: ["section", "view", "fromLine", "maxLines", "maxChars", "around"]
+        }
+        "mem_write" => Call {
+            service: "write"
+            required: ["type", "title", "body"]
+            optional: ["memoryScope", "memoryShare", "tags", "status", "confidence", "assertion", "supersedes", "id", "idempotencyKey"]
+        }
+        "mem_log" => Call { service: "log", required: ["text"], optional: ["session", "section", "idempotencyKey"] }
+        "mem_brief" => Call { service: "brief", optional: ["section", "offset", "limit", "cursor"] }
+        "mem_admin" => maintenance(action)
+        _ => Call { service: "" }
+    }
+}

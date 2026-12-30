@@ -82,6 +82,8 @@ const REQUIRED_ASSETS = [
   ['lib/graph-data.js', 'the graph-only topology projection'],
   ['lib/graph-links.js', 'the graph link parser and resolver'],
   ['lib/graph-worker.js', 'the browser force simulator'],
+  ['lib/blood.wasm', 'the compiled Blood core'],
+  ['lib/blood.LICENSE', 'the bundled Blood runtime notices'],
   ['lib/graph-worker.LICENSE', 'the bundled D3 license notices'],
   ['skills/obsidian-mem/SKILL.md', 'the portable methodology skill'],
   ['skills/obsidian-mem/references/protocol.md', 'the on-demand memory protocol'],

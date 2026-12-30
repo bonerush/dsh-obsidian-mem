@@ -1,0 +1,144 @@
+namespace obsidian
+
+// The host interns arbitrary input strings to local integer IDs. They are
+// meaningful for one call only. A path comparison must use the same order as
+// JavaScript even for supplementary CJK characters and compatibility forms.
+priv fn path_order(a: str, b: str) -> Ordering {
+    std.slice.cmp(std.utf16.utf8_to_utf16(a), std.utf16.utf8_to_utf16(b))
+}
+
+priv fn rank_order(a: u64, b: u64) -> Ordering {
+    if a < b { return .Less }
+    if b < a { return .Greater }
+    .Equal
+}
+
+@derive(std.Json, Copy)
+priv struct Score { key: u64, score: f64 }
+
+@derive(std.Json, Copy)
+priv struct Lexical {
+    key: u64
+    exact: bool
+    contains: bool
+    hits: u64
+}
+
+priv fn weight(hit: Lexical) -> f64 {
+    if hit.exact || hit.contains || hit.hits >= 3 { return 1.0 }
+    if hit.hits == 2 { return 0.25 }
+    0.05
+}
+
+priv fn norm(row: [f64]) -> f64 {
+    let sum: f64 = 0.0
+    for value in row { sum += value * value }
+    sum.sqrt()
+}
+
+priv fn cosine(query: [f64], row: [f64], magnitude: f64) -> f64 {
+    if row.len() != query.len() { return -2.0 }
+    let dot: f64 = 0.0
+    let size: f64 = 0.0
+    for i in 0..row.len() {
+        dot += query[i] * row[i]
+        size += row[i] * row[i]
+    }
+    if size > 0.0 { dot / (magnitude * size.sqrt()) } else { 0.0 }
+}
+
+// Vector batches cross the ABI as doubles, avoiding decimal serialization
+// and a separate allocation for every document and heading.
+@export("cosines")
+pub fn cosines(query: [f64], rows: [f64], mut scores: [f64]) -> u32 {
+    let width = query.len()
+    if width == 0 || scores.len() * width != rows.len() { return 0 }
+    let magnitude = norm(query)
+    if !(magnitude > 0.0) { return 0 }
+    for i in 0..scores.len() {
+        scores[i] = cosine(query, rows[i * width..(i + 1) * width], magnitude)
+    }
+    1
+}
+
+@derive(std.Json)
+priv struct Fusion {
+    paths: Vec<str>
+    lexical: Vec<Lexical>
+    dense: Vec<Score>
+    graph: Vec<Score>
+    rerank: Vec<Score>
+    k: f64
+    uniform: bool
+    minimum: f64
+}
+
+@derive(std.Json, Copy)
+priv struct Fused {
+    key: u64
+    score: f64 = 0.0
+    lexical: i64 = -1
+    dense: i64 = -1
+    graph: i64 = -1
+    rerank: i64 = -1
+    semantic_source: i64 = -1
+    rerank_source: i64 = -1
+}
+
+priv fn tie_rank(rank: i64) -> u64 {
+    if rank < 0 { std.u64.MAX } else { rank.to_u64() }
+}
+
+priv fn fuse(data: Fusion) -> Vec<Fused> {
+    let entries = Vec.new<Fused>()
+    for i in 0..data.paths.len() { entries.push(Fused { key: i }) }
+    for i in 0..data.lexical.len() {
+        let hit = data.lexical[i]
+        let w = if data.uniform { 1.0 } else { weight(hit) }
+        entries[hit.key].score += w / (data.k + i.to_f64() + 1.0)
+        entries[hit.key].lexical = i.to_i64()
+    }
+    let next: i64 = 0
+    for i in 0..data.dense.len() {
+        let hit = data.dense[i]
+        if hit.score < data.minimum {
+            if entries[hit.key].score > 0.0 { entries[hit.key].semantic_source = i.to_i64() }
+            continue
+        }
+        entries[hit.key].score += 2.0 / (data.k + next.to_f64() + 1.0)
+        entries[hit.key].dense = next
+        entries[hit.key].semantic_source = i.to_i64()
+        next += 1
+    }
+    for i in 0..data.graph.len() {
+        let hit = data.graph[i]
+        if hit.score <= 0.0 { continue }
+        let mass = std.num.min(1.0, hit.score / 0.15)
+        entries[hit.key].score += (2.5 * mass) / (data.k + i.to_f64() + 1.0)
+        entries[hit.key].graph = i.to_i64()
+    }
+    let first = if data.rerank.len() > 0 { data.rerank[0].score } else { 0.0 }
+    next = 0
+    for i in 0..data.rerank.len() {
+        let hit = data.rerank[i]
+        if first > 0.0 && hit.score < first * 0.25 {
+            if entries[hit.key].score > 0.0 { entries[hit.key].rerank_source = i.to_i64() }
+            continue
+        }
+        entries[hit.key].score += 1.5 / (data.k + next.to_f64() + 1.0)
+        entries[hit.key].rerank = next
+        entries[hit.key].rerank_source = i.to_i64()
+        next += 1
+    }
+    let found = entries.filter { hit => hit.score > 0.0 }
+    found.sort_by { a, b =>
+        if a.score > b.score { return .Less }
+        if a.score < b.score { return .Greater }
+        if a.rerank != b.rerank { return rank_order(tie_rank(a.rerank), tie_rank(b.rerank)) }
+        if a.lexical != b.lexical { return rank_order(tie_rank(a.lexical), tie_rank(b.lexical)) }
+        if a.dense != b.dense { return rank_order(tie_rank(a.dense), tie_rank(b.dense)) }
+        if a.graph != b.graph { return rank_order(tie_rank(a.graph), tie_rank(b.graph)) }
+        path_order(data.paths[a.key], data.paths[b.key])
+    }
+    found
+}

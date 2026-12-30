@@ -92,26 +92,25 @@ export async function codexTurn(location, clientName, meta, { desktop = false } 
   const target = await memoryPolicyTarget(location)
   if (desktop) {
     const exact = (identity) => proof(session, turn, target, identity)
-    const check = async () => {
-      const host = await desktopContext(location, session, turn)
-      if (!host) return null
-      // A missed hook can leave an earlier stamp. It must still agree with
-      // this vault and physical directory, and belong to this session.
-      if (
-        stamp &&
-        stamp !== exact(host.identity) &&
-        ![...host.earlier].some((id) => stamp === proof(session, id, target, host.identity))
+    const check = () =>
+      desktopContext(
+        location,
+        session,
+        turn,
+        (identity, earlier) =>
+          !stamp ||
+          stamp === exact(identity) ||
+          [...earlier].some((id) => stamp === proof(session, id, target, identity)),
       )
-        return null
-      return host
-    }
     const host = await check()
     if (!host) return null
     return {
+      rootSelected: host.rootSelected,
       matches: (identity) => identity === host.identity,
       current: async () => {
         const now = await check()
         if (now?.fileId !== host.fileId || now.identity !== host.identity) return false
+        if (host.rootSelected && !now.rootSelected) return false
         // The prompt hook may have finished while this call was running.
         // Accept only an unchanged stamp or proof for this exact invocation.
         const fresh = await read()

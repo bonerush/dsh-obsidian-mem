@@ -1,0 +1,111 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Sparse {
+    query: Vec<u64>
+    idf_table: Vec<f64>
+    documents: Vec<Vec<u64>>
+    paths: Vec<str>
+    preferred: Vec<bool>
+}
+
+@derive(std.Json)
+priv struct Rankings {
+    lists: Vec<Vec<u64>>
+    paths: Vec<str>
+    preferred: Vec<bool>
+    k: f64
+}
+
+@derive(std.Json)
+priv struct Reciprocal { key: u64, score: f64, ranks: Vec<u64> }
+
+priv fn increment(mut counts: Map<u64, u64>, token: u64) {
+    let n = counts.get(token) ?? 0
+    counts.insert(token, n + 1)
+}
+
+priv fn sparse(data: Sparse) -> Vec<Score> {
+    let df = Map.new<u64, u64>()
+    let documents = Vec.new<Map<u64, u64>>()
+    for tokens in data.documents {
+        let counts = Map.new<u64, u64>()
+        for token in tokens { increment(mut counts, token) }
+        for token in counts.keys_view() { increment(mut df, token) }
+        documents.push(move counts)
+    }
+    let idf = Map.new<u64, f64>()
+    for key in df.keys_view() {
+        idf.insert(key, data.idf_table[df.get(key) ?? 0])
+    }
+    let unseen = data.idf_table[0]
+    let query = Map.new<u64, f64>()
+    let squared: f64 = 0.0
+    for token in data.query {
+        let value = idf.get(token) ?? unseen
+        query.insert(token, value)
+        squared += value * value
+    }
+    let magnitude = squared.sqrt()
+    let result = Vec.new<Score>()
+    if magnitude <= 0.0 { return result }
+    for i in 0..documents.len() {
+        let counts = documents[i]
+        let dot: f64 = 0.0
+        let length: f64 = 0.0
+        for token in counts.keys_view() {
+            let w = (counts.get(token) ?? 0).to_f64() * (idf.get(token) ?? unseen)
+            length += w * w
+            dot += w * (query.get(token) ?? 0.0)
+        }
+        if dot > 0.0 {
+            result.push(Score { key: i, score: dot / (magnitude * length.sqrt()) })
+        }
+    }
+    result.sort_by { a, b =>
+        if (a.score - b.score).abs() > 0.000000000001 {
+            return if a.score > b.score { .Less } else { .Greater }
+        }
+        if data.preferred[a.key] != data.preferred[b.key] {
+            return if data.preferred[a.key] { .Less } else { .Greater }
+        }
+        path_order(data.paths[a.key], data.paths[b.key])
+    }
+    result
+}
+
+priv fn best_rank(item: Reciprocal) -> u64 {
+    let best = std.u64.MAX
+    for position in item.ranks {
+        if position > 0 && position < best { best = position }
+    }
+    best
+}
+
+priv fn reciprocal(data: Rankings) -> Vec<Reciprocal> {
+    let entries = Vec.new<Reciprocal>()
+    for i in 0..data.paths.len() {
+        entries.push(Reciprocal { key: i, score: 0.0, ranks: Vec.filled<u64>(data.lists.len(), 0) })
+    }
+    for i in 0..data.lists.len() {
+        let ranking = data.lists[i]
+        for pos in 0..ranking.len() {
+            let key = ranking[pos]
+            entries[key].score += 1.0 / (data.k + pos.to_f64() + 1.0)
+            entries[key].ranks[i] = pos + 1
+        }
+    }
+    entries.sort_by { a, b =>
+        if (a.score - b.score).abs() > 0.000000000001 {
+            return if a.score > b.score { .Less } else { .Greater }
+        }
+        if data.preferred[a.key] != data.preferred[b.key] {
+            return if data.preferred[a.key] { .Less } else { .Greater }
+        }
+        let first = best_rank(a)
+        let second = best_rank(b)
+        if first != second { return rank_order(first, second) }
+        path_order(data.paths[a.key], data.paths[b.key])
+    }
+    entries
+}

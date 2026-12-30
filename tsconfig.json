@@ -12,6 +12,8 @@
   },
   "files": [
     "adapters/context-mcp.mjs",
+    "lib/agent-memory.js",
+    "lib/blood.js",
     "lib/cjk-evidence.js",
     "lib/brief-text.js",
     "lib/context-brief.js",

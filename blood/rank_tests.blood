@@ -1,0 +1,41 @@
+namespace obsidian
+
+test "weighted hybrid evidence keeps lexical authority and drops uncorroborated weak neighbours" {
+    let result = run("fusion", r#"{"paths":["one","two","three"],"lexical":[{"key":0,"exact":true,"contains":false,"hits":1}],"dense":[{"key":1,"score":0.7},{"key":2,"score":0.02}],"graph":[{"key":0,"score":0.15}],"rerank":[],"k":60,"uniform":false,"minimum":0.15}"#)?
+    let scores = std.json.decode<Vec<Fused>>(result)?
+    assert scores.len() == 2
+    assert scores[0].key == 0
+    assert scores[0].score > scores[1].score
+    assert scores[1].dense == 0
+}
+
+test "ranking compares Unicode paths in the established UTF-16 order" {
+    assert path_order("𠮷", "﨑") == .Less
+    assert path_order("b", "a") == .Greater
+}
+
+test "a query matches the strongest section and no mismatched dimensions" {
+    assert cosine([1.0, 0.0], [1.0, 0.0], 1.0) == 1.0
+    assert cosine([1.0, 0.0], [0.0, 0.0], 1.0) == 0.0
+    assert cosine([1.0, 0.0], [0.0], 1.0) < -1.0
+}
+
+test "graph propagation returns a path through a seed, never raw seed mass" {
+    let result = run("graph", r#"{"paths":["A","B","C"],"edges":[[0,1]],"groups":[],"lexical":[{"key":0,"exact":true,"contains":false,"hits":1}],"dense":[]}"#)?
+    let ranks = std.json.decode<Vec<Propagation>>(result)?
+    assert ranks.len() == 2
+    assert ranks[0].key == 1
+    assert ranks[0].via == 0
+    assert ranks[0].score > ranks[1].score
+}
+
+test "sparse and reciprocal ranking preserve exact names only as the tie break" {
+    let ranked = run("sparse", r#"{"query":[0,1],"idf_table":[2.609,1.916,1.511,1.223,1],"documents":[[0],[0,1],[1,2],[0,1]],"paths":["a","b","c","d"],"preferred":[false,false,false,true]}"#)?
+    let scores = std.json.decode<Vec<Score>>(ranked)?
+    assert scores[0].key == 3
+    assert scores[1].key == 1
+    let rr = run("rrf", r#"{"lists":[[0,1],[1,0]],"paths":["a","b"],"k":60,"preferred":[false,true]}"#)?
+    let ordered = std.json.decode<Vec<Reciprocal>>(rr)?
+    assert ordered[0].key == 1
+    assert ordered[0].ranks == [2,1]
+}

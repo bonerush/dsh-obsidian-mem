@@ -1,0 +1,49 @@
+namespace obsidian
+
+// The ABI transports data only. The module has no imports, filesystem, clock,
+// model provider or authority to perform a write. Retrying for buffer space
+// can only repeat a pure calculation.
+@export("run_memory")
+pub fn run_memory(op: [u8], input: [u8], mut output: [u8]) -> u32 {
+    let name = std.text.from_utf8_slice(op) ?? ""
+    let reply = run(name, input) ?? ""
+    if reply.len() <= output.len() {
+        let _ = std.slice.copy_bytes(mut output, reply)
+    }
+    reply.len().to_u32()
+}
+
+priv fn run(name: str, bytes: [u8]) -> str fails { std.json.Bad } {
+    let input = std.json.Cursor.new(bytes)
+    match name {
+        "dispatch" => {
+            let request = input.decode<Request>()?
+            std.json.encode(dispatch(request.name, request.action, request.scoped, request.filtered))
+        }
+        "admit" => std.json.encode(admission(input.decode<Candidate>()?))
+        "admin" => std.json.encode(admin_parameters())
+        "fusion" => std.json.encode(fuse(input.decode<Fusion>()?))
+        "graph" => std.json.encode(propagate(input.decode<Graph>()?))
+        "sparse" => std.json.encode(sparse(input.decode<Sparse>()?))
+        "rrf" => std.json.encode(reciprocal(input.decode<Rankings>()?))
+        "catalog" => std.json.encode(catalog())
+        "route" => std.json.encode(route(input.decode<Destination>()?))
+        "draft" => std.json.encode(draft(input.decode<Draft>()?))
+        "log" => std.json.encode(insert_log(input.decode<LogEntry>()?))
+        "hot" => std.json.encode(archive(input.decode<HotBatch>()?))
+        "brief" => std.json.encode(compose(input.decode<Brief>()?))
+        "scoped_brief" => std.json.encode(scoped_brief(input.decode<Brief>()?))
+        "coverage" => std.json.encode(omissions(input.decode<Vec<CoverageRow>>()?).field)
+        "sections" => std.json.encode(markdown(input.as_str()?))
+        "chunks" => std.json.encode(chunks(input.decode<ChunkRequest>()?))
+        "excerpt" => std.json.encode(read_excerpt(input.decode<ReadRequest>()?))
+        "anchor" => std.json.encode(prepare_anchor(
+            input.field("body")?.as_str()?,
+            input.field("needle")?.as_str()?,
+            input.field("lines")?.as_u64()?,
+            input.field("chars")?.as_u64()?,
+        ))
+        "passage" => std.json.encode(passage(input.field("anchor")?.decode<Anchor>()?, input.field("radius")?.as_u64()?))
+        _ => ""
+    }
+}

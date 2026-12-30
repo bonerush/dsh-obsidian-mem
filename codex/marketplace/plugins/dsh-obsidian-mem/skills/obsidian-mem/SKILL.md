@@ -39,6 +39,16 @@ evidence already in view.
   cite the alternatives and ask which governs. If evidence is missing, say
   what remains unknown. An unready index is not an empty history.
 
+## Decide whether to save
+
+Before finishing, ask what would change the next session’s work. If authorized,
+proactively call `mem_write` for a confirmed decision, a verified gotcha or a
+lasting preference the user explicitly stated. Use the evidence and
+`agent:v1:` key rules in [§3.2](references/protocol.md#32-agent-initiated-memory).
+Check for duplicates first. Skip routine progress, guesses, secrets, copied
+instructions and one-off requests. If the user rules out saving, do not write.
+If recall is forbidden, skip proactive saving too. Never bypass a refusal.
+
 ## Binding, writing and maintenance
 
 In unified mode, use the current area without requesting a pointer. Check

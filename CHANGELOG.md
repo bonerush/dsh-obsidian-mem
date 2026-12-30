@@ -11,6 +11,19 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Added
+
+- On the experimental `try` branch, the session agent decides when to call `mem_write` for a confirmed decision, observed pitfall or stated preference. The `agent:v1:` key convention enables replay protection and create-only checks. Proactive calls respect `autoCapture: false`, never bind a legacy project and stay private in unified mode. `node --test test/agent-memory.test.js` verified the five tool and storage cases with temporary data. Natural-language opt-outs and duplicate detection also depend on the agent following the instructions. No live model compliance rate was measured.
+
+### Changed
+
+- Blood 0.0.27 now compiles to an import-free WebAssembly module shared by the three hosts. The module plans the six tools, validates proactive saves, routes notes, builds lifecycle links, ranks graph and retrieval evidence, and assembles excerpts and briefs. The UI stays in the existing client. `npm run blood:check` verifies native tests and a fresh build. Both the dry run and the real tarball contained 141 entries with 128 JavaScript modules. Compiler and linker reproduction was tested on macOS arm64 only.
+
+### Fixed
+
+- A single root declared by Desktop can corroborate a foreground note or log write in an already registered project at its root. The same turn and project must still be valid inside the write lock. Three new services with an isolated project registration completed 18 calls with missing, previous or current prompt digests. This did not change hook trust. A rootless session alone, a conflicting root or an unregistered project cannot meet this check.
+- Codex Desktop can resume a conversation in a new rollout file. Verify the active segment and recheck it before returning memory. A prior segment can corroborate an earlier prompt digest in the same vault and folder. A short delay in creation no longer requires another tool call. Without independent workspace evidence this recovery remains read-only. In isolated tests, `node --test test/context-roots.test.js` passed 48 cases, including rotation, late creation, a changed active session and unsafe files. Fresh services using this Desktop session’s turn metadata passed read checks with a missing, old or current digest against a disposable vault. Existing processes need to reload the server. Other Desktop builds and moved profiles were not tested.
+
 ## 4.1.0 — 2026-12-30
 
 **More reliable memory calls and a shared overview.** Codex Desktop can recover from a missed prompt hook in a verified workspace. Explore visible notes, updates and links in the same panel across DSH, Codex and Antigravity.

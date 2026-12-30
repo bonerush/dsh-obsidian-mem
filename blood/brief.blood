@@ -1,0 +1,242 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct Section {
+    key: str
+    title: str
+    units: Vec<str>
+    considered: u64
+    quote: bool = false
+}
+
+@derive(std.Json)
+priv struct CoverageRow {
+    key: str
+    title: str
+    considered: u64
+    shown: u64
+    omitted: u64
+}
+
+@derive(std.Json)
+priv struct Coverage {
+    sections: Vec<CoverageRow> = []
+    considered: u64 = 0
+    shown: u64 = 0
+    omitted: u64 = 0
+}
+
+@derive(std.Json)
+priv struct Brief {
+    sections: Vec<Section>
+    preamble: str
+    footer: str
+    budget: u64
+    extras: Vec<str> = []
+    offsets: Vec<i64> = []
+    path: str = ""
+    coverage: bool = true
+    exact: Option<u64> = .None
+}
+
+@derive(std.Json)
+priv struct Summary {
+    text: str
+    chars: u64
+    omitted: u64
+    truncated: bool
+    coverage: Coverage
+}
+
+priv fn clip(text: str, maximum: u64) -> str {
+    let result = ""
+    let size: u64 = 0
+    for ch in text.chars() {
+        if size == maximum { break }
+        result.push_char(ch)
+        size += 1
+    }
+    result
+}
+
+priv fn coverage(sections: Vec<Section>, count: u64) -> Coverage {
+    let remaining = count
+    let result = Coverage {}
+    for part in sections {
+        let shown = std.num.min(remaining, part.units.len())
+        remaining -= shown
+        let total = std.num.max(part.considered, shown)
+        result.considered += total
+        result.shown += shown
+        result.sections.push(CoverageRow {
+            key: part.key.clone()
+            title: part.title.clone()
+            considered: total
+            shown
+            omitted: total - shown
+        })
+    }
+    result.omitted = result.considered - result.shown
+    result
+}
+
+priv fn priority(key: str) -> u64 {
+    match key {
+        "hot-constraints" => 0
+        "hot-active" => 1
+        "conventions" => 2
+        "preferences" => 3
+        "hub" => 4
+        "view" => 5
+        "recent" => 6
+        _ => 7
+    }
+}
+
+priv struct Notice { note: str, field: str }
+
+priv fn omissions(rows: Vec<CoverageRow>) -> Notice {
+    let order = Vec.new<u64>()
+    for i in 0..rows.len() {
+        if rows[i].omitted > 0 { order.push(i) }
+    }
+    if order.is_empty() { return Notice { note: "", field: "" } }
+    order.sort_by { a, b =>
+        let x = priority(rows[a].key)
+        let y = priority(rows[b].key)
+        if x != y { rank_order(x, y) } else { rank_order(a, b) }
+    }
+    let parts = Vec.new<str>()
+    let fields = Vec.new<str>()
+    for i in 0..std.num.min(3, order.len()) {
+        let row = rows[order[i]]
+        let fraction = "${row.shown}/${row.considered}"
+        parts.push(clip("${row.key} 显示 $fraction", 90))
+        fields.push("${row.key}:$fraction")
+    }
+    let first = rows[order[0]]
+    let more = if order.len() > 3 { "等" } else { "" }
+    let joined = std.text.join(parts, "；")
+    let hint = "其余用 mem_brief(section=\"${first.key}\", offset=${first.shown}, limit=20) 逐页读取。"
+    let note = "（记忆覆盖：$joined${more}；$hint）"
+    if note.char_count() > 300 { note = "${clip(note, 299)}）" }
+    Notice { note, field: std.text.join(fields, ",") }
+}
+
+priv fn fallback(job: Brief, usage: Coverage, route: bool) -> str {
+    let n = usage.omitted
+    if !route || job.path.is_empty() { return "（简报预算已满，省略 $n 条完整条目。）" }
+    let offset = job.offsets.get(usage.shown) ?? -1
+    if offset < 0 {
+        return "（hot 增量超出预算，省略 $n 条；用 mem_read(path=\"${job.path}\") 读取原文。）"
+    }
+    "（hot 增量超出预算，省略 $n 条；从第 $offset 条起用 mem_brief(section=\"hot\", offset=$offset, limit=20) 逐页读取。）"
+}
+
+priv fn available(sections: Vec<Section>) -> u64 {
+    let n: u64 = 0
+    for part in sections { n += part.units.len() }
+    n
+}
+
+// The footer includes its own scalar length. Reach the fixed point after
+// accounting for digit changes, without counting UTF-8 bytes as characters.
+priv fn render(job: Brief, count: u64, extras: u64, with_coverage: bool, route: bool) -> Summary {
+    let usage = coverage(job.sections, count)
+    let blocks = Vec.new<str>()
+    if !job.preamble.is_empty() { blocks.push(job.preamble.clone()) }
+    for i in 0..job.sections.len() {
+        let shown = usage.sections[i].shown
+        if shown == 0 { continue }
+        let part = job.sections[i]
+        let block = "## ${part.title}"
+        for j in 0..shown {
+            block.push(if part.quote { "\n> " } else { "\n" })
+            block.push(part.units[j])
+        }
+        blocks.push(move block)
+    }
+    for i in 0..extras {
+        if !job.extras[i].is_empty() { blocks.push(job.extras[i].clone()) }
+    }
+    let tail = job.footer.clone()
+    if usage.omitted > 0 {
+        tail.push(", omitted ${usage.omitted}")
+        if with_coverage {
+            let notice = omissions(usage.sections)
+            tail.push(", coverage=${notice.field}")
+            blocks.push(notice.note.clone())
+        } else {
+            blocks.push(fallback(job, usage, route))
+        }
+    }
+    let content = std.text.join(blocks, "\n\n")
+    let base = content.char_count() + "\n\n<!-- brief:  -->".char_count() + tail.char_count()
+    let used = base
+    for _ in 0..8 {
+        let actual = base + std.text.decimal_len(used)
+        if actual == used { break }
+        used = actual
+    }
+    let text = "$content\n\n<!-- brief: $used$tail -->"
+    let truncated = usage.shown < available(job.sections)
+    Summary { text, chars: used, omitted: usage.omitted, truncated, coverage: usage }
+}
+
+// A preview can omit records even when every supplied unit fits. Test the
+// entire preview first. The last unit may remove the omission notice.
+priv fn compose(job: Brief) -> Option<Summary> {
+    let size = available(job.sections)
+    let notes = job.extras.len()
+    let with_coverage = job.coverage && job.budget >= 600
+    if job.exact is .Some(n) { return .Some(render(job, n, notes, job.coverage, true)) }
+    let full = render(job, size, notes, with_coverage, true)
+    if full.chars <= job.budget { return .Some(move full) }
+    for primary in [true, false] {
+        let low: u64 = 0
+        let high = std.num.max(size, 1)
+        let best: Option<Summary> = .None
+        while low < high {
+            let middle = low + (high - low - 1) / 2
+            let candidate = render(job, middle, notes, primary && with_coverage, primary)
+            if candidate.chars <= job.budget {
+                best = .Some(move candidate)
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        if best.is_some() { return best }
+    }
+    for n in 0..notes {
+        let candidate = render(job, 0, notes - n - 1, false, false)
+        if candidate.chars <= job.budget { return .Some(move candidate) }
+    }
+    .None
+}
+
+priv fn scoped_brief(job: Brief) -> Summary {
+    let text = if job.preamble.char_count() <= job.budget { job.preamble.clone() } else { "" }
+    let used = text.char_count()
+    let shown: u64 = 0
+    let done = false
+    for part in job.sections {
+        let first = true
+        for line in part.units {
+            let heading = if first { "\n${part.title}" } else { "" }
+            let next = "$heading\n- $line"
+            let cost = next.char_count()
+            if used + cost > job.budget {
+                done = true
+                break
+            }
+            text.push(next)
+            used += cost
+            shown += 1
+            first = false
+        }
+        if done { break }
+    }
+    let usage = coverage(job.sections, shown)
+    Summary { text, chars: used, omitted: usage.omitted, truncated: done, coverage: usage }
+}
