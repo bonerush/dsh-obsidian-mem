@@ -21,6 +21,11 @@ import { pathToFileURL } from 'node:url'
 /** Release history: only --no-ff merges from a version branch land here. */
 export const MAIN_BRANCH = 'main'
 
+// This preview follows V4's lifetime but can never supply a main release.
+const PREVIEW_BRANCH = 'V4-blood'
+const PREVIEW_BASE = 'V4'
+const isIntegrationBranch = (name) => name === PREVIEW_BRANCH || isVersionBranch(name)
+
 /** Version sub-main names, e.g. V2, V10. V0 and V01 are not version branches. */
 export const VERSION_BRANCH_PATTERN = /^V[1-9]\d*$/u
 
@@ -41,7 +46,8 @@ const USAGE = `branch-policy: enforce the branch model of this repository.
 The model: main is release history and takes --no-ff merges from a version
 branch (V<number>) only; a version branch takes --no-ff merges from typed small
 branches (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}) after the user confirms, or a
---no-ff sync merge from main; small branches are personal and may be force-pushed.
+--no-ff sync merge from main. V4-blood takes typed work and V4 syncs only.
+Small branches are personal and may be force-pushed.
 
 Usage:
   node scripts/branch-policy.mjs guard-commit
@@ -111,10 +117,11 @@ export function isSmallBranch(name) {
 /**
  * Classify a branch name by its role in the model.
  * @param {string} name branch name without the refs/heads/ prefix.
- * @returns {'main' | 'version' | 'small' | 'other'}
+ * @returns {'main' | 'version' | 'preview' | 'small' | 'other'}
  */
 export function classifyBranch(name) {
   if (isMainBranch(name)) return 'main'
+  if (name === PREVIEW_BRANCH) return 'preview'
   if (isVersionBranch(name)) return 'version'
   if (isSmallBranch(name)) return 'small'
   return 'other'
@@ -138,7 +145,7 @@ export function versionNumber(name) {
  * @returns {boolean}
  */
 function isSupersededVersion(name, currentVersion) {
-  const number = versionNumber(name)
+  const number = versionNumber(name === PREVIEW_BRANCH ? PREVIEW_BASE : name)
   const current = typeof currentVersion === 'string' ? versionNumber(currentVersion) : null
   return number !== null && current !== null && number < current
 }
@@ -149,7 +156,7 @@ function isSupersededVersion(name, currentVersion) {
  * @returns {boolean}
  */
 function isProtectedBranch(name) {
-  return isMainBranch(name) || isVersionBranch(name)
+  return isMainBranch(name) || isIntegrationBranch(name)
 }
 
 /**
@@ -178,7 +185,7 @@ export function checkPullRequest({ base, head, currentVersion }) {
       `a pull request into main must come from a version branch (V<number>, e.g. V2), not from ${head}; retarget it at the current Vx branch — main only receives --no-ff merges of a version branch.`,
     )
   }
-  if (isVersionBranch(base)) {
+  if (isIntegrationBranch(base)) {
     if (
       typeof currentVersion === 'string' &&
       currentVersion !== '' &&
@@ -189,6 +196,7 @@ export function checkPullRequest({ base, head, currentVersion }) {
         `a pull request into ${base} is refused: ${base} is frozen read-only history because ${currentVersion} is the current version branch; open the pull request against ${currentVersion} instead.`,
       )
     }
+    if (base === PREVIEW_BRANCH && head === PREVIEW_BASE) return allow('V4-blood accepts V4 syncs')
     if (isSmallBranch(head)) {
       return allow(`${base} accepts merges from typed small branches (${head})`)
     }
@@ -244,6 +252,7 @@ export function parsePushLines(text) {
  * @param {string[]} [facts.sourceShas] commits the merge brings in (MERGE_HEAD and resolved names).
  * @param {Record<string, string[] | null>} [facts.containingBranches] per source commit, the local branches whose tip contains it (null when git could not answer).
  * @param {boolean} [facts.mainResolved] whether a local main branch exists.
+ * @param {boolean} [facts.v4Sync] whether the only source is verified V4 history.
  * @param {boolean} [facts.allSourcesInMain] whether every source commit is an ancestor of local main.
  * @param {boolean} [facts.approved] whether DSH_MERGE_APPROVED is 1.
  * @param {string | null} [facts.currentVersion] the highest version branch visible in this checkout.
@@ -255,10 +264,11 @@ export function evaluateMerge(facts) {
   const sourceShas = facts.sourceShas ?? []
   const containingBranches = facts.containingBranches ?? {}
   const kind = classifyBranch(target)
-  if (kind !== 'main' && kind !== 'version') {
+  const upstream = kind === 'preview' ? PREVIEW_BASE : MAIN_BRANCH
+  if (!isProtectedBranch(target)) {
     return allow(`${target || 'the current branch'} is not a protected branch`)
   }
-  if (kind === 'version' && isSupersededVersion(target, facts.currentVersion)) {
+  if (isSupersededVersion(target, facts.currentVersion)) {
     return refuse(
       `${target} is frozen read-only history: ${facts.currentVersion} is the current version branch. Version branches are cut from main when the user announces a new major version, a superseded one is read-only history; merge this work into ${facts.currentVersion} instead.`,
     )
@@ -275,6 +285,9 @@ export function evaluateMerge(facts) {
   }
   const versionSources = unique(known.filter(isVersionBranch))
   const smallSources = unique(known.filter(isSmallBranch))
+  if (kind !== 'preview' && sourceNames.some((name) => name.split('/').at(-1) === PREVIEW_BRANCH)) {
+    return refuse('V4-blood is a preview and cannot be merged into stable history.')
+  }
   if (kind === 'main') {
     if (versionSources.length === 0) {
       return refuse(
@@ -288,18 +301,19 @@ export function evaluateMerge(facts) {
     }
     return allow(`main <- ${versionSources.join(', ')} (version-branch merge)`)
   }
-  if (facts.allSourcesInMain === true && sourceShas.length > 0) {
+  if (kind === 'preview' && facts.v4Sync === true) return allow('V4-blood <- V4 (sync merge)')
+  if (kind === 'version' && facts.allSourcesInMain === true && sourceShas.length > 0) {
     return allow(`${target} <- sources already in main (sync merge; no confirmation needed)`)
   }
   const branchLabel = smallSources[0] ?? sourceNames[0] ?? '<branch>'
   if (facts.approved !== true) {
     return refuse(
-      `merging into ${target} needs the user's explicit confirmation; abort this merge with git merge --abort and re-run: DSH_MERGE_APPROVED=1 git merge --no-ff ${branchLabel} (if the merge already conflicted, finish it in place with: DSH_MERGE_APPROVED=1 git commit). A version branch only receives --no-ff merges of typed small branches that the user has confirmed; a main -> ${target} sync merge is the only exemption.`,
+      `merging into ${target} needs the user's explicit confirmation; abort this merge with git merge --abort and re-run: DSH_MERGE_APPROVED=1 git merge --no-ff ${branchLabel} (if the merge already conflicted, finish it in place with: DSH_MERGE_APPROVED=1 git commit). A version branch only receives --no-ff merges of typed small branches that the user has confirmed; a ${upstream} -> ${target} sync merge is the only exemption.`,
     )
   }
   if (smallSources.length !== 1) {
     return refuse(
-      `the merge into ${target} must come from exactly one typed small branch (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}); a version branch only receives typed-branch merges or a sync merge from main.`,
+      `the merge into ${target} must come from exactly one typed small branch (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}); this branch only receives typed-branch merges or a sync merge from ${upstream}.`,
     )
   }
   const mixed = sourceNames.filter((source) => !isSmallBranch(source))
@@ -328,11 +342,10 @@ export function evaluateCommit(facts) {
   if (typeof facts.branch !== 'string' || facts.branch === '') {
     return refuse('cannot determine the current branch; refusing rather than guessing')
   }
-  const kind = classifyBranch(facts.branch)
-  if (kind !== 'main' && kind !== 'version') {
+  if (!isProtectedBranch(facts.branch)) {
     return allow(`${facts.branch} is not a protected branch`)
   }
-  if (kind === 'version' && isSupersededVersion(facts.branch, facts.currentVersion)) {
+  if (isSupersededVersion(facts.branch, facts.currentVersion)) {
     return refuse(
       `${facts.branch} is frozen read-only history: ${facts.currentVersion} is the current version branch. Version branches are cut from main when the user announces a new major version; a superseded one is read-only history, so work on a typed branch cut from ${facts.currentVersion} instead.`,
     )
@@ -354,12 +367,13 @@ export function evaluateCommit(facts) {
  * Decide whether one pre-push ref update is allowed.
  * @param {{localRef: string, localSha: string, remoteRef: string, remoteSha: string}} update one ref line from the pre-push hook.
  * @param {object} [facts] pre-gathered push facts for a main/version update.
+ * @param {boolean} [facts.hasBlood] whether the preview tip contains the compiled module.
  * @param {boolean | null} [facts.localKnown] whether the local sha is a commit here.
  * @param {boolean | null} [facts.remoteKnown] whether the remote sha is a commit here.
  * @param {boolean | null} [facts.fastForward] whether the remote sha is an ancestor of the local sha.
  * @param {number | null} [facts.tipParentCount] parent count of the new tip (used to bootstrap a new remote main).
  * @param {string[] | null} [facts.secondParentBranches] local branches containing the tip's second parent.
- * @param {Array<{sha: string, parentCount: number, secondParentBranches: string[] | null, subject: string}> | null} [facts.addedOnFirstParent] commits added to the first-parent line, with the merge provenance each one needs.
+ * @param {Array<{sha: string, parentCount: number, secondParentBranches: string[] | null, v4Sync?: boolean, subject: string}> | null} [facts.addedOnFirstParent] commits added to the first-parent line, with the merge provenance each one needs.
  * @param {boolean | null} [facts.frozen] whether the version branch has been superseded.
  * @returns {{ok: boolean, reason: string}}
  */
@@ -381,7 +395,10 @@ export function evaluatePush(update, facts = {}) {
     return allow(`deleting ${name} is allowed; only main and version branches are permanent`)
   }
   if (isZeroSha(remoteSha)) {
-    if (isVersionBranch(name)) {
+    if (isIntegrationBranch(name)) {
+      if (name === PREVIEW_BRANCH && (facts.localKnown !== true || facts.hasBlood !== true)) {
+        return refuse('Create V4-blood from the checked Blood tree containing lib/blood.wasm.')
+      }
       if (facts.frozen === true) {
         return refuse(
           `cannot create ${name}: a higher-numbered version branch is already current, and version branches are cut from main when the user announces a new major version. A superseded version branch is frozen read-only history.`,
@@ -394,16 +411,16 @@ export function evaluatePush(update, facts = {}) {
     }
     if (isMainBranch(name)) return evaluateMainCreation(facts)
     return refuse(
-      `the branch name "${name}" does not match the policy; push main, a version branch (V<number>) or a typed small branch (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}).`,
+      `the branch name "${name}" does not match the policy; push main, V4-blood, a version branch (V<number>) or a typed small branch (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}).`,
     )
   }
   if (isMainBranch(name)) return evaluateMainUpdate(facts)
-  if (isVersionBranch(name)) return evaluateVersionUpdate(name, facts)
+  if (isIntegrationBranch(name)) return evaluateVersionUpdate(name, facts)
   if (isSmallBranch(name)) {
     return allow(`${name} is a typed small branch; force-push is allowed`)
   }
   return refuse(
-    `the branch name "${name}" does not match the policy; push main, a version branch (V<number>) or a typed small branch (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}).`,
+    `the branch name "${name}" does not match the policy; push main, V4-blood, a version branch (V<number>) or a typed small branch (<type>/<slug>: ${SMALL_BRANCH_TYPES.join(', ')}).`,
   )
 }
 
@@ -514,6 +531,7 @@ function evaluateMainUpdate(facts) {
  * @returns {{ok: boolean, reason: string}}
  */
 function evaluateVersionUpdate(name, facts) {
+  const upstream = name === PREVIEW_BRANCH ? PREVIEW_BASE : MAIN_BRANCH
   if (facts.frozen === true) {
     return refuse(
       `${name} is frozen read-only history: a higher-numbered version branch is current. Push this work to the current version branch instead.`,
@@ -537,7 +555,7 @@ function evaluateVersionUpdate(name, facts) {
   for (const commit of facts.addedOnFirstParent) {
     if (commit.parentCount !== 2) {
       return refuse(
-        `the push adds ${commit.sha} to the first-parent line of ${name}, and it is not a merge commit with exactly two parents; a version branch only receives --no-ff merges of typed small branches or a sync merge from main.`,
+        `the push adds ${commit.sha} to the first-parent line of ${name}, and it is not a merge commit with exactly two parents; a version branch only receives --no-ff merges of typed small branches or a sync merge from ${upstream}.`,
       )
     }
     if (!Array.isArray(commit.secondParentBranches)) {
@@ -545,16 +563,17 @@ function evaluateVersionUpdate(name, facts) {
         `cannot determine which branch ${commit.sha} merged into ${name}; refusing (fail closed).`,
       )
     }
-    if (commit.secondParentBranches.some(isMainBranch)) continue
+    if (name === PREVIEW_BRANCH ? commit.v4Sync : commit.secondParentBranches.some(isMainBranch))
+      continue
     if (commit.secondParentBranches.some(isSmallBranch)) continue
     const subject = typeof commit.subject === 'string' ? commit.subject : ''
     const merged = /^Merge branch '([^']+)'/u.exec(subject)
     if (merged !== null && isSmallBranch(merged[1])) continue
     return refuse(
-      `the push adds ${commit.sha} to ${name}, but its second parent is contained in neither main nor a typed small branch; ${name} only receives --no-ff merges of typed small branches or a sync merge from main.`,
+      `the push adds ${commit.sha} to ${name}, but its second parent is contained in neither ${upstream} nor a typed small branch; ${name} only receives --no-ff merges of typed small branches or a sync merge from ${upstream}.`,
     )
   }
-  return allow(`${name} advances through --no-ff merges of typed small branches only`)
+  return allow(`${name} advances through --no-ff merges of typed work or upstream syncs`)
 }
 
 /**
@@ -778,9 +797,10 @@ function parentShas(cwd, sha) {
  * @param {string} cwd the repository directory.
  * @param {string} from the old remote tip.
  * @param {string} to the new local tip.
- * @returns {Array<{sha: string, parentCount: number, secondParentBranches: string[] | null, subject: string}> | null}
+ * @param {boolean} preview whether a verified V4 sync can supply the second parent.
+ * @returns {Array<{sha: string, parentCount: number, secondParentBranches: string[] | null, v4Sync?: boolean, subject: string}> | null}
  */
-function commitsAddedWithProvenance(cwd, from, to) {
+function commitsAddedWithProvenance(cwd, from, to, preview) {
   const result = runGit(['rev-list', '--first-parent', `${from}..${to}`], cwd)
   if (result.status !== 0) return null
   const shas = result.stdout
@@ -795,12 +815,20 @@ function commitsAddedWithProvenance(cwd, from, to) {
     if (subject.status !== 0) return null
     commits.push({
       sha,
+      v4Sync: preview && parents.length === 2 && inV4(cwd, parents[1]),
       parentCount: parents.length,
       secondParentBranches: parents.length === 2 ? branchesContaining(cwd, parents[1]) : null,
       subject: subject.stdout.trim(),
     })
   }
   return commits
+}
+
+// Check the actual V4 refs, including a fresh clone with no local V4.
+function inV4(cwd, sha) {
+  return ['refs/heads/V4', 'refs/remotes/origin/V4'].some(
+    (ref) => isAncestor(cwd, sha, ref) === true,
+  )
 }
 
 /**
@@ -846,6 +874,13 @@ function collectMergeFacts({ cwd, dir, env, target }) {
     sourceShas,
     containingBranches,
     mainResolved,
+    v4Sync:
+      target === PREVIEW_BRANCH &&
+      sourceShas.length === 1 &&
+      sourceNames.every((name) =>
+        ['V4', 'origin/V4', 'refs/heads/V4', 'refs/remotes/origin/V4'].includes(name),
+      ) &&
+      inV4(cwd, sourceShas[0]),
     allSourcesInMain,
     approved: env.DSH_MERGE_APPROVED === '1',
   }
@@ -869,6 +904,10 @@ function collectPushFacts(cwd, name, update) {
     addedOnFirstParent: null,
   }
   if (!localKnown) return facts
+  if (name === PREVIEW_BRANCH && isZeroSha(update.remoteSha)) {
+    facts.hasBlood =
+      runGit(['cat-file', '-t', update.localSha + ':lib/blood.wasm'], cwd).stdout.trim() === 'blob'
+  }
   if (isMainBranch(name)) {
     // The tip facts answer the creation question: a new remote main may only be
     // published from a --no-ff release merge.
@@ -881,7 +920,12 @@ function collectPushFacts(cwd, name, update) {
   facts.remoteKnown = resolveCommit(cwd, update.remoteSha) !== null
   if (facts.remoteKnown !== true) return facts
   facts.fastForward = isAncestor(cwd, update.remoteSha, update.localSha)
-  facts.addedOnFirstParent = commitsAddedWithProvenance(cwd, update.remoteSha, update.localSha)
+  facts.addedOnFirstParent = commitsAddedWithProvenance(
+    cwd,
+    update.remoteSha,
+    update.localSha,
+    name === PREVIEW_BRANCH,
+  )
   return facts
 }
 
@@ -899,7 +943,7 @@ function guardCommit(cwd, env) {
     !detached && merging && typeof branch === 'string' && isProtectedBranch(branch)
   const merge = needsMergeFacts ? collectMergeFacts({ cwd, dir, env, target: branch }) : null
   const currentVersion =
-    !detached && typeof branch === 'string' && isVersionBranch(branch)
+    !detached && typeof branch === 'string' && isIntegrationBranch(branch)
       ? currentVersionBranch(cwd)
       : null
   return evaluateCommit({ branch, detached, merging, merge, currentVersion })
@@ -917,7 +961,7 @@ function guardMerge(cwd, env) {
   if (!isProtectedBranch(branch)) return allow(`${branch} is not a protected branch`)
   const dir = gitDir(cwd)
   const facts = collectMergeFacts({ cwd, dir, env, target: branch })
-  if (isVersionBranch(branch)) facts.currentVersion = currentVersionBranch(cwd)
+  if (isIntegrationBranch(branch)) facts.currentVersion = currentVersionBranch(cwd)
   return evaluateMerge(facts)
 }
 
@@ -931,7 +975,7 @@ function guardPush(cwd, stdinText) {
   const updates = parsePushLines(stdinText)
   for (const update of updates) {
     const name = branchRefName(update.remoteRef)
-    const frozen = name !== null && isVersionBranch(name) ? versionFrozen(cwd, name) : null
+    const frozen = name !== null && isIntegrationBranch(name) ? versionFrozen(cwd, name) : null
     const factless =
       name === null ||
       !isProtectedBranch(name) ||

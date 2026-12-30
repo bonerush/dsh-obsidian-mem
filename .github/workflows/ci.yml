@@ -101,3 +101,85 @@ jobs:
       # step is the cheap, legible version of it.
       - name: Changelog section order
         run: node scripts/changelog-order.mjs
+
+  # Only the user-created preview tag opts in. Branch pushes, tag moves,
+  # deletions and stable tags stay on the ordinary read-only checks path.
+  blood-package:
+    needs: check
+    outputs:
+      archive: blood-${{ github.run_id }}-${{ github.run_attempt }}
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted && !github.event.forced &&
+      startsWith(github.ref_name, 'v4.') && contains(github.ref_name, '-blood.')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.22.2'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run blood:parity
+      - name: Verify preview provenance and build isolated archives
+        run: node scripts/blood-preview.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/blood"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blood-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/blood/
+          if-no-files-found: error
+          retention-days: 5
+
+  # This job has no checkout and runs no code from the tag.
+  blood-preview:
+    needs: blood-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: blood-preview-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.blood-package.outputs.archive }}
+      - name: Publish the verified GitHub prerelease only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v4\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-blood\.[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid V4 Blood tag"
+            exit 1
+          fi
+          repo="$GITHUB_REPOSITORY"
+          name="dsh-obsidian-mem-${tag#v}"
+          test -s "$name.tgz"
+          test -s "$name-source.tar.gz"
+          test -s notes.md
+          shasum -a 256 -c SHA256SUMS
+          head="$(cat commit.txt)"
+          object="$(cat tag-object.txt)"
+          if [[ "$GITHUB_SHA" != "$head" && "$GITHUB_SHA" != "$object" ]]; then
+            echo "::error::The preview tag changed after the triggering push"
+            exit 1
+          fi
+          branch_now="$(gh api "repos/$repo/git/ref/heads/V4-blood" --jq .object.sha)"
+          tag_now="$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)"
+          if [[ "$branch_now" != "$head" || "$tag_now" != "$object" ]]; then
+            echo "::error::The preview branch or tag moved during verification"
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo "::error::A release already exists for $tag. Choose a new preview number."
+            exit 1
+          fi
+          gh release create "$tag" --repo "$repo" --verify-tag --prerelease --latest=false \
+            --title "dsh-obsidian-mem $tag (Blood preview)" --notes-file notes.md \
+            "$name.tgz" "$name-source.tar.gz" SHA256SUMS
