@@ -206,6 +206,15 @@ async function mountShell(sessionId = 'session-shell', globals = {}) {
   }
 }
 
+test('the DSH sidebar memory icon stays neutral in either host color scheme', async () => {
+  const { tab } = await mountShell()
+  const mark = tab.icon(16)
+  assert.equal(mark.props.width, 16)
+  assert.equal(mark.props.fill, 'none')
+  assert.equal(mark.props.stroke, 'currentColor')
+  assert.match(mark.props.style?.color ?? '', /light-dark\(#909090,\s*#a3a3a3\)/iu)
+})
+
 test('the shell keeps the graph tab id, retitles it 记忆 and renders the panel', async () => {
   const { exports } = await bundle()
   assert.deepEqual(Array.from(exports.inject), ['betterSidebar'])

@@ -24,6 +24,7 @@ release artifact. The versioning policy is in the README, under Development.
 ### Changed
 
 - Unified Overview replaces the work summary with interactive counts, a sliding Type/Source switch, a distribution chart, a 16-week calendar, source-to-type flows and one dot per filtered note. The three counts share one plain panel. Thermal color stays within the numerals and uses the same palette as the charts. Reduced motion stops the animated effects.
+- Codex, Antigravity and DSH use gray memory icons in light and dark themes. MCP clients that support server icons can receive them during initialization.
 
 ### Verification and limits
 

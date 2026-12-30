@@ -123,11 +123,29 @@ function formatToolErrorResult(error) {
   }
 }
 
+// Icons are optional decoration. Never block MCP startup on a missing asset
+// or send a local filesystem URL to a client. Older protocols stay unchanged.
+function serverInfo(protocol, assets) {
+  if (!assets?.length || protocol < '2025-11-25') return SERVER_INFO
+  try {
+    const icons = assets.map(({ file, theme }) => ({
+      src: 'data:image/svg+xml;base64,' + readFileSync(file).toString('base64'),
+      mimeType: 'image/svg+xml',
+      sizes: ['any'],
+      theme,
+    }))
+    return { ...SERVER_INFO, icons }
+  } catch {
+    return SERVER_INFO
+  }
+}
+
 /**
  * @param {{
  *   input?: NodeJS.ReadableStream,
  *   output?: NodeJS.WritableStream,
  *   capabilities?: Record<string, any>,
+ *   icons?: {file: URL, theme?: 'light'|'dark'}[],
  *   fixedWorkspace?: (() => string|null)|null,
  *   allowRootsChanged?: boolean,
  *   extraTools?: () => Array<object>,
@@ -213,7 +231,7 @@ export async function serveStdioMcp(options) {
         result: {
           protocolVersion,
           capabilities: options.capabilities ?? { tools: {} },
-          serverInfo: SERVER_INFO,
+          serverInfo: serverInfo(protocolVersion, options.icons),
         },
       })
       if (params?.capabilities?.roots !== undefined && fixedWorkspace() === null) {

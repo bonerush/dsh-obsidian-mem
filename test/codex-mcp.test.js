@@ -530,9 +530,12 @@ test('Codex shows the same memory brain in its composer and plugin list in both 
   assert.equal(manifest.name, 'dsh-obsidian-mem')
   const ui = manifest.interface
   assert.equal(ui.composerIcon, ui.logo)
+  assert.equal(ui.composerIconDark, ui.logoDark)
   const shapes = [ui.logo, ui.logoDark].map((ref) => {
     assert.match(ref, /^\.\/assets\/brain(?:-dark)?\.svg$/u)
     const svg = readFileSync(join(plugin, ref), 'utf8')
+    assert.match(svg, ref === ui.logo ? /fill="#909090"/u : /fill="#a3a3a3"/iu)
+    if (ref === ui.logo) assert.match(svg, /prefers-color-scheme:\s*dark[\s\S]*#a3a3a3/iu)
     assert.match(svg, /viewBox="0 0 24 24"/u)
     assert.doesNotMatch(svg, /<script|<image|href=|url\(/iu)
     return svg.match(/<path d="([^"]+)"/u)[1]
@@ -541,4 +544,34 @@ test('Codex shows the same memory brain in its composer and plugin list in both 
   assert.equal(shapes[0], shapes[1])
   assert.match(shapes[0], /^M14\.8974 2\.29998C/u)
   assert.match(readFileSync(join(plugin, 'assets/Brain.LICENSE'), 'utf8'), /Copyright 2025 OpenAI/u)
+})
+
+test('icon-aware MCP clients receive the local brain variants once at initialization', async (t) => {
+  const { home, dsh, vault, repo } = world()
+  const cleanup = registerTreeCleanup(t, home)
+  const client = await connect({
+    ...process.env,
+    HOME: home,
+    DSH_HOME: dsh,
+    OBSIDIAN_MEM_VAULT: vault,
+    OBSIDIAN_MEM_CWD: repo,
+  })
+  cleanup(() => client.close())
+  const init = await client.request('initialize', {
+    protocolVersion: '2025-11-25',
+    clientInfo: { name: 'local-icon-host', version: '1' },
+  })
+  const { icons } = init.result.serverInfo
+  assert.deepEqual(
+    icons?.map((i) => i.theme),
+    ['light', 'dark'],
+  )
+  for (const icon of icons) {
+    assert.equal(icon.mimeType, 'image/svg+xml')
+    assert.match(icon.src, /^data:image\/svg\+xml;base64,/u)
+    const source = Buffer.from(icon.src.split(',')[1], 'base64').toString()
+    assert.match(source, icon.theme === 'light' ? /fill="#909090"/u : /fill="#a3a3a3"/iu)
+  }
+  const listing = await client.request('tools/list', {})
+  assert.doesNotMatch(JSON.stringify(listing), /data:image/u)
 })

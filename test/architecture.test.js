@@ -878,7 +878,7 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Per-component Windows identity checks for policies, mappings and capture.
 // Measured 50,437 lines after Prettier.
 // Scoped directory links, shared charts and a bounded Desktop turn check
-// with one startup roots retry. Measured 51,774 after Prettier. The graph
+// with one startup roots retry and themed icons. Measured 51,799. The graph
 // renderer and shell remain within their previous individual caps.
 const PROD_JS_BUDGET = 51800
 const ATOMIC_WRITE_ALLOWLIST = new Set([
