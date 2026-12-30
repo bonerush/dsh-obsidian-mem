@@ -1,0 +1,25 @@
+namespace preview
+
+test "the graph view starts with names and edges, with no filter" {
+    assert flags(Model {}) == 3u32
+}
+
+test "a button change survives the next frame, reset clears the selection of modes" {
+    let s = Model {}
+    apply(mut s, .Mode(1u64))
+    apply(mut s, .Labels)
+    assert flags(s) == 6u32
+    apply(mut s, .Edges)
+    assert flags(s) == 4u32
+    apply(mut s, .Reset)
+    assert flags(s) == 11u32
+    apply(mut s, .Reset)
+    assert flags(s) == 3u32
+}
+
+test "a view cannot leave the supported modes" {
+    let s = Model { english: true }
+    apply(mut s, .Mode(77u64))
+    assert flags(s) == 3u32
+    assert s.english
+}

@@ -13,6 +13,7 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Added
 
+- On `try`, run `node experiments/blood-ui/open.mjs <project-directory>` for an optional, read-only Codex graph with Blood’s `ui.kit` and `ui.web` controls. It uses the existing authenticated panel and the project-scoped graph and search results. The ordinary launch path and packaged DSH assets stay unchanged. `--demo <new.html>` exports a self-contained sample. Tests cover the opt-in session, offline bundle, graph filtering and source receipt. This experiment does not replace the editing or maintenance views. GPU memory use depends on the browser.
 - On `try`, the current agent can call `mem_write` to save a confirmed decision, a verified pitfall or a lasting preference explicitly stated by the user. The `agent:v1:` key enables create-only checks and safe replay across sessions. The tool rejects an unrelated or changed note on replay. A proactive call respects `autoCapture`, project exclusions and the preference learning switch. It cannot bind a legacy project or share a unified note outside the current area. Ten cases in `test/agent-memory.test.js` cover the actual tools and temporary storage. The model still has to choose when to save, check for similar notes and respect natural-language opt-outs. Pattern checks cannot detect every secret. No live model compliance rate was measured.
 
 ### Changed
