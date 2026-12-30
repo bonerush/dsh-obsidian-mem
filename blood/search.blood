@@ -1,0 +1,167 @@
+namespace obsidian
+
+@derive(std.Json)
+priv struct SearchSignal {
+    kind: str
+    age: Option<f64>
+    exact: bool = false
+    contains: bool = false
+    phrase: bool = false
+    rank: Option<f64> = .None
+    ratio: f64 = 0.0
+}
+
+@derive(std.Json, Copy)
+priv struct Relevance {
+    weight: u64
+    freshness: u64
+    relevance: f64
+    score: f64
+}
+
+priv fn score_hit(hit: SearchSignal) -> Relevance {
+    let weight: u64 = match hit.kind {
+        "decision" => 6
+        "convention" => 5
+        "gotcha" | "method" => 4
+        "doc" | "glossary" => 2
+        "hub" | "session-log" => 1
+        _ => 0
+    }
+    let age = hit.age ?? 181.0
+    let freshness: u64 = if age <= 30.0 { 2 } else if age <= 180.0 { 1 } else { 0 }
+    let relevance = if hit.rank is .Some(r) { -r } else { hit.ratio * 0.000001 }
+    let base: u64 = if hit.exact { 50 } else if hit.contains { 20 } else { 0 }
+    let title = base + if hit.phrase { 10 } else { 0 }
+    Relevance { weight, freshness, relevance, score: (title + weight + freshness).to_f64() + relevance }
+}
+
+priv fn sparse_windows(text: str, width: u64) -> Vec<str> {
+    if width == 0 { return [] }
+    let chunks = Vec.new<str>()
+    let start: u64 = 0
+    let floor = std.num.max(1, width * 6 / 10)
+    while start < text.len() {
+        let pos = start
+        let boundary = start
+        let count: u64 = 0
+        while pos < text.len() && count < width {
+            let ch = std.text.decode_char(text, pos)
+            pos += ch.len
+            if count >= floor && (ch.c == 10 || ch.c == 32) { boundary = pos }
+            count += 1
+        }
+        if pos < text.len() && boundary > start { pos = boundary }
+        let part = text[start..pos]
+        let span = trim_bounds(part)
+        if span.start < span.end { chunks.push(part.clone()) }
+        start = pos
+    }
+    chunks
+}
+
+@derive(std.Json)
+priv struct MatchInput {
+    hits: u64
+    title: Vec<u64> = []
+    body: Vec<u64> = []
+    visible: Vec<u64> = []
+    exact: bool = false
+    evidence: bool = false
+    phrase: bool = false
+    source: bool = false
+}
+
+@derive(std.Json)
+priv struct MatchQuery {
+    topics: Vec<u64>
+    names: Vec<u64>
+    latin: Vec<u64>
+    anchors: Vec<u64>
+    terms: Vec<u64>
+    hits: Vec<MatchInput>
+    automatic: bool
+}
+
+@derive(std.Json, Copy)
+priv struct MatchResult { title: bool, keep: bool }
+
+priv fn title_evidence(query: MatchQuery, hit: MatchInput) -> bool {
+    if !hit.evidence || hit.hits < 2 || hit.title.is_empty() { return false }
+    let matched: u64 = 0
+    let detail: u64 = 0
+    let named: u64 = 0
+    let latin = true
+    for t in query.topics {
+        if hit.title.contains(t) {
+            matched += 1
+            if !query.latin.contains(t) { latin = false }
+        } else if hit.body.contains(t) { detail += 1 }
+    }
+    if matched == 0 { return false }
+    for t in query.names {
+        if hit.title.contains(t) || hit.body.contains(t) { named += 1 }
+    }
+    let ratio = matched.to_f64() / hit.title.len().to_f64()
+    named >= 2 || (named > 0 && matched + detail >= 3) ||
+        (ratio >= 0.5 && detail > 0 && (matched >= 2 || named > 0)) ||
+        (ratio >= 0.7 && matched >= 3 && latin)
+}
+
+// Only require an acronym when a verified competitor contains it. Progress
+// terms and title evidence are independent decisions and do not widen scope.
+priv fn specific_matches(query: MatchQuery) -> Vec<MatchResult> {
+    let present = std.Set.new<u64>()
+    for hit in query.hits {
+        for term in hit.visible { let _ = present.insert(term) }
+    }
+    let required = false
+    let missing = false
+    for t in query.anchors {
+        if present.contains(t) { required = true }
+        else if !query.automatic { missing = true }
+    }
+    let topical = false
+    if query.terms.len() >= 2 {
+        for t in query.terms { if present.contains(t) { topical = true } }
+    }
+    let results = Vec.new<MatchResult>()
+    for hit in query.hits {
+        let anchored = !required || hit.source
+        let relevant = !topical || hit.exact
+        for term in query.anchors { if hit.visible.contains(term) { anchored = true } }
+        for term in query.terms { if hit.visible.contains(term) { relevant = true } }
+        let enough = !missing || hit.hits >= 3 || (!required && hit.source) || hit.exact || hit.phrase
+        results.push(MatchResult { title: title_evidence(query, hit), keep: anchored && relevant && enough })
+    }
+    results
+}
+
+@derive(std.Json)
+priv struct QuoteTerms { exact: Option<bool>, terms: Vec<u64> }
+
+@derive(std.Json)
+priv struct QuoteQuery { terms: Vec<u64>, hits: Vec<QuoteTerms> }
+
+priv fn quote_order(query: QuoteQuery) -> Vec<u64> {
+    let order = Vec.new<u64>()
+    let scores = Vec.new<f64>()
+    for i in 0..query.hits.len() {
+        let hit = query.hits[i]
+        let count: u64 = 0
+        for t in query.terms { if hit.terms.contains(t) { count += 1 } }
+        let evidence = 0.65 * count.to_f64() / query.terms.len().to_f64()
+        scores.push(0.35 / (i + 1).to_f64() + evidence)
+        order.push(i)
+    }
+    order.sort_by { i, j =>
+        let left = query.hits[i].exact
+        let right = query.hits[j].exact
+        if left.is_some() && right.is_some() && left != right {
+            return if left == .Some(true) { .Less } else { .Greater }
+        }
+        if scores[i] != scores[j] { return if scores[i] > scores[j] { .Less } else { .Greater } }
+        rank_order(i, j)
+    }
+    order
+}

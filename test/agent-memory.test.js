@@ -36,20 +36,21 @@ const decisions = [
 ]
 const agent = (n) => ({ ...decisions[n], idempotencyKey: 'agent:v1:example-' + n })
 
-async function setup(t, { unified = true, autoCapture = true } = {}) {
+async function setup(t, { unified = true, autoCapture = true, learnHabits = true } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'agent-memory-'))
   const cwd = join(home, 'repo')
   const vaultPath = join(home, 'vault')
   await mkdir(vaultPath)
   await mkdir(cwd)
   execFileSync('git', ['init', '-q', cwd])
-  const memory = openMemory({
+  const options = {
     home,
     dshHome: join(home, 'state'),
     vaultPath,
     cwd,
-    raw: { enabled: true, autoCurate: false, autoCapture },
-  })
+    raw: { enabled: true, autoCurate: false, autoCapture, distill: { learnHabits } },
+  }
+  const memory = openMemory(options)
   t.after(async () => {
     await memory.services.close()
     await rm(home, { recursive: true, force: true })
@@ -61,7 +62,14 @@ async function setup(t, { unified = true, autoCapture = true } = {}) {
       vaultRoot: vaultPath,
       action: 'enable',
     })
-  return { call: (name, args) => callMemoryTool(memory, name, args), cwd, vaultPath }
+  const location = { home, dataRoot: memory.dataRoot, vaultRoot: vaultPath }
+  return {
+    call: (name, args) => callMemoryTool(memory, name, args),
+    cwd,
+    vaultPath,
+    options,
+    location,
+  }
 }
 
 test('the agent sees a proactive write policy with the same six tools on both transports', () => {
@@ -145,6 +153,72 @@ test('automatic memory opt-out keeps explicit mem_write available', async (t) =>
   await assert.rejects(() => call('mem_write', agent(0)), { code: 'agent-memory-skipped' })
   assert.deepEqual(await readdir(vaultPath), [])
   assert.ok((await call('mem_write', { ...decisions[0], idempotencyKey: 'manual' })).id)
+})
+
+test('proactive writes reject common secret formats in every saved field before reservation', async (t) => {
+  const { call, vaultPath } = await setup(t)
+  const token = 'sk-proj-' + 'x'.repeat(32)
+  for (const values of [
+    { title: token },
+    { body: 'Configured a service at https://demo:password@example.invalid/p' },
+    { body: 'login_password = "example-value"' },
+    { tags: ['API_KEY=demo-value'] },
+    { body: 'Authorization: Basic ZmFrZTp0ZXN0' },
+    { idempotencyKey: 'agent:v1:' + token },
+    { body: '后续登录密码：示例值仅用于测试' },
+  ]) {
+    await assert.rejects(
+      () => call('mem_write', { ...agent(0), ...values }),
+      (error) => {
+        assert.equal(error.code, 'agent-memory-skipped')
+        assert.doesNotMatch(error.message, /example|demo|ZmFr|sk-proj|示例值/u)
+        return true
+      },
+    )
+  }
+  assert.deepEqual(await readdir(vaultPath), [])
+})
+
+test('a second session reuses the original fact, but a different fact cannot claim its receipt', async (t) => {
+  const { call, options } = await setup(t)
+  const original = await call('mem_write', agent(0))
+  const second = openMemory(options)
+  try {
+    const write = (payload) =>
+      callMemoryTool(second, 'mem_write', payload, { conversationId: 'another-session' })
+    const again = await write(agent(0))
+    assert.equal(again.receipt.txId, original.receipt.txId)
+    await assert.rejects(
+      () => write({ ...agent(0), body: 'The team chose online delivery instead.' }),
+      { code: 'agent-memory-skipped' },
+    )
+    const note = await call('mem_read', { path: original.path })
+    assert.equal(note.body.trim(), agent(0).body)
+  } finally {
+    await second.services.close()
+  }
+})
+
+test('excluded projects stay out of proactive saves even after leaving unified mode', async (t) => {
+  const { call, location } = await setup(t, { unified: false })
+  const { result } = await call('mem_admin', { action: 'bind', mode: 'local' })
+  await updateMemoryPolicy({ ...location, action: 'enable' })
+  await updateMemoryPolicy({
+    ...location,
+    action: 'exclude',
+    projectId: result.resolution.projectId,
+  })
+  await assert.rejects(() => call('mem_write', agent(0)), { code: 'agent-memory-skipped' })
+  await updateMemoryPolicy({ ...location, action: 'disable' })
+  await assert.rejects(() => call('mem_write', agent(1)), { code: 'agent-memory-skipped' })
+  assert.ok((await call('mem_write', decisions[0])).id)
+})
+
+test('turning off habit learning prevents proactive preferences without blocking decisions', async (t) => {
+  const { call } = await setup(t, { learnHabits: false })
+  await assert.rejects(() => call('mem_write', agent(2)), { code: 'agent-memory-skipped' })
+  assert.ok((await call('mem_write', agent(0))).id)
+  assert.ok((await call('mem_write', decisions[2])).id)
 })
 
 test('a proactive decision never auto-binds a legacy repository, even on the very first call', async (t) => {

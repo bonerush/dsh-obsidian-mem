@@ -1,0 +1,111 @@
+namespace obsidian
+
+@derive(std.Json, Copy)
+priv struct Rotation { size: u64, after: Option<u64>, limit: u64 }
+
+@derive(std.Json)
+priv struct RotationResult { start: u64, wrapped: bool, indices: Vec<u64> = [] }
+
+// Preserve the cursor at size when the anchor was the last unit. Wrapping
+// belongs to the preview, advancing the cursor requires a delivery receipt.
+priv fn rotate(input: Rotation) -> RotationResult {
+    let count = std.num.min(input.limit, input.size)
+    let start: u64 = 0
+    if input.size > input.limit && input.after is .Some(i) { start = i + 1 }
+    let result = RotationResult { start, wrapped: start + count > input.size }
+    for step in 0..count {
+        result.indices.push((start + step) % input.size)
+    }
+    result
+}
+
+@derive(std.Json, Copy)
+priv struct ContinuationInput {
+    candidates: i64
+    offset: i64
+    attempts: i64
+    maximum: i64
+    same: bool
+}
+
+@derive(std.Json)
+priv struct Continuation { available: bool, offset: i64, remaining: i64, retry: bool, reason: str }
+
+priv fn continuation(q: ContinuationInput) -> Continuation {
+    let remaining = std.num.max(0, q.candidates - q.offset)
+    let retry = q.attempts > 0
+    let reason = if remaining == 0 { "complete" }
+        else if q.attempts >= q.maximum { "exhausted" }
+        else if q.same { "same-turn" }
+        else if retry { "retry" }
+        else { "next-window" }
+    Continuation { available: reason == "retry" || reason == "next-window", offset: q.offset, remaining, retry, reason }
+}
+
+@derive(std.Json)
+priv struct Window { costs: Vec<u64>, start: u64, budget: u64, overhead: u64 }
+
+@derive(std.Json, Copy)
+priv struct PackedWindow { end: u64, chars: u64 }
+
+// Whole facts only. Each line costs one separator, including the first
+// line after the header. The caller may reserve a continuation link.
+priv fn pack_window(q: Window) -> PackedWindow {
+    let end = q.start
+    let chars = q.overhead
+    while end < q.costs.len() {
+        let next = chars + q.costs[end] + 1
+        if next > q.budget { break }
+        chars = next
+        end += 1
+    }
+    PackedWindow { end, chars }
+}
+
+@derive(std.Json, Copy)
+priv struct HotIdentity { id: u64, section: u64, text: u64, source: u64 }
+
+@derive(std.Json)
+priv struct HotSnapshot { before: Vec<HotIdentity>, after: Vec<HotIdentity> }
+
+@derive(std.Json)
+priv struct Delta { changed: Vec<u64> = [], removed: u64 = 0 }
+
+priv fn hot_delta(state: HotSnapshot) -> Delta {
+    let previous = Map.new<u64, HotIdentity>()
+    let current = std.Set.new<u64>()
+    let change = Delta {}
+    for row in state.before { previous.insert(row.id, row) }
+    for i in 0..state.after.len() {
+        let row = state.after[i]
+        let _ = current.insert(row.id)
+        if previous.get_view(row.id) is .Some(old) {
+            if row.section == old.section && row.text == old.text && row.source == old.source { continue }
+        }
+        change.changed.push(i)
+    }
+    for row in state.before { if !current.contains(row.id) { change.removed += 1 } }
+    change
+}
+
+@derive(std.Json)
+priv struct HotLayout { sections: Vec<str>, constraints: u64, active: u64, delta: Option<u64> }
+
+priv fn delivered_units(layout: HotLayout) -> Vec<u64> {
+    let emitted = Vec.new<u64>()
+    if layout.delta is .Some(shown) {
+        for i in 0..std.num.min(shown, layout.sections.len()) { emitted.push(i) }
+        return emitted
+    }
+    for name in ["强约束", "进行中"] {
+        let left = if name == "强约束" { layout.constraints } else { layout.active }
+        for i in 0..layout.sections.len() {
+            if left == 0 { break }
+            if layout.sections[i] == name {
+                emitted.push(i)
+                left -= 1
+            }
+        }
+    }
+    emitted
+}

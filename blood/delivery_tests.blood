@@ -1,0 +1,56 @@
+namespace obsidian
+
+test "a rotation resumes after the first matching unit and wraps without repetitions" {
+    let next = rotate(Rotation { size: 6, after: .Some(4), limit: 3 })
+    assert next.indices == [5, 0, 1]
+    assert next.start == 5 && next.wrapped
+    let all = rotate(Rotation { size: 2, after: .Some(1), limit: 3 })
+    assert all.indices == [0, 1]
+    assert !all.wrapped
+}
+
+test "automatic continuation is bounded, turn-specific and preserves whole units" {
+    let q = ContinuationInput { candidates: 8, offset: 3, attempts: 1, maximum: 2, same: true }
+    assert continuation(q).reason == "same-turn"
+    q.same = false
+    assert continuation(q).available
+    q.attempts = 2
+    assert continuation(q).reason == "exhausted"
+    q.offset = 8
+    assert continuation(q).reason == "complete"
+    let result = pack_window(Window { costs: [8, 1, 5, 2], start: 1, budget: 11, overhead: 4 })
+    assert result.end == 2 && result.chars == 6
+}
+
+test "changed and removed units track sources as well as text" {
+    let item = HotIdentity { id: 1, text: 2, section: 3, source: 4 }
+    let updated = item
+    updated.source = 5
+    let old = item
+    old.id = 2
+    let change = hot_delta(HotSnapshot { before: [item, old], after: [updated] })
+    assert change.changed == [0]
+    assert change.removed == 1
+}
+
+test "only an acknowledged matching receipt can advance the offset" {
+    let plan = Progress { generation: "current", candidates: 7, offset: 2 }
+    let event = DeliveryEvent { phase: "ack", kind: "full", generation: "current", count: 3, plan: .Some(plan.clone()) }
+    let full = delivery_step(event)
+    assert full.confirmed && !full.advanced
+    assert (full.plan ?? plan.clone()).offset == 3
+    event.plan = full.plan.clone()
+    event.kind = "continuation"
+    event.offset = .Some(2)
+    assert !delivery_step(event).advanced
+    event.offset = .Some(3)
+    let more = delivery_step(event)
+    assert more.advanced && (more.plan ?? plan.clone()).offset == 6
+    event.plan = more.plan.clone()
+    assert !delivery_step(event).advanced
+    event.phase = "discard"
+    event.kind = "full"
+    assert delivery_step(event).plan.is_some()
+    event.plan = .Some(plan.clone())
+    assert delivery_step(event).plan.is_none()
+}

@@ -1,0 +1,29 @@
+namespace obsidian
+
+test "a lexical title and a current decision outrank an older body match" {
+    let hit = SearchSignal { kind: "decision", exact: true, age: .Some(10.0), rank: .Some(-2.0) }
+    let scored = score_hit(hit)
+    assert scored.score == 60.0
+    assert scored.weight == 6
+    hit.exact = false
+    hit.phrase = true
+    hit.age = .Some(365.0)
+    assert score_hit(hit).score == 18.0
+}
+
+test "a missing identifier cannot admit a single accidental token" {
+    let query = MatchQuery { anchors: [10,11], terms: [], topics: [0,1,2], latin: [0,1,2], names: [], automatic: false,
+        hits: [
+            MatchInput { hits: 1, visible: [10] },
+            MatchInput { hits: 3, visible: [10,0,1,2], title: [0,1,2], evidence: true },
+        ]
+    }
+    let values = specific_matches(query)
+    assert !values[0].keep
+    assert values[1].keep && values[1].title
+}
+
+test "sparse windows prefer word breaks without splitting multibyte characters" {
+    assert sparse_windows("abc defghi", 5) == ["abc ", "defgh", "i"]
+    assert sparse_windows("甲乙丙丁𠮷戊", 3) == ["甲乙丙", "丁𠮷戊"]
+}

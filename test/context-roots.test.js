@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import {
+  appendFileSync,
   readFileSync,
   realpathSync,
   existsSync,
@@ -1180,6 +1181,86 @@ function declareDesktopRoot(host, roots, session = host.session) {
   records[0] = JSON.stringify(first)
   writeFileSync(host.path, records.join('\n') + '\n')
 }
+
+test('Desktop accepts large instruction fields only after checking the rest of the host record', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'instructions')
+  mkdirSync(cwd)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const host = desktopSession(f, cwd)
+  const meta = host.next()
+  const read = () => client.call('mem_search', { query: 'Atlas' }, meta)
+  const original = readFileSync(host.path, 'utf8')
+  const extra = '"instructions":"' + 'x'.repeat(150 * 1024) + '",'
+  const large = original.replace('"thread_source":', extra + '"thread_source":')
+  for (const text of [
+    large,
+    original.replace('"disabled_plugin_ids":', extra + '"disabled_plugin_ids":'),
+  ]) {
+    writeFileSync(host.path, text)
+    assert.deepEqual(value(await read()).hits, [])
+    writeFileSync(
+      host.path,
+      text.replace('"disabled_plugin_ids":[]', '"disabled_plugin_ids":["dsh-obsidian-mem@test"]'),
+    )
+    assert.equal((await read()).isError, true)
+  }
+  writeFileSync(host.path, large.replace('"thread_source":"user"', '"thread_source":"subagent"'))
+  assert.equal((await read()).isError, true)
+})
+
+test('Desktop can verify a long turn after 65 MiB of tool data and detects its end', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'large-tool-run')
+  mkdirSync(cwd)
+  const host = desktopSession(f, cwd)
+  const meta = host.next()
+  const line = Buffer.from(
+    JSON.stringify({ type: 'response_item', payload: { output: 'x'.repeat(1024 * 1024) } }) + '\n',
+  )
+  for (let i = 0; i < 65; i++) appendFileSync(host.path, line)
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  const read = () => client.call('mem_search', { query: 'Atlas' }, meta)
+  assert.deepEqual(value(await read()).hits, [])
+  const turn_id = meta['x-codex-turn-metadata'].turn_id
+  appendFileSync(
+    host.path,
+    JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id } }) + '\n',
+  )
+  assert.equal((await read()).isError, true)
+  submit(f, cwd, host.session, 'Check this project', turn_id)
+  const next = desktopId()
+  const facts = { turn_id: next, root_turn_id: next }
+  for (const row of [
+    { type: 'event_msg', payload: { type: 'task_started', ...facts } },
+    { type: 'turn_context', payload: { ...facts, cwd } },
+  ])
+    appendFileSync(host.path, JSON.stringify(row) + '\n')
+  meta['x-codex-turn-metadata'].turn_id = next
+  assert.deepEqual(value(await read()).hits, [])
+  submit(f, f.peer, host.session, 'Check another project', turn_id)
+  assert.equal((await read()).isError, true)
+})
+
+test('an exact hook digest arriving during Desktop discovery can finish the first lookup', async (t) => {
+  const f = await world(t, { seed: false })
+  const cwd = join(f.home, 'late-proof')
+  mkdirSync(cwd)
+  mkdirSync(f.env.CODEX_HOME, { recursive: true, mode: 0o700 })
+  const client = await connect(f, { cwd, declared: false, clientInfo: nativeClient })
+  await unbound(client, 'cwd-unverified')
+  const meta = submit(f, cwd, desktopId(), 'An ordinary query', desktopId())
+  const dir = join(f.policy.dataRoot, 'codex-turns')
+  const path = join(dir, readdirSync(dir)[0])
+  renameSync(path, path + '.tmp')
+  const search = client.call('mem_search', { query: 'Atlas' }, meta)
+  const finish = setTimeout(() => renameSync(path + '.tmp', path), 40)
+  try {
+    assert.deepEqual(value(await search).hits, [])
+  } finally {
+    clearTimeout(finish)
+  }
+})
 
 test('an exact Desktop workspace root and registered project recover a missed prompt for note and log writes', async (t) => {
   const f = await world(t)

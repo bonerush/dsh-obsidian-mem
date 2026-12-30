@@ -100,6 +100,7 @@
   "scripts": {
     "test": "node scripts/run-tests.mjs",
     "blood:build": "node scripts/build-blood.mjs",
+    "blood:parity": "node scripts/check-blood-parity.mjs",
     "blood:check": "cd blood && blood check && blood test && blood lint && node ../scripts/build-blood.mjs --reproduce",
     "lint": "eslint .",
     "types": "tsc --noEmit",

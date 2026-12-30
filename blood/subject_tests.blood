@@ -1,0 +1,31 @@
+namespace obsidian
+
+test "a request to return to an earlier topic needs a unique grounded winner" {
+    let q = Reference { keys: [1], detail: [], long: [], records: [
+        Subject { path: 1, hash: 2, title: [1] },
+        Subject { path: 3, hash: 4, title: [2] },
+    ] }
+    assert resolve_subject(q) == .Some(0)
+    q.records[1].title = [1]
+    assert resolve_subject(q).is_none()
+    q.records[1].exact = true
+    assert resolve_subject(q) == .Some(1)
+}
+
+test "paraphrases require a verified source, separation and agreement" {
+    let q = Reference { keys: [10,11], detail: [], long: [], records: [
+        Subject { path: 1, hash: 2, title: [1] },
+    ], candidates: [
+        SourceMatch { path: 1, hash: 2, score: 0.65, verified: true },
+        SourceMatch { path: 3, hash: 4, score: 0.50, verified: true },
+    ] }
+    assert resolve_subject(q) == .Some(0)
+    q.candidates[0].verified = false
+    assert resolve_subject(q).is_none()
+    q.candidates[0].verified = true
+    q.candidates[1].score = 0.62
+    assert resolve_subject(q).is_none()
+    q.candidates[1].score = 0.50
+    q.candidates[1].rerank = .Some(0.85)
+    assert resolve_subject(q).is_none()
+}

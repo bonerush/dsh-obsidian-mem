@@ -59,6 +59,12 @@ In legacy mode respect the shared repository identity and `bindHint`.
 On a binding notice, ask once and wait before binding.
 Report corrupt or unsupported pointers and missing directories without
 trying to repair them.
+If the host cannot confirm the workspace (`cwd-unverified` or
+`turn-mismatch`), stop memory calls for that turn. Continue independent
+work. When the missing history matters, explain in the user’s language that
+the project folder could not be confirmed. Suggest reconnecting the memory
+server after an update or opening the project folder as the workspace root.
+Never guess a directory or substitute the vault path.
 
 Before binding, writing, reviewing proposals, failure recovery, working
 without tools or maintaining a vault, read the relevant sections of the

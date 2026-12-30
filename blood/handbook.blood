@@ -1,0 +1,105 @@
+namespace obsidian
+
+// V4 handbook lists use a different dialect from the section index. A fence
+// toggles on either marker. Only complete, same-line HTML comments disappear.
+priv fn handbook_lines(body: str) -> Vec<str> {
+    let lines = Vec.new<str>()
+    let inside = false
+    for raw in body.split("\n") {
+        let text = trimmed(raw)
+        if text.starts_with("```") || text.starts_with("~~~") {
+            inside = !inside
+            continue
+        }
+        if inside || text.is_empty() { continue }
+        let remaining: u64 = 0
+        let line = ""
+        while remaining < text.len() {
+            let start = text.find_from("<!--", remaining) ?? text.len()
+            if start == text.len() { break }
+            let end = text.find_from("-->", start + 4) ?? text.len()
+            if end == text.len() { break }
+            line.push(text[remaining..start])
+            remaining = end + 3
+        }
+        line.push(text[remaining..text.len()])
+        let clean = trimmed(line)
+        if !clean.is_empty() { lines.push(move clean) }
+    }
+    lines
+}
+
+priv fn balanced_links(text: str) -> bool {
+    std.text.count(text, "[[") == std.text.count(text, "]]")
+}
+
+priv fn bullet(line: str) -> bool {
+    line.len() > 1 && (line.starts_with("-") || line.starts_with("+") || line.starts_with("*")) &&
+        space(std.text.decode_char(line, 1).c)
+}
+
+priv fn title_unit(h: Heading) -> str {
+    let indent = std.text.repeat("  ", h.level - 2)
+    "$indent- ${h.text}"
+}
+
+priv fn directory_label(line: str) -> Option<str> {
+    if !line.starts_with("[[") || !line.ends_with("]]") { return .None }
+    let inner = line[2..line.len() - 2]
+    let at = inner.find("|") ?? inner.len()
+    if at <= 6 || at + 1 >= inner.len() || inner.contains("]") || !inner[0..at].ends_with("/index") { return .None }
+    .Some(trimmed(inner[at + 1..inner.len()]))
+}
+
+priv fn pop_header(mut units: Vec<str>, name: str) {
+    if !units.is_empty() && units[units.len() - 1] == name { let _ = units.pop() ?? "" }
+}
+
+priv fn flush_directories(mut units: Vec<str>, mut names: Vec<str>) {
+    if names.is_empty() { return }
+    pop_header(mut units, "- 目录")
+    let labels = std.text.join(names, " · ")
+    units.push("- 目录：$labels")
+    names.clear()
+}
+
+priv fn handbook_outline(body: str) -> Vec<str> {
+    let units = Vec.new<str>()
+    let names = Vec.new<str>()
+    for line in handbook_lines(body) {
+        if parse_heading(line) is .Some(h) {
+            flush_directories(mut units, mut names)
+            if h.level >= 2 { units.push(title_unit(h)) }
+        } else if line.contains("[[") && balanced_links(line) {
+            let clean = if bullet(line) { trimmed(line[1..line.len()]) } else { line.clone() }
+            if directory_label(clean) is .Some(label) { names.push(label.clone()) }
+            else {
+                flush_directories(mut units, mut names)
+                units.push("- $clean")
+            }
+        }
+    }
+    flush_directories(mut units, mut names)
+    pop_header(mut units, "- 条目")
+    units
+}
+
+priv fn handbook_preferences(body: str) -> Vec<str> {
+    let heading = ""
+    let units = Vec.new<str>()
+    for line in handbook_lines(body) {
+        if parse_heading(line) is .Some(h) {
+            if h.level >= 2 { heading = title_unit(h) }
+        } else if bullet(line) {
+            let item = trimmed(line[1..line.len()])
+            if item.is_empty() || item.contains("\r") || item.contains("\u{2028}") || item.contains("\u{2029}") { continue }
+            if item.contains("[[") && !balanced_links(item) { continue }
+            if !heading.is_empty() {
+                units.push(move heading)
+                heading = ""
+            }
+            units.push("- $item")
+        }
+    }
+    units
+}

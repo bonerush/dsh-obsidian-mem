@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+// Optional differential test for a checkout with the original V4 in its
+// history. The reference is immutable. Never import a moving branch, a user
+// supplied checkout or an installed plugin. Ordinary CI also works shallow.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const base = '803c4018aa4c8a38d736da5f44132ecbd7b8eec9'
+const root = resolve(import.meta.dirname, '..')
+const git = (...args) =>
+  execFileSync('git', ['--no-replace-objects', ...args], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
+const ui = [
+  'lib/client.js',
+  'lib/memory-*.js',
+  'lib/graph-renderer.js',
+  'lib/graph-worker.js',
+  'lib/graph-palette.js',
+  'lib/graph-settings.js',
+  'lib/graph-recall.js',
+  'lib/graph-links.js',
+  'lib/locale.js',
+  'lib/panel-copy.js',
+  'client/graph-worker.js',
+  'adapters/panel-shell.mjs',
+  'adapters/panel.css',
+  'codex/panel-browser.mjs',
+]
+const modules = [
+  'graph-ppr',
+  'hybrid-search',
+  'retrieval-rank',
+  'routing',
+  'recall-policy',
+  'recall-resolve',
+  'recall-evidence',
+  'context-rank',
+  'search',
+  'brief-text',
+  'markdown-sections',
+  'hot-delivery',
+  'convention-rotation',
+  'session-planner',
+  'hot-archive',
+]
+async function load(directory) {
+  const result = {}
+  for (const file of modules)
+    Object.assign(result, await import(pathToFileURL(join(directory, 'lib', file + '.js'))))
+  return result
+}
+
+let count = 0
+function suite(original, trial) {
+  let seed = 617919
+  const sample = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const integer = (n) => Math.floor(n * sample())
+  const pick = (values) => values[integer(values.length)]
+  const list = (n, fn) => Array.from({ length: n }, (_, i) => fn(i))
+  function compare(name, ...args) {
+    const copies = structuredClone(args)
+    const before = original[name](...args)
+    const after = trial[name](...copies)
+    assert.deepEqual(after, before, name + ' result at case ' + count)
+    // Scoring can mark a full-text hit as title evidence, a caller-visible
+    // side effect that a comparison of the returned subset alone can miss.
+    assert.deepEqual(copies, args, name + ' input at case ' + count)
+    count++
+    return before
+  }
+  const flags = ['tools', 'guide', 'skill', 'startup', 'prompt', 'disabled', 'refused']
+  for (const host of ['codex', 'antigravity', 'dsh'])
+    for (const model of ['gpt-6.3-astra', 'other'])
+      for (const capable of [undefined, false, true])
+        for (const override of [undefined, 'automatic', 'assisted', 'autonomous'])
+          for (let mask = 0; mask < 2 ** flags.length; mask++) {
+            const facts = { host, model, capable, override }
+            flags.forEach((name, i) => {
+              facts[name] = !!(mask & (1 << i))
+            })
+            compare('chooseRecall', facts)
+          }
+
+  const words = [
+    '发布',
+    '天气',
+    '明天',
+    '首选',
+    '条目',
+    '目录',
+    '检查',
+    'Atlas',
+    'RFC',
+    'API',
+    'guide',
+    'workspace',
+    'code',
+    'VPN',
+    'next step',
+    '进度',
+    'todo',
+    '𠮷',
+    '🧭',
+    '﨑',
+  ]
+  const phrase = () => list(integer(6) + 1, () => pick(words)).join(pick([' ', ' ', '', '-', '\t']))
+  const markdown = [
+    '# Header',
+    '## 目录',
+    '## 条目',
+    '### 日程',
+    '[[]]',
+    '- [[folder/index|Home]]',
+    '- incomplete [[',
+    '- title',
+    '<!-- hidden -->',
+    '<!--',
+    '--> ## Head',
+    '~~~',
+    '```log',
+    '```',
+    '%%',
+    '\uFEFF',
+    '𠮷'.repeat(550),
+  ]
+  const vector = () => list(8, () => sample() - 0.5)
+  const archivePath = 'Projects/test/Docs/archive.md'
+  for (let n = 0; n < 250; n++) {
+    const query = phrase()
+    const paths = list(2 + integer(20), (i) => 'Projects/test/Docs/' + phrase() + i + '.md')
+    const hits = paths.map((path, i) => ({
+      path,
+      title: pick([query, phrase(), 'Atlas API']),
+      snippet: phrase() + ' ' + phrase(),
+      hash: String(i),
+      status: pick(['active', 'accepted', 'active', 'superseded']),
+      type: pick(['decision', 'gotcha', 'doc']),
+      projectId: 'test',
+      signals: {
+        semanticScore: pick([sample(), 0.55, 0.65, 0.92, undefined]),
+        rerankScore: sample(),
+        hybridRank: i + 1,
+        tokenHits: integer(9),
+        verifiedSource: !!integer(2),
+        context: 'here',
+        titleExact: sample() < 0.1,
+        titleContains: sample() < 0.05,
+        phraseContains: sample() < 0.14,
+        evidence: { digest: pick(['one', 'two']) },
+      },
+    }))
+    const lexicalTop = compare('specificMatches', hits, query, !!integer(2))
+    compare('weakLeadOf', hits)
+    compare(
+      'selectEvidence',
+      hits,
+      6,
+      { plain: query, anchor: query, detail: true, prior: !!integer(2) },
+      pick(paths),
+    )
+    compare(
+      'resolveSubject',
+      { label: pick(hits).title, question: query, quoting: !!integer(2) },
+      hits.map((hit, i) => ({ hit, topic: i })),
+      hits,
+    )
+    compare('rankExcerpts', hits, query)
+    const nodes = hits.map(({ path, status }, i) => ({ path, status, nodeId: String(i) }))
+    const links = paths.map(() => ({ srcId: pick(nodes).nodeId, targetId: pick(nodes).nodeId }))
+    const tags = nodes.map(({ nodeId }) => ({ noteId: nodeId, tag: 't' + integer(4) }))
+    const denseTop = paths
+      .map((path) => ({ path, score: sample() }))
+      .sort((a, b) => b.score - a.score)
+    const pprTop = compare('personalizedPageRank', {
+      snapshot: { nodes, links, tags },
+      lexicalTop,
+      denseTop,
+      includeHistory: !!integer(2),
+    })
+    compare('fuseHybridChannels', {
+      lexicalTop,
+      denseTop,
+      pprTop,
+      rerankTop: paths.map((id) => ({ id, score: sample() })),
+    })
+    compare('hybridSearch', { lexicalTop, denseTop, limit: 6 })
+    compare(
+      'cosineMaxChunkTopK',
+      vector(),
+      new Map(paths.map((p) => [p, vector()])),
+      new Map(paths.map((p) => [p, [{ sectionId: p, vector: vector() }]])),
+    )
+    compare('reciprocalRankFusion', [paths, [...paths].reverse(), lexicalTop.map((h) => h.path)])
+    compare('rankSparse', { query, records: paths.map((key) => ({ key, text: phrase() })) })
+    const body = list(12, () => pick([...markdown, phrase()])).join(n % 2 ? '\r\n' : '\n')
+    compare('chunkNoteText', body, 1 + integer(65))
+    compare('extractMarkdownSections', body)
+    compare('chunkNoteSections', { title: query, body, tags: ['test', 'test', 'project/a'] })
+    compare('preferenceUnits', body)
+    compare('outlineUnits', body)
+    const binding = {
+      kind: 'bound',
+      relativeDir: 'Projects/test',
+      atRoot: !!integer(2),
+      areaId: 'a',
+    }
+    compare('routeNote', binding, pick(original.MEMORY_TYPES), query, {
+      today: '2026-12-30',
+      adrNumber: n + 1,
+      id: 'doc-00000000-0000-4000-8000-000000000000',
+    })
+    const units = compare(
+      'prepareHotUnits',
+      paths.map((path, i) => ({ id: 'hot-' + i, section: pick(['强约束', '进行中']), text: path })),
+    )
+    const turn = integer(8),
+      offset = integer(units.length + 2)
+    compare('rotateConventions', {
+      units: paths,
+      anchorHash: original.conventionUnitHash(pick(paths)),
+      limit: integer(6) + 1,
+    })
+    compare('packContinuation', { units, offset, budget: integer(500), overheadChars: integer(75) })
+    compare('continuationFor', {
+      candidates: units.length,
+      offset,
+      attempts: integer(4),
+      turn,
+      lastTurn: integer(8),
+    })
+    const text =
+      '## 已完成\n' +
+      paths
+        .map(
+          (p, i) =>
+            '- [hot-00000000-0000-4000-8000-' + String(i).padStart(12, '0') + '] ' + p + '\n',
+        )
+        .join('')
+    compare('planArchive', text, {
+      archivePath,
+      trigger: integer(text.length),
+      sections: ['已完成'],
+    })
+    const state = {
+      sentFull: true,
+      sentHotHashes: paths,
+      heldTruncatedHashes: [],
+      lastHotHash: pick(paths),
+    }
+    compare('applyBriefSnapshot', state, {
+      kind: pick(['full', 'delta']),
+      complete: !!integer(2),
+      hotHash: pick(paths),
+      hotItems: units,
+      text,
+    })
+  }
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'obsidian-v4-'))
+try {
+  git('diff', '--exit-code', '--name-only', base, '--', ...ui)
+  const source = git('archive', '--format=tar', base, '--', 'package.json', 'lib')
+  execFileSync('tar', ['-xf', '-', '-C', dir], { input: source })
+  symlinkSync(
+    join(root, 'node_modules'),
+    join(dir, 'node_modules'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
+  Object.assign(process.env, {
+    HOME: dir,
+    USERPROFILE: dir,
+    DSH_HOME: join(dir, 'dsh'),
+    CODEX_HOME: join(dir, 'codex'),
+    OBSIDIAN_MEM_VAULT: join(dir, 'vault'),
+  })
+  suite(await load(dir), await load(root))
+  console.log(
+    'V4 ' +
+      base.slice(0, 7) +
+      ' · ' +
+      count +
+      ' matching results and inputs · panel sources unchanged',
+  )
+} finally {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+}

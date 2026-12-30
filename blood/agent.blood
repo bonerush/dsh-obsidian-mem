@@ -18,6 +18,7 @@ priv struct Candidate {
     assertion: str
     status: str
     enabled: bool
+    preferences: bool = true
     safe: bool
     create_only: bool
     local: bool
@@ -25,5 +26,6 @@ priv struct Candidate {
 
 priv fn admission(candidate: Candidate) -> str {
     if !candidate.enabled || !candidate.safe || !candidate.create_only || !candidate.local { return "" }
+    if candidate.kind == "convention" && !candidate.preferences { return "" }
     agent_status(candidate.kind, candidate.assertion, candidate.status)
 }

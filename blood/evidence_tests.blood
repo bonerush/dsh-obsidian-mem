@@ -1,0 +1,43 @@
+namespace obsidian
+
+test "the host decision excludes refused turns and respects manual recall limits" {
+    let prefs = RecallPreferences { host: "codex", model: "gpt-6.3-astra" }
+    assert recall_route(prefs).mode == "autonomous"
+    prefs.refused = true
+    assert recall_route(prefs).mode == "suppressed"
+    prefs.refused = false
+    prefs.host = "other"
+    assert recall_route(prefs).mode == "automatic"
+    prefs.override = "assisted"
+    prefs.prompt = false
+    assert !recall_route(prefs).brief
+}
+
+test "evidence groups duplicates and turns conflicts into navigation only" {
+    let rows = [
+        Evidence { subject: 0, digest: 10 },
+        Evidence { subject: 0, digest: 10, named: true },
+        Evidence { subject: 0, digest: 11 },
+        Evidence { subject: 1, digest: 12, useful: true },
+    ]
+    let selected = select_evidence(rows)
+    assert selected.len() == 3
+    assert selected[0].index == 1
+    assert selected[0].navigation
+    assert selected[1].index == 3
+    assert !selected[1].navigation
+    assert selected[2].index == 2
+    assert selected[2].deferred
+}
+
+test "a near tie is too weak without token or re-ranker agreement" {
+    let options = [
+        Semantic { score: .Some(0.62), rerank: .Some(0.7) },
+        Semantic { score: .Some(0.61), rerank: .Some(0.6) },
+    ]
+    assert weak_lead(options).is_none()
+    options[0].score = .Some(0.80)
+    assert weak_lead(options) == .Some(0)
+    options[1].rerank = .Some(1.0)
+    assert weak_lead(options).is_none()
+}
