@@ -9,12 +9,7 @@ import {
   writeGraphSettings,
 } from '../lib/graph-settings.js'
 
-/**
- * The panel's built-in controls, as `lib/client.js` seeds them. The colour groups
- * are that bundle's `TYPE_GROUPS` defaults (pinned against the rendered panel in
- * `test/panel-client.test.js`); this module never invents them, it only carries a
- * caller's defaults through.
- */
+// Version 2 persisted these five groups automatically on every visit.
 const presetGroups = () => [
   { query: '[type:decision]', color: '#7b8ea6' },
   { query: '[type:convention]', color: '#8ba084' },
@@ -25,8 +20,8 @@ const presetGroups = () => [
 const defaults = () => ({
   scope: 'all',
   filter: { search: '', tags: false, attachments: false, existing: false, orphans: true },
-  groups: presetGroups(),
-  display: { arrows: false, text: 0, size: 1, width: 1, label: 0.85 },
+  groups: [],
+  display: { arrows: false, text: 0, size: 1, width: 1, label: 1 },
   forces: { center: 0.5, repel: 10, link: 1, distance: 250 },
 })
 
@@ -119,8 +114,8 @@ test('a hand-edited record falls back field by field, not as a whole', () => {
   assert.equal(read.forces.repel, 10)
   assert.deepEqual(
     read.groups,
-    presetGroups(),
-    'a record that is not a list of groups falls back to the built-in colours',
+    [],
+    'a record that is not a list of groups falls back to the neutral palette',
   )
 })
 
@@ -139,25 +134,45 @@ test('an unreadable or foreign record is a fresh panel', () => {
   assert.doesNotThrow(() => writeGraphSettings(defaults(), defaults(), null))
 })
 
-test('the previous record version is dropped so the new default groups appear', () => {
-  // Version 1 shipped before the graph coloured memory types: its own empty `groups`
-  // list would keep the new defaults hidden, and an empty list is also what a user
-  // who deleted every group leaves, so the two cannot be told apart. The whole old
-  // record is ignored once; the next write stores the current version.
-  const previous = storage({
-    [GRAPH_SETTINGS_KEY]: JSON.stringify({
-      version: GRAPH_SETTINGS_VERSION - 1,
+test('migrate automatic V2 appearance once without resetting scope, forces or edited groups', () => {
+  const load = (groups, label) => {
+    const value = {
+      ...defaults(),
+      version: 2,
       scope: 'project',
-      groups: [],
-      display: { arrows: true },
-      forces: { repel: 2 },
-    }),
-  })
-  assert.deepEqual(readGraphSettings(defaults(), previous), defaults())
-  writeGraphSettings(readGraphSettings(defaults(), previous), defaults(), previous)
-  const saved = JSON.parse(previous.map.get(GRAPH_SETTINGS_KEY))
-  assert.equal(saved.version, GRAPH_SETTINGS_VERSION, 'the next write upgrades the record')
-  assert.deepEqual(saved.groups, presetGroups())
+      groups,
+      display: { label, arrows: true },
+      forces: { repel: 8 },
+      filter: { search: 'tag:local' },
+    }
+    const store = storage({ [GRAPH_SETTINGS_KEY]: JSON.stringify(value) })
+    const options = { ...defaults(), legacyGroups: presetGroups() }
+    const settings = readGraphSettings(options, store)
+    assert.equal(settings.scope, 'project')
+    assert.equal(settings.display.arrows, true)
+    assert.equal(settings.filter.search, 'tag:local')
+    assert.equal(settings.forces.repel, 8)
+    assert.equal(store.map.get(GRAPH_SETTINGS_KEY), JSON.stringify(value))
+    return settings
+  }
+  const migrated = load(presetGroups(), 0.85)
+  assert.deepEqual(migrated.groups, [])
+  assert.equal(migrated.display.label, 1)
+  assert.equal(load(presetGroups(), 1.3).display.label, 1.3)
+  const edited = presetGroups()
+  edited[0].color = '#112233'
+  assert.deepEqual(load(edited, 0.85).groups, edited)
+  assert.equal(load(edited, 0.85).display.label, 0.85)
+  assert.equal(load([], 0.77).display.label, 0.77)
+  const store = storage()
+  const settings = { ...defaults(), groups: presetGroups() }
+  const options = { ...defaults(), legacyGroups: presetGroups() }
+  writeGraphSettings(settings, options, store)
+  assert.deepEqual(
+    readGraphSettings(options, store),
+    settings,
+    'a deliberate choice of the old colors persists',
+  )
 })
 
 test('deleting every colour group stays deleted on the next read', () => {

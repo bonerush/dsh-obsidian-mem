@@ -2,7 +2,7 @@
 
 > Long-term project memory as plain Markdown in an Obsidian vault: readable by people, diffable by git, readable by any tool. The AI is only one adapter that writes and maintains it.
 
-`4.1.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
+`4.2.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
 
 **New in 4.0** Keep one vault across folders without adding a pointer to each one. [Enable unified memory](#unified-memory-preview) once per vault. Existing project pointers keep working. Cross-project history stays off until you confirm it separately.
 
@@ -141,7 +141,9 @@ Open **Memory** to check the current folder, search original notes and inspect t
 
 Project mode retains project totals, a 371-day heatmap, activity and composition charts, tags and a timeline. Focus the heatmap and use arrow keys, Home or End, or tap a day. Health still requires preview and confirmation to requeue, compact the hot layer, publish a digest, or approve or reject a proposal. A manually typed search in an unbound project can still fall back to all projects.
 
-The graph uses the same tabs and search field as the other views and retains the D3 layout and group colors modeled on Obsidian 1.14.4. In unified mode it checks up to 200 recent candidates. It shows links between visible notes and verified links from project and directory indexes. Directory nodes use generic names. Hidden targets stay out of the graph. A note with no verified links can still stand alone.
+The graph shares the panel’s tabs and search field. Its neutral nodes, thin links, focus colors and initial zoom follow [Obsidian’s Graph view](https://obsidian.md/help/plugins/graph), checked against desktop 1.16.2. Drag to pan, use the arrow keys with optional Shift, zoom with the wheel or `+` and `-`, and double-click or press `0` to fit the graph. Open **Color groups → Color by memory type** to restore the five editable colors when the group list is empty. Existing custom groups are preserved.
+
+The graph uses D3 for layout and Canvas 2D for drawing. The controls start collapsed to icons in narrow sidebars. In unified mode it checks up to 200 recent candidates. It shows links between visible notes and verified links from project and directory indexes. Directory nodes use generic names. Hidden targets stay out of the graph. A note with no verified links can still stand alone.
 
 ### Evolution: every round driven by measurement
 
@@ -157,7 +159,7 @@ The revert removed only the visualization (`lib/semantic-map.js`, `lib/recall-tr
 
 ### Screenshots
 
-The overview and graph show a DSH sidebar with a temporary sample vault. The standalone panel uses the same components. Health shows update-date coverage in dark mode.
+The overview shows a DSH sidebar with a temporary sample vault. The graph shows the shared panel with illustrative notes. The standalone panel uses the same components. Health shows update-date coverage in dark mode.
 
 ![Unified overview with type and source filters](assets/memory-overview-en.png)
 
@@ -172,7 +174,7 @@ The overview and graph show a DSH sidebar with a temporary sample vault. The sta
 
 ![Memory scope and hook preferences](assets/memory-settings-en.png)
 
-![Visible notes and verified directory links in the DSH sidebar](assets/memory-graph-en.png)
+![Example graph with a highlighted note and its neighbors](assets/memory-graph-en.png)
 
 </details>
 

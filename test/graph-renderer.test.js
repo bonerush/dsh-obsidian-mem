@@ -14,13 +14,19 @@ const LIGHT_SLOTS = {
   'color-fill-unresolved': { color: 'rgb(171, 171, 171)', opacity: '0.5' },
   'color-arrow': { color: 'rgb(34, 34, 34)', opacity: '0.5' },
   'color-circle': { color: 'rgb(138, 92, 245)', opacity: '1' },
-  'color-line': { color: 'rgb(212, 212, 212)', opacity: '1' },
+  'color-line': { color: 'rgb(218, 218, 218)', opacity: '1' },
   'color-text': { color: 'rgb(34, 34, 34)', opacity: '1' },
-  'color-fill-highlight': { color: 'rgb(138, 92, 245)', opacity: '1' },
-  'color-line-highlight': { color: 'rgb(138, 92, 245)', opacity: '1' },
+  'color-fill-highlight': { color: 'rgb(152, 115, 247)', opacity: '1' },
+  'color-line-highlight': { color: 'rgb(152, 115, 247)', opacity: '1' },
 }
 const DARK_SLOTS = {
   ...LIGHT_SLOTS,
+  'color-fill-focused': { color: 'rgb(166, 138, 249)', opacity: '1' },
+  'color-fill-tag': { color: 'rgb(68, 207, 110)', opacity: '1' },
+  'color-fill-attachment': { color: 'rgb(224, 222, 113)', opacity: '1' },
+  'color-circle': { color: 'rgb(166, 138, 249)', opacity: '1' },
+  'color-fill-highlight': { color: 'rgb(138, 92, 245)', opacity: '1' },
+  'color-line-highlight': { color: 'rgb(138, 92, 245)', opacity: '1' },
   'color-fill': { color: 'rgb(179, 179, 179)', opacity: '1' },
   'color-fill-unresolved': { color: 'rgb(102, 102, 102)', opacity: '0.5' },
   'color-arrow': { color: 'rgb(218, 218, 218)', opacity: '0.5' },
@@ -43,9 +49,14 @@ function surface(options = {}) {
     addEventListener: (_name, callback) => motion.listeners.add(callback),
     removeEventListener: (_name, callback) => motion.listeners.delete(callback),
   }
+  const scheme = {
+    listeners: new Set(),
+    addEventListener: (_name, callback) => scheme.listeners.add(callback),
+    removeEventListener: (_name, callback) => scheme.listeners.delete(callback),
+  }
   const view = {
-    matchMedia: () => motion,
-    devicePixelRatio: 2,
+    matchMedia: (query) => (query.includes('reduced-motion') ? motion : scheme),
+    devicePixelRatio: options.ratio ?? 1,
     requestAnimationFrame(callback) {
       frames.set(++sequence, callback)
       return sequence
@@ -114,7 +125,12 @@ function surface(options = {}) {
       this.attributes[name] = String(value)
     },
   })
+  const documentEvents = new Map()
   const document = {
+    addEventListener: (key, f) => documentEvents.set(key, f),
+    removeEventListener: (key, f) => {
+      if (f === documentEvents.get(key)) documentEvents.delete(key)
+    },
     defaultView: view,
     documentElement: host,
     body: host,
@@ -249,6 +265,8 @@ function surface(options = {}) {
       for (const observer of theme.observers) observer.callback()
     },
     contexts,
+    documentEvents,
+    visibility: () => documentEvents.get('visibilitychange')?.(),
     frames,
     events,
     workers,
@@ -263,6 +281,7 @@ function surface(options = {}) {
       step()
     },
     motion,
+    scheme,
     setReduced(matches) {
       motion.matches = matches
       for (const callback of motion.listeners) callback()
@@ -273,7 +292,7 @@ function surface(options = {}) {
 }
 
 test('sidebar resize keeps the last graph until the replacement frame is drawn', () => {
-  const s = surface()
+  const s = surface({ ratio: 2 })
   s.renderer.update(s.model([s.node('one')]))
   s.emit(['one'], [0, 0])
   s.wheel(0)
@@ -359,11 +378,9 @@ test('graph labels keep Obsidian filename text, font stack and natural glyph wid
   assert.equal(calls[0].args.length, 3, 'text must never be squeezed with fillText(maxWidth)')
   assert.ok(s.contexts.some((context) => context.font.includes('"Microsoft YaHei Light"')))
   assert.ok(s.contexts.some((context) => context.font.includes('"Inter"')))
-  // app.js uses `14 + getSize() / 4`; this panel defaults to the user's 85%.
-  // A degree-0 node has getSize() 8, so its base font is 13.6px.
   assert.ok(
-    s.contexts.some((context) => / 13[.]6px /u.test(context.font)),
-    'a degree-0 node rasterizes at 13.6px: 85% of the original 14 + 8 / 4',
+    s.contexts.some((context) => / 16px /u.test(context.font)),
+    'a degree-0 node rasterizes at the native 14 + 8 / 4',
   )
   s.renderer.destroy()
 })
@@ -386,7 +403,7 @@ test('word wrapping preserves whole words at the original 300px base width', () 
 })
 
 test('zoom retains enough label pixels and reuses them within a resolution tier', () => {
-  const s = surface()
+  const s = surface({ ratio: 2 })
   s.renderer.update(s.model([s.node('one')]))
   s.emit(['one'], [0, 0])
   s.wheel(0)
@@ -397,8 +414,8 @@ test('zoom retains enough label pixels and reuses them within a resolution tier'
   const draws = s.contexts[0].calls.slice(mark).filter((call) => call.name === 'drawImage')
   assert.ok(draws.length > 10)
   for (const { args } of draws) {
-    assert.ok(args[0].width >= args[3] * 2, 'label width covers the displayed device pixels')
-    assert.ok(args[0].height >= args[4] * 2, 'label height covers the displayed device pixels')
+    assert.ok(args[0].width >= args[3], 'label width covers the displayed device pixels')
+    assert.ok(args[0].height >= args[4], 'label height covers the displayed device pixels')
   }
   const count = s.textCalls().length
   assert.ok(count <= 3, 'zoom raises resolution in bounded tiers, not every animation frame')
@@ -409,27 +426,45 @@ test('zoom retains enough label pixels and reuses them within a resolution tier'
   s.renderer.destroy()
 })
 
-test('moving to a denser screen refreshes cached labels without changing their CSS size', () => {
+test('a Retina graph uses native device pixels for geometry, focus, panning and zoom anchors', () => {
   const s = surface()
   s.renderer.update(s.model([s.node('one')]))
-  s.emit(['one'], [0, 0])
+  s.emit(['one'], [180, 80])
   s.wheel(0)
   s.step()
-  const drawn = () => s.contexts[0].calls.filter((call) => call.name === 'drawImage').at(-1).args
-  const original = drawn()
-  s.canvas.ownerDocument.defaultView.devicePixelRatio = 3
+  const calls = s.contexts[0].calls
+  const last = (name) => calls.filter((c) => c.name === name).at(-1)
+  assert.deepEqual(last('arc').args.slice(0, 3), [580, 430, 8])
+  const titleWidth = last('drawImage').args[3]
+  s.canvas.ownerDocument.defaultView.devicePixelRatio = 2
   s.resize()
   s.step()
-  const refreshed = drawn()
-  assert.ok(refreshed[0].width >= refreshed[3] * 3, 'width covers the denser screen')
-  assert.ok(refreshed[0].height >= refreshed[4] * 3, 'height covers the denser screen')
-  assert.equal(refreshed[3], original[3])
-  assert.equal(refreshed[4], original[4])
+  assert.deepEqual(last('setTransform').args, [1, 0, 0, 1, 0, 0])
+  assert.deepEqual([s.canvas.width, s.canvas.height], [1600, 1400])
+  assert.deepEqual(last('arc').args.slice(0, 3), [980, 780, 8])
+  assert.equal(last('drawImage').args[3], titleWidth)
+  s.events.get('pointermove')({ clientX: 490, clientY: 390 })
+  assert.equal(s.canvas.title, 'one')
+  s.events.get('wheel')({
+    deltaY: -120,
+    deltaMode: 0,
+    clientX: 490,
+    clientY: 390,
+    preventDefault() {},
+  })
+  for (let i = 0; i < 40; i++) s.step()
+  const [x, y] = last('arc').args
+  assert.ok(Math.abs(x - 980) < 0.01 && Math.abs(y - 780) < 0.01)
+  s.events.get('pointerdown')({ button: 0, clientX: 490, clientY: 390, pointerId: 1 })
+  s.events.get('pointermove')({ clientX: 505, clientY: 390 })
+  const { forceNode } = s.workers[0].lastMessage
+  assert.equal(forceNode.id, 'one')
+  assert.ok(Math.abs(forceNode.x - 200) < 0.25)
   s.renderer.destroy()
 })
 
 test('labels stay visible when sharper replacements exceed one frame of work', () => {
-  const s = surface()
+  const s = surface({ ratio: 2 })
   const ids = Array.from({ length: 60 }, (_, i) => 'node-' + i)
   s.renderer.update(s.model(ids.map((id) => s.node(id))))
   s.emit(
@@ -441,11 +476,11 @@ test('labels stay visible when sharper replacements exceed one frame of work', (
   s.step()
   const calls = s.contexts[0].calls
   const mark = calls.length
-  s.wheel(-120)
-  s.step()
+  s.wheel(-1600)
+  for (let i = 0; i < 4; i++) s.step()
   assert.equal(
     calls.slice(mark).filter((call) => call.name === 'drawImage').length,
-    ids.length,
+    ids.length * 4,
     'existing labels stay visible while the 50-label raster budget is exhausted',
   )
   s.step()
@@ -708,7 +743,7 @@ test('the title-size setting scales the label raster', () => {
   // A degree-0 node has getSize() 8, so the original raster is 16px and this is 19.2px.
   assert.ok(
     s.contexts.some((context) => / 19[.]2px /u.test(context.font)),
-    'the slider factor overrides the 0.85 default and reaches the raster',
+    'the slider factor overrides the native size and reaches the raster',
   )
   s.renderer.destroy()
 })
@@ -860,8 +895,10 @@ test('reduced motion has static recall geometry and removes its preference liste
   )
   assert.equal(calls.filter((call) => call.name === 'createLinearGradient').length, 0)
   assert.equal(s.motion.listeners.size, 1)
+  assert.equal(s.scheme.listeners.size, 1)
   s.renderer.destroy()
   assert.equal(s.motion.listeners.size, 0)
+  assert.equal(s.scheme.listeners.size, 0)
 })
 
 test('the viewport skips offscreen labels and geometry during zoom', () => {
@@ -954,5 +991,128 @@ test('a node drag speaks the app.js force protocol: alpha .3 with alphaTarget .3
   const releaseMessage = s.workers[0].lastMessage
   assert.deepEqual(releaseMessage.forceNode, { id: 'one', x: null, y: null })
   assert.equal(releaseMessage.alphaTarget, 0)
+  s.renderer.destroy()
+})
+
+test('a settled graph presents a new pan or layout frame once and then waits', () => {
+  const s = surface()
+  s.renderer.update(s.model([s.node('file')]))
+  s.emit(['file'], [0, 0])
+  s.wheel(0)
+  for (let i = 0; i < 100; i++) s.step()
+  s.emit(['file'], [10, 20])
+  assert.equal(s.frames.size, 1)
+  s.step()
+  assert.equal(s.frames.size, 0)
+  s.events.get('pointerdown')({ button: 0, clientX: 15, clientY: 25, pointerId: 1 })
+  s.events.get('pointermove')({ clientX: 30, clientY: 50 })
+  s.events.get('pointerup')()
+  s.step()
+  assert.equal(s.frames.size, 0, 'panning must not leave a repeating frame')
+  const arc = s.contexts[0].calls.filter((c) => c.name === 'arc').at(-1)
+  assert.deepEqual(arc.args.slice(0, 2), [425, 395])
+  s.renderer.destroy()
+})
+
+test('dense, coincident labels never create hundreds of hidden bitmaps or keep the renderer alive', () => {
+  const s = surface()
+  const ids = Array.from({ length: 320 }, (_, i) => 'note-' + i)
+  s.renderer.update(s.model(ids.map((id) => s.node(id))))
+  s.emit(
+    ids,
+    ids.flatMap(() => [0, 0]),
+  )
+  s.wheel(0)
+  for (let i = 0; i < 80; i++) {
+    s.step()
+    s.contexts[0].calls.length = 0
+  }
+  assert.deepEqual(
+    s.textCalls().map((c) => c.args[0]),
+    ['note-0'],
+  )
+  assert.equal(s.frames.size, 0)
+  const moved = ids.flatMap((_, i) => (i === 1 ? [200, 0] : [0, 0]))
+  s.emit(ids, moved)
+  s.step()
+  assert.deepEqual(
+    s.textCalls().map((c) => c.args[0]),
+    ['note-0', 'note-1'],
+  )
+  assert.equal(s.contexts[0].calls.filter((c) => c.name === 'drawImage').length, 2)
+  s.renderer.destroy()
+})
+
+test('compact layout frames use the worker key order and cannot leak across a graph change', () => {
+  const s = surface()
+  const worker = s.workers[0]
+  const send = (generation, xy) =>
+    worker.onmessage({ data: { generation, buffer: new Float32Array(xy).buffer } })
+  s.renderer.update(s.model([s.node('9'), s.node('2'), s.node('__proto__')]))
+  const notice = worker.lastMessage
+  assert.ok(Number.isSafeInteger(notice.generation))
+  assert.deepEqual(Object.keys(notice.nodes), ['2', '9', '__proto__'])
+  send(notice.generation, [50, 0, 80, 10, 25, 75])
+  s.wheel(0)
+  s.step()
+  const arcs = () =>
+    s.contexts[0].calls.filter((c) => c.name === 'arc').map((c) => c.args.slice(0, 2))
+  assert.deepEqual(arcs(), [
+    [480, 360],
+    [450, 350],
+    [425, 425],
+  ])
+  s.contexts[0].calls.length = 0
+  s.renderer.update(s.model([s.node('2')]))
+  send(worker.lastMessage.generation, [18, 2])
+  send(notice.generation, [101, 0, 60, 20, 52, 15])
+  send(worker.lastMessage.generation, [80])
+  s.step()
+  assert.deepEqual(arcs(), [[418, 352]])
+  s.renderer.destroy()
+})
+
+test('a hidden page pauses layout and drawing until visible and disposes its observer', () => {
+  const s = surface()
+  s.renderer.update(s.model([s.node('one')]))
+  const doc = s.canvas.ownerDocument
+  doc.hidden = true
+  s.visibility()
+  assert.equal(s.workers[0].lastMessage.paused, true)
+  assert.equal(s.frames.size, 0)
+  s.emit(['one'], [18, 2])
+  s.resize()
+  assert.equal(s.frames.size, 0)
+  doc.hidden = false
+  s.visibility()
+  assert.equal(s.workers[0].lastMessage.paused, false)
+  assert.equal(s.frames.size, 1)
+  s.step()
+  assert.equal(s.contexts[0].calls.filter((c) => c.name === 'arc').length, 1)
+  s.renderer.destroy()
+  assert.equal(s.documentEvents.size, 0)
+})
+
+test('the default camera is 1:1 and keyboard pan and fit are explicit actions', () => {
+  const s = surface()
+  s.renderer.update(s.model([s.node('a'), s.node('b'), s.node('center')]))
+  s.emit(['a', 'b', 'center'], [-1050, 100, 1050, 100, 0, 0])
+  for (let i = 0; i < 80; i++) s.step()
+  const arc = () => s.contexts[0].calls.filter((c) => c.name === 'arc').at(-1).args
+  assert.deepEqual(arc().slice(0, 3), [400, 350, 8])
+  let prevented = 0
+  const key = (key, shiftKey = false) => {
+    s.events.get('keydown')({ key, shiftKey, preventDefault: () => prevented++ })
+    s.step()
+  }
+  key('ArrowRight')
+  const moved = arc()[0] - 400
+  assert.ok(Math.abs(moved) > 1)
+  key('ArrowLeft', true)
+  assert.ok((arc()[0] - 400) * moved < 0)
+  assert.equal(prevented, 2)
+  key('0')
+  for (let i = 0; i < 80; i++) s.step()
+  assert.ok(arc()[2] < 6)
   s.renderer.destroy()
 })

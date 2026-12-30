@@ -11,6 +11,22 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+## 4.2.0 — 2026-12-30
+
+**An Obsidian-style graph with fewer redraws.** Hover over a note to highlight its direct connections. Use the color groups panel to restore the five memory colors. The overview reuses charts as you move between dates and notes. Windows session updates now retry a brief lock conflict without repeating the write.
+
+**更接近 Obsidian 的图谱，减少重复绘制。** 悬停笔记即可高亮直接关联，想恢复五色节点时可在「颜色组」中选择「按记忆类型配色」。在概览中切换日期和笔记时，面板会复用已有图表。Windows 上遇到短暂锁冲突时，插件会重试获取锁，写入只执行一次。
+
+### Fixed
+
+- On Windows, a private session lock can briefly return `EPERM` when two updates arrive together. The plugin retries opening the lock up to three times within the existing timeout. It runs the protected update only once and preserves persistent permission errors. A lock that disappears during inspection no longer causes deletion of a replacement lock. Six fault-injection cases in `test/private-lock.test.js` cover these behaviors. The original failure appeared during concurrent Antigravity updates on Windows with Node 24.
+
+### Changed
+
+- The unified graph, overview and health panel read up to three small sources concurrently in index order. Entries indexed above 64 KiB or without a known size are read alone. Size is a scheduling hint, never a permission check. Each call rereads the Markdown and applies the existing scope checks. The workspace preview and ordinary brief still read one source at a time.
+- The graph now starts at 1× with neutral nodes, lighter links in the light theme and the Obsidian 1.16.2 graph colors measured in both themes. Color groups can still use the five memory types. An exact match for the previous automatic five-color preset migrates to neutral once. Edited groups, scope, forces and filters remain local. The dashboard keeps its existing colors.
+- Graph frames carry a layout generation and positions. An earlier client can still request IDs. Tests cover identical D3 positions, stale frames, hidden pages, 1× and 2× hit testing, and a dense stack of 320 labels. The graph paints visible labels on demand and stops after motion settles. The overview reuses charts and stores thermal digits in typed arrays. These UI changes do not alter the graph permission boundary, note limits or data format.
+
 ## 4.1.0 — 2026-12-30
 
 **More reliable memory calls and a shared overview.** Codex Desktop can recover from a missed prompt hook in a verified workspace. Explore visible notes, updates and links in the same panel across DSH, Codex and Antigravity.

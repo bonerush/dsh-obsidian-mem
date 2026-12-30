@@ -60,16 +60,13 @@ test('browser bundle registers one memory graph tab through Better Sidebar', asy
     false,
     'no bespoke colour variables survive beside the Obsidian slots',
   )
-  // The renderer reads `display.label`; the panel has to offer it, with the
-  // default requested by the user on 2026-09-28.
-  // The literal moved behind t() when the bundle gained its English copy; the pin
-  // still proves the one slider the renderer reads (display.label) is offered.
+  // Match the default Obsidian text size and retain the existing user adjustment.
   assert.match(
     script,
     /slider\(\s*t\('标题文字大小', 'Label size'\),\s*'label',\s*display,\s*setDisplay/u,
     'the display section exposes the title-size slider',
   )
-  assert.ok(script.includes('label: 0.85'), 'the title-size default is 0.85')
+  assert.ok(script.includes('label: 1 }'), 'the default label uses the native font size')
   // The panel's own controls have to outlive the page: the host builds this tab from
   // scratch on every load and the route that feeds it is read-only, so the bundle
   // restores through the settings module the route serves — and saves only after
@@ -94,4 +91,27 @@ test('browser bundle registers one memory graph tab through Better Sidebar', asy
   assert.equal(view.args[1].visible, true)
   ctx.dispose()
   assert.equal(tab, undefined)
+})
+
+test('the graph scopes the Obsidian palette to its own canvas and controls', async () => {
+  const script = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const graph = script.slice(
+    script.indexOf('const styles ='),
+    script.indexOf('/* panel-css:start */'),
+  )
+  for (const [key, light, dark] of [
+    ['node', '#5c5c5c', '#b3b3b3'],
+    ['line', '#dadada', '#3f3f3f'],
+    ['text', '#222222', '#dadada'],
+    ['node-focused', '#8a5cf5', '#a68af9'],
+    ['node-unresolved', '#ababab', '#666666'],
+    ['node-tag', '#08b94e', '#44cf6e'],
+    ['node-attachment', '#e0ac00', '#e0de71'],
+  ]) {
+    assert.ok(graph.includes('--graph-' + key + ':light-dark(' + light + ',' + dark + ')'), key)
+  }
+  assert.ok(graph.includes('--interactive-accent:light-dark(#9873f7,#8a5cf5)'))
+  assert.ok(graph.includes('width:var(--graph-controls-width)'))
+  assert.ok(graph.includes('[data-ds-dark-theme]'))
+  assert.doesNotMatch(graph, /var\(--dsw-alias-label-dimmed/u)
 })
