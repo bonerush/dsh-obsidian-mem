@@ -110,13 +110,17 @@ async function worker() {
   runInNewContext(source, context)
   return {
     send: (data) => context.self.onmessage({ data }),
-    tick(count = 1) {
+    frames,
+    advance(count = 1) {
       for (let i = 0; i < count && pending.size; i += 1) {
         const [id, callback] = pending.entries().next().value
         pending.delete(id)
         clock += 1000 / 60
         callback()
       }
+    },
+    tick(count = 1) {
+      this.advance(count)
       const frame = frames.at(-1)
       assert.ok(frame, 'the shipped worker must publish a frame')
       return new Map(
@@ -225,4 +229,36 @@ test('repulsion and link distance controls change the actual worker geometry', a
   const baseline = await distance({ linkDistance: 250, repelStrength: 1000 })
   assert.ok((await distance({ linkDistance: 450, repelStrength: 1000 })) > baseline + 100)
   assert.ok((await distance({ linkDistance: 250, repelStrength: 8000 })) > baseline + 30)
+})
+
+test('negotiated frames only send coordinates and preserve V4 physics across pause and resume', async () => {
+  const ordinary = await worker(),
+    compact = await worker()
+  const graph = {
+    nodes: { b: [10, 30], a: [25, 20], 3: [0, -10] },
+    links: [
+      ['3', 'a'],
+      ['b', 'a'],
+    ],
+    alpha: 0.3,
+    run: true,
+  }
+  ordinary.send(graph)
+  compact.send({ ...graph, generation: 7 })
+  ordinary.advance(13)
+  compact.advance(8)
+  const end = compact.frames.length
+  assert.ok(end)
+  compact.send({ paused: true })
+  compact.send({ run: true })
+  compact.advance(30)
+  assert.equal(compact.frames.length, end)
+  compact.send({ paused: false, run: true })
+  compact.advance(5)
+  assert.equal(compact.frames.length, ordinary.frames.length)
+  for (const [i, frame] of compact.frames.entries()) {
+    assert.deepEqual(Object.keys(frame).sort(), ['buffer', 'generation'])
+    assert.equal(frame.generation, 7)
+    assert.deepEqual(new Float32Array(frame.buffer), new Float32Array(ordinary.frames[i].buffer))
+  }
 })

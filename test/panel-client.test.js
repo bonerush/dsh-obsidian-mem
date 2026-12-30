@@ -554,7 +554,7 @@ test('the bundle reads only host tokens on the measured allowlist', async () => 
   // decision in the same posture as the architecture LAYERS/BUDGETS tables: a name
   // is added only after it is checked against a host build, and its entry is
   // deleted when the stylesheet stops reading it. The scan covers both stylesheet
-  // strings in the bundle — the graph token block (3 of these names) and the marked
+  // strings in the bundle — the graph token block and the marked
   // panel sheet (21) — which is exactly the set the measurement cross-checked.
   const verified = [
     '--dsw-alias-bg-base',
@@ -1823,9 +1823,7 @@ test('the English graph controls localize every control and the empty state', as
     component(tree, 'GraphCanvas').props,
   )
   assert.equal(canvas.props['aria-label'], 'Zoomable memory graph')
-  // Five built-in type groups render their rows; the add button appends a sixth so
-  // the localized copy below is read for both a preset row and a new one.
-  assert.equal(byClass(tree, 'graph-color-group').length, 5, 'the built-in type groups render')
+  assert.equal(byClass(tree, 'graph-color-group').length, 0, 'Obsidian starts without groups')
   const addGroup = nodes(tree).find(
     (node) =>
       node.props?.className === 'mod-cta' && node.props?.children?.includes('New color group'),
@@ -1833,11 +1831,7 @@ test('the English graph controls localize every control and the empty state', as
   assert.ok(addGroup, 'the color-group section offers its add button')
   addGroup.props.onClick()
   tree = graph()
-  assert.equal(
-    byClass(tree, 'graph-color-group').length,
-    6,
-    'the new group appends after the presets',
-  )
+  assert.equal(byClass(tree, 'graph-color-group').length, 1, 'the added group is editable')
   const text = [...chromeText(tree), ...chromeText(canvas)]
   for (const copy of [
     'Close',
@@ -1940,7 +1934,7 @@ test("the graph-control glyphs are Obsidian's own lucide icons", async () => {
   )
 })
 
-test('the graph colours each memory type with a Morandi default group', async () => {
+test('a new graph uses neutral nodes and offers the original type palette on demand', async () => {
   const { shell, render } = await mountShell('session-graph-types', enSandbox())
   const panel = () => render()
   const tabs = () => {
@@ -1959,9 +1953,13 @@ test('the graph colours each memory type with a Morandi default group', async ()
   for (const header of byClass(tree, 'tree-item-self')) header.props.onClick()
   tree = graph()
 
-  // The built-in groups are the five note types the vault protocol defines, in the
-  // panel's own type order, with the shipped Morandi swatches. Pinning the colour
-  // values here is deliberate: a palette change is a visible change to the product.
+  const initial = component(tree, 'GraphCanvas')
+  assert.equal(initial.props.display.label, 1)
+  assert.equal(initial.props.groups.length, 0)
+  const restore = nodes(tree).find((node) => node.props?.children?.includes('Color by memory type'))
+  assert.ok(restore)
+  restore.props.onClick()
+  tree = graph()
   const preset = [
     { query: '[type:decision]', color: '#7b8ea6' },
     { query: '[type:convention]', color: '#8ba084' },
@@ -3259,10 +3257,46 @@ test('the graph footer describes its verified visible nodes and links and labels
   assert.match(chromeText(draw()).join(' '), /No matching nodes/u)
 })
 
-test('the overview and graph use one set of default note colors', async () => {
+test('the overview keeps its memory type palette independently of graph defaults', async () => {
   const { render } = await mountShell('scope-palette', enSandbox())
   const style = render().props.style
   assert.equal(style['--mem-decision'], '#7b8ea6')
   assert.equal(style['--mem-gotcha'], '#ab817c')
   assert.equal(style['--mem-doc'], '#b39b6f')
+})
+
+test('graph queries share compiled OR, brackets, quoted files and negative tag behavior with color groups', async () => {
+  const { shell, render } = await mountShell('graph-grammar', enSandbox())
+  component(render(), 'MemoryTabs').props.change('graph')
+  const el = component(render(), 'GraphView')
+  const draw = () => shell.render(el.type, el.props)
+  const headers = byClass(draw(), 'tree-item-self')
+  headers[0].props.onClick()
+  headers[1].props.onClick()
+  const rows = [
+    { id: 'a', type: 'doc', title: 'File A', path: 'Docs/Moon Lake.md', tags: ['blue', 'guide'] },
+    { id: 'b', type: 'doc', title: 'File B', path: 'Docs/Cave.md', tags: ['red'] },
+    { id: 'c', type: 'decision', title: 'Decision', path: 'Archive/Moon Lake.md', tags: [] },
+  ]
+  shell.slots(el.type).values[1] = { nodes: rows, edges: [], total: 3 }
+  const query = (value) => {
+    const search = byClass(draw(), 'search-input-container')[0].props.children.find(
+      (n) => n.type === 'input',
+    )
+    search.props.onChange({ target: { value } })
+    return component(draw(), 'GraphCanvas').props.graph.nodes.map((n) => n.id)
+  }
+  assert.deepEqual([...query('[type:doc] -tag:red OR path:archive')], ['a', 'c'])
+  assert.deepEqual([...query('file:"moon lake" -path:Archive')], ['a'])
+  assert.deepEqual([...query(' "File B" ')], ['b'])
+  assert.deepEqual([...query('')], ['a', 'b', 'c'])
+  const canvas = component(draw(), 'GraphCanvas')
+  shell.render(canvas.type, {
+    ...canvas.props,
+    groups: [{ query: '[type:doc] -tag:red OR path:archive', color: '#cedfee' }],
+  })
+  const colors = shell.slots(canvas.type).values[1].current.model.colors
+  assert.equal(colors.get('a'), '#cedfee')
+  assert.equal(colors.get('c'), '#cedfee')
+  assert.equal(colors.has('b'), false, 'unmatched nodes share the palette and need no color entry')
 })
