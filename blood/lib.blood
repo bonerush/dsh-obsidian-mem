@@ -39,7 +39,6 @@ priv fn run(name: str, bytes: [u8]) -> str fails { std.json.Bad } {
         "admit" => std.json.encode(admission(input.decode<Candidate>()?))
         "admin" => std.json.encode(admin_parameters())
         "fusion" => std.json.encode(fuse(input.decode<Fusion>()?))
-        "topology" => std.json.encode(topology(input.decode<Topology>()?))
         "stem" => std.json.encode(clean_stem(input.field("title")?.as_str()?, input.field("budget")?.as_u64()?))
         "alternates" => std.json.encode(alternates(
             input.field("stem")?.as_str()?,

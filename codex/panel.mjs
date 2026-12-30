@@ -41,11 +41,10 @@ const NO_STORE_HEADERS = (contentType) => ({
   'x-content-type-options': 'nosniff',
 })
 
-/** @param {{ cwd?: string, port?: number, bloodView?: {html: string, js: string} }} [options] @returns {Promise<{ url: string, close: () => Promise<void> }>} */
+/** @param {{ cwd?: string, port?: number }} [options] @returns {Promise<{ url: string, close: () => Promise<void> }>} */
 export async function startPanel({
   cwd = process.env.OBSIDIAN_MEM_CWD ?? process.cwd(),
   port = 0,
-  bloodView,
 } = {}) {
   const sessionId = 'codex-panel'
   const makeRuntime = (raw) => openMemory({ cwd, raw })
@@ -143,7 +142,7 @@ export async function startPanel({
     response.setHeader('referrer-policy', 'no-referrer')
     if (request.url === `/open/${token}` && request.method === 'GET') {
       response.writeHead(303, {
-        location: bloodView ? '/blood' : '/',
+        location: '/',
         'set-cookie': `${cookie}; HttpOnly; SameSite=Strict; Path=/`,
         'cache-control': 'no-store',
       })
@@ -151,22 +150,6 @@ export async function startPanel({
     }
     if (!request.headers.cookie?.split(/;\s*/u).includes(cookie))
       return reply(response, 403, { ok: false })
-    // The optional local launcher supplies the compiled view. Ordinary panel
-    // sessions serve neither its assets nor a broader script policy.
-    if (bloodView && request.method === 'GET') {
-      if (request.url === '/blood') {
-        response.setHeader(
-          'content-security-policy',
-          "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-        )
-        response.writeHead(200, NO_STORE_HEADERS('text/html'))
-        return response.end(bloodView.html)
-      }
-      if (request.url === '/blood.js') {
-        response.writeHead(200, NO_STORE_HEADERS('text/javascript'))
-        return response.end(bloodView.js)
-      }
-    }
     if (request.url === '/codex/context')
       return contextSettings(request, response, () =>
         runtimeSettings({ cwd, raw: readSettings(dataRoot) }),

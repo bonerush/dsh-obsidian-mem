@@ -62,7 +62,6 @@ export function sample(english) {
   for (const [k, topic] of topics.entries()) {
     const [type, folder] = topic
     const items = topic[english ? 3 : 2].split('|')
-    const titles = topic[3].split('|')
     for (const [i, title] of items.entries()) {
       const id = k + '-' + i,
         summary = topic[(i ? 6 : 4) + (english ? 1 : 0)]
@@ -70,7 +69,8 @@ export function sample(english) {
         id,
         title,
         type,
-        path: folder + '/' + titles[i] + '.md',
+        path: folder + '/' + title + '.md',
+        status: type === 'decision' ? 'accepted' : 'active',
         tags: [items[0], english ? 'Example' : '示例'],
         snippet: i ? title + (english ? '. ' : '。') + summary : summary,
       })

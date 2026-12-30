@@ -16,7 +16,7 @@ npm run check
 
 - `blood:build` explicitly builds a size-optimized `wasm32-unknown-unknown` library. Commit the edited source, `blood/build.json` and `lib/blood.wasm` together.
 - `blood:check` checks types and ownership, runs native tests and lint, then rebuilds in a temporary directory and compares the bytes. Use `cd blood && blood test --release` for the optimized native run. If bytes differ, compare toolchain and linker versions before updating the receipt.
-- `blood:parity` requires Git, tar and V4 commit `803c401` in local history. It extracts the pinned reference into a temporary directory. It compares seeded results and mutations of the inputs, and checks the V4 panel source files. It needs no vault or model. A shallow checkout without that commit can still run the normal test suite.
+- `blood:parity` requires Git, tar and two V4 commits in local history. It checks seeded results, input mutations, dashboard styles and host shells against 4.1.0 (`803c401`). It also checks the current panel, graph renderer, worker and screenshots against V4 `b9242db`. It needs no vault or model. Shallow checkouts and source archives can still run the normal test suite.
 - `npm run check` uses the shipped module, verifies the source receipt and inspects a real archive. Packaging never installs Blood or rebuilds the binary.
 
 ## Host boundary
@@ -32,7 +32,7 @@ npm run check
 
 ## Extending the engine
 
-`package.blood` sets an empty capability list. The compiled module has no imports. `lib.blood` dispatches pure operations over bounded UTF-8 frames. `cosines` takes rows of doubles directly. For Markdown sections the host can send well-formed text directly as UTF-8. The original JSON operation handles ill-formed UTF-16 and remains available for compatibility. The host owns the exchange allocation and copies out results before releasing it. A larger output buffer can repeat a calculation. A tool call or file write must never be retried as part of that mechanism.
+`package.blood` sets an empty capability list. The compiled module has no imports. `lib.blood` dispatches pure operations over bounded UTF-8 frames. `cosines` takes rows of doubles directly. `graph_order` exchanges packed 32-bit node indices and directed endpoints with the host. Names and note text stay in JavaScript. The browser runs the shared V4 panel and D3 worker without a second Wasm instance. For Markdown sections the host can send well-formed text directly as UTF-8. The original JSON operation handles ill-formed UTF-16 and remains available for compatibility. The host owns the exchange allocation and copies out results before releasing it. A larger output buffer can repeat a calculation. A tool call or file write must never be retried as part of that mechanism.
 
 Keep private data out of operations that need only a flag, character count or identity. For example, the failure policy receives committed sequence numbers, safe tool names and known failure categories. The guest cannot select a workspace, authorize a different project, open a vault or call a model.
 

@@ -116,3 +116,26 @@ test('Markdown crosses the Wasm boundary once on normal input and can retry a de
   assert.equal(frames[0].data, JSON.stringify(invalid))
   assert.equal(invoke('sections', '## B\nOK')[0].heading, 'B')
 })
+
+test('the packed Blood graph preserves directed order, identifier aliases and selection boundaries', async () => {
+  const { graphOrder } = await import('../lib/blood.js')
+  const keys = ['a', 'b', 'c', 'd']
+  const links = [
+    ['c', 'b'],
+    ['c', 'a'],
+    ['a', 'c'],
+    ['b', 'b'],
+    ['c', 'a'],
+    ['d', 'x'],
+  ].map(([source, target]) => ({ source, target }))
+  assert.deepEqual(graphOrder(keys, links, 2), { nodes: [2, 0], edges: [1, 2] })
+  assert.deepEqual(graphOrder(keys, links, null), { nodes: [2, 0, 1, 3], edges: [0, 1, 2] })
+  assert.deepEqual(graphOrder(['b', 'b', 'c'], links.slice(0, 1), 9), {
+    nodes: [0, 1, 2],
+    edges: [0],
+  })
+  assert.deepEqual(graphOrder([], [], null), { nodes: [], edges: [] })
+  assert.deepEqual(graphOrder(keys, links, 0), { nodes: [], edges: [] })
+  assert.deepEqual(graphOrder(keys, [], null), { nodes: [0, 1, 2, 3], edges: [] })
+  assert.throws(() => graphOrder(keys, links, -1), RangeError)
+})

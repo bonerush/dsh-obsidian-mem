@@ -393,7 +393,8 @@ const LAYERS = {
  * (measured lines + ~5-10% headroom, rounded cleanly to nearest 25/50).
  */
 const BUDGETS = {
-  'lib/blood.js': 150,
+  // One allocator for text, numeric graph indices and vector batches.
+  'lib/blood.js': 175,
   'lib/agent-memory.js': 75,
   'lib/debug.js': 175,
   'lib/diagnostic-codec.js': 250,
@@ -894,7 +895,7 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Blood now owns the delivery and capture decisions, visibility ranking,
 // review and graph grouping. With Desktop verification and the Wasm bridge,
 // the formatted production JavaScript total is 51,162 lines.
-// Shared graph controls and isolated chart redraws.
+// Shared graph controls and isolated chart redraws, measured at 51,433 lines.
 const PROD_JS_BUDGET = 51500
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
