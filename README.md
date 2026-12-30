@@ -2,7 +2,9 @@
 
 > Long-term project memory as plain Markdown in an Obsidian vault: readable by people, diffable by git, readable by any tool. The AI is only one adapter that writes and maintains it.
 
-`4.1.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
+**Blood preview · `V4-blood`**　On [GitHub Releases](https://github.com/bonerush/dsh-obsidian-mem/releases), choose a **Pre-release** with a `-blood.N` suffix. Use the attached `.tgz` for DSH and `-source.tar.gz` for Codex or Antigravity. Both channels use the same plugin ID. Install only one at a time. The [latest stable release](https://github.com/bonerush/dsh-obsidian-mem/releases/latest) and the marketplace stay on the stable channel.
+
+Base `4.1.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · two runtime dependencies (`@deepseek-ai/schemastery`, `yaml`) · Obsidian optional
 
 **New in 4.0** Keep one vault across folders without adding a pointer to each one. [Enable unified memory](#unified-memory-preview) once per vault. Existing project pointers keep working. Cross-project history stays off until you confirm it separately.
 
@@ -490,9 +492,9 @@ These are design boundaries, written down so you can judge the tool before enabl
 
 ## Development and releases
 
-The `try` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, evidence selection, follow-up references, hot memory, brief assembly, capture decisions, curation and delivery receipts. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
+The `V4-blood` branch runs the [Blood](https://github.com/anomalyco/blood) core in-process as WebAssembly. It handles the six tool plans, proactive write checks, note routing and links, Markdown sections, excerpts, ranking, evidence selection, follow-up references, hot memory, brief assembly, capture decisions, curation and delivery receipts. JavaScript connects the host, file transactions, SQLite, providers and existing panel. Installation uses the bundled module. No compiler, sidecar or new runtime dependency is needed.
 
-To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. With V4 commit `803c401` in local history, `npm run blood:parity` compares the results and checks that panel sources are unchanged. The source checkout includes a development guide in `blood/README.md`. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
+To change the core, install Blood 0.0.27 and `wasm-ld` (or set `BLOOD_WASM_LD`). Run `npm run blood:build` and `npm run blood:check`. With V4 commits `803c401` and `b9242db` in local history, `npm run blood:parity` compares behavior with 4.1.0 and the panel with the shared V4 graph. The source checkout includes a development guide in `blood/README.md`. Commit the source, `blood/build.json` and `lib/blood.wasm` together. Regular package checks validate the module and source hashes without rebuilding. The compiler is pre-alpha. Toolchain upgrades need an explicit compatibility check.
 
 ```sh
 npm ci                  # install exactly the lockfile
@@ -503,7 +505,8 @@ npm run prepack         # read-only: suite + package contract, never builds, nev
 
 - `npm run types` is a **per-file ratchet**: only files listed in `tsconfig.json` and marked `// @ts-check` are checked, and `test/repo-hygiene.test.js` keeps the two lists equal.
 - Keep imports within the L0–L12 boundaries defined in `test/architecture.test.js`. Review any change to the per-file and total line limits.
-- Releases are not `npm publish`: a release is a git tag plus a GitHub Release. `release.yml` runs `npm run check`, asks the remote whether this version already has a tag, and if not bootstraps: tags the commit, publishes the Release with `dsh-obsidian-mem-<version>.tgz`, and moves the marketplace entry. If the tag exists, a lib/ change without a real Unreleased entry is refused, the patch is bumped and the changelog section is moved. Since 1.0.0, the six tool names/parameters, the vault protocol and the config keys are SemVer compatibility promises.
+- Blood previews require a new tag of the form `v4.MINOR.PATCH-blood.N` on the current `origin/V4-blood` commit. For example, `v4.2.0-blood.1` would be preview 1 of 4.2.0. Ordinary branch pushes only run checks. After the checks pass, CI writes the preview version into temporary copies of the manifests and publishes the two archives and SHA-256 checksums. GitHub’s automatic source downloads keep the base version. For the release procedure see `blood/README.md` in the repository.
+- Stable releases use `main`. There is no `npm publish` step. For stable builds, a release is a git tag plus a GitHub Release. `release.yml` runs `npm run check`, asks the remote whether this version already has a tag, and if not bootstraps: tags the commit, publishes the Release with `dsh-obsidian-mem-<version>.tgz`, and moves the marketplace entry. If the tag exists, a lib/ change without a real Unreleased entry is refused, the patch is bumped and the changelog section is moved. Since 1.0.0, the six tool names/parameters, the vault protocol and the config keys are SemVer compatibility promises.
 - The README pair is bilingual: `README.md` and `README.zh.md` change in the same commit, then `git hash-object README.md README.zh.md` is written back into `README.i18n.yaml`.
 
 ---

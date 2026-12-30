@@ -979,3 +979,66 @@ test('the branch-policy workflow checks the PR topology in CI', () => {
   assert.match(runStep.run, /scripts\/branch-policy\.mjs check-pr --base "\$BASE" --head "\$HEAD"/u)
   assert.match(runStep.run, /--current-version "\$CURRENT_VERSION"/u)
 })
+
+test('V4-blood is protected separately from the stable release line', () => {
+  const base = 'V4-blood'
+  assert.equal(classifyBranch(base), 'preview')
+  assert.equal(isVersionBranch(base), false)
+  for (const name of ['try', 'V4-other', 'v4-blood', 'V5-blood']) {
+    assert.equal(classifyBranch(name), 'other')
+    assert.equal(
+      evaluatePush({
+        localRef: 'refs/heads/try',
+        localSha: 'a'.repeat(40),
+        remoteRef: 'refs/heads/' + name,
+        remoteSha: ZERO,
+      }).ok,
+      false,
+    )
+  }
+  assert.equal(evaluateCommit({ branch: base }).ok, false)
+  assert.equal(checkPullRequest({ base, head: 'feat/better-graph', currentVersion: 'V4' }).ok, true)
+  assert.equal(checkPullRequest({ base, head: 'V4', currentVersion: 'V4' }).ok, true)
+  for (const head of ['main', 'V3', 'try', 'V4-blood', 'untyped']) {
+    assert.equal(checkPullRequest({ base, head }).ok, false, head)
+  }
+  for (const target of ['V4', 'main']) {
+    assert.equal(checkPullRequest({ base: target, head: base }).ok, false)
+    assert.equal(evaluateMerge({ target, sourceNames: [base], approved: true }).ok, false)
+  }
+  assert.equal(checkPullRequest({ base, head: 'feat/graph', currentVersion: 'V5' }).ok, false)
+})
+
+test('the preview takes a verified V4 sync or approved work and refuses rewrites', (t) => {
+  const repo = gitFixture(t)
+  const run = (cmd, options) => runPolicy(repo.root, [cmd], options)
+  const ref = 'refs/heads/V4-blood'
+  const before = commitFile(repo, 'start', 'one', 'start')
+  git(repo.root, ['switch', '-qc', 'V4'])
+  const v4 = commitFile(repo, 'version', '4', 'stable')
+  git(repo.root, ['switch', '-qc', 'V4-blood'])
+  const first = commitFile(repo, 'lib/blood.wasm', 'fixture', 'preview')
+  const push = (from, to) => run('guard-push', { input: pushLine(ref, to, ref, from) })
+  assertRefused(run('guard-commit'), /direct commits/u)
+  assertAllowed(push(ZERO, first))
+  assertRefused(push(first, ZERO), /deleted/u)
+  assertRefused(push(first, before), /non-fast-forward/u)
+  git(repo.root, ['switch', '-qc', 'feat/preview'])
+  const topic = commitFile(repo, 'note', 'typed', 'change')
+  git(repo.root, ['switch', '-q', 'V4-blood'])
+  assertRefused(push(first, topic), /merge/u)
+  const env = { GIT_REFLOG_ACTION: 'merge feat/preview' }
+  assertRefused(run('guard-merge', { env }), /confirmation/u)
+  assertAllowed(run('guard-merge', { env: { ...env, DSH_MERGE_APPROVED: '1' } }))
+  const next = mergeNoFf(repo, 'feat/preview')
+  assertAllowed(push(first, next))
+  git(repo.root, ['switch', '-q', 'V4'])
+  const newV4 = commitFile(repo, 'fix', '2', 'backported fix')
+  assert.notEqual(newV4, v4)
+  git(repo.root, ['switch', '-q', 'V4-blood'])
+  assertAllowed(run('guard-merge', { env: { GIT_REFLOG_ACTION: 'merge --no-ff V4' } }))
+  const synced = mergeNoFf(repo, 'V4')
+  assertAllowed(push(next, synced))
+  git(repo.root, ['branch', 'V5'])
+  assertRefused(push(next, synced), /frozen/u)
+})

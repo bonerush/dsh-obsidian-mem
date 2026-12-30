@@ -481,19 +481,21 @@ completed work.
 ### Branch model (enforced since 2026-11-06)
 
 `main` is release history, `Vx` is the version sub-main, and all work happens on
-a typed small branch. The three roles move in one direction only:
+a typed small branch. V4 also has one opt-in preview channel.
 
 | Role | Naming | Created from | Receives | Releases |
 |---|---|---|---|---|
 | **main** — release history | `main` | never created; only merges land here | `--no-ff` merge from one `Vx` | every push triggers `release.yml` |
 | **Vx** — version sub-main | `^V[1-9]\d*$` (`V2`, `V10`) | cut from `main` when the user announces a new major version | `--no-ff` merges from typed branches; `--no-ff` sync merges from `main` | when the user asks for a release |
-| **typed small branch** | `<type>/<slug>`, lowercase kebab slug (`feat/branch-model`) | the current `Vx` | direct commits and force-pushes (it is yours) | merged back into `Vx` with `--no-ff`, then deleted |
+| **Blood preview** | `V4-blood` | migrated from `try`, includes V4 | approved typed branches or V4 sync with `--no-ff` | new `v4.MINOR.PATCH-blood.N` tags, GitHub Pre-release only |
+| **typed small branch** | `<type>/<slug>`, lowercase kebab slug (`feat/branch-model`) | the current `Vx` or `V4-blood` | direct commits and force-pushes (it is yours) | merged back into `Vx` with `--no-ff`, then deleted |
 
 The names are matched literally:
 
 ```text
 main     ^main$
 Vx       ^V[1-9]\d*$
+preview  ^V4-blood$
 small    ^(feat|bug|doc|chore|refactor|test|perf)/[a-z0-9]+(?:-[a-z0-9]+)*$
 ```
 
@@ -536,7 +538,9 @@ reason to skip the sync: `git fetch origin` then
 main` is accepted from the fetched commit it names. Do not merge `Vx` into
 `main` until the user confirms the release.
 
-**Release procedure.** Never commit a bump on `Vx` directly. Cut a typed
+**Blood preview.** Start a typed branch from `V4-blood`. The same confirmation marker, merge shape, history protection and V4 freeze apply. Sync V4 changes with `git merge --no-ff V4` from the preview. Keep the default merge subject for a typed branch so its name survives cleanup. Only numeric version branches are eligible for `main`. Normal preview pushes run checks only. The [manual tag procedure](blood/README.md#publishing-a-preview) is the separate opt-in release path. It creates a GitHub prerelease and leaves the marketplace, default branch, stable tags and Latest alone.
+
+**Stable release procedure.** Never commit a bump on `Vx` directly. Cut a typed
 branch from `Vx` (`chore/release-X-Y-Z`, for example `chore/release-4-1-0`
 for version `4.1.0`). Use hyphens in the branch name and dots in the version.
 Bump `package.json` (plus

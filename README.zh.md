@@ -2,7 +2,9 @@
 
 > 把每个项目的长期记忆写成 Obsidian 里的纯 Markdown：人可读、可 git、可被任何工具读取。AI 只是写入和维护它的一个适配器。
 
-`4.1.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · 两个运行时依赖（`@deepseek-ai/schemastery`、`yaml`）· Obsidian 可选
+**Blood 并行预览版 · `V4-blood`**　在 [GitHub Releases](https://github.com/bonerush/dsh-obsidian-mem/releases) 里选择带 `-blood.N` 后缀的 **Pre-release**。DSH 使用附件 `.tgz`，Codex 和 Antigravity 使用附件 `-source.tar.gz`。两个渠道共用插件 ID，请勿同时安装。[最新正式版](https://github.com/bonerush/dsh-obsidian-mem/releases/latest)和插件市场仍指向稳定渠道。
+
+基础版本 `4.1.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · 两个运行时依赖（`@deepseek-ai/schemastery`、`yaml`）· Obsidian 可选
 
 **4.0 新功能**　多个目录可以共用一个库，无需逐个创建指针。每个库只要[开启一次统一记忆](#unified-memory-preview)，原项目指针仍然有效。跨项目历史联想单独确认后才会开启。
 
@@ -496,9 +498,9 @@ DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采�
 
 ## 开发与发布
 
-`try` 分支通过 WebAssembly 在进程内运行 [Blood](https://github.com/anomalyco/blood) 核心，负责六个工具的调用计划、主动写入校验、笔记路由和链接、Markdown 分节、摘录、排序、证据筛选、追问定位、热记忆、简报组装、采集判断、记忆整理和投递回执。JavaScript 连接宿主、文件事务、SQLite、模型服务和原有侧栏。安装时直接使用随包模块，无需编译器、额外进程或新的运行时依赖。
+`V4-blood` 分支通过 WebAssembly 在进程内运行 [Blood](https://github.com/anomalyco/blood) 核心，负责六个工具的调用计划、主动写入校验、笔记路由和链接、Markdown 分节、摘录、排序、证据筛选、追问定位、热记忆、简报组装、采集判断、记忆整理和投递回执。JavaScript 连接宿主、文件事务、SQLite、模型服务和原有侧栏。安装时直接使用随包模块，无需编译器、额外进程或新的运行时依赖。
 
-修改核心时安装 Blood 0.0.27 和 `wasm-ld`，也可以用 `BLOOD_WASM_LD` 指定链接器。运行 `npm run blood:build` 和 `npm run blood:check`。本地历史包含 V4 的 `803c401` 时，可用 `npm run blood:parity` 对照两版输出并核对侧栏源码是否保持不变。源码中的 `blood/README.md` 提供开发指南。源码、`blood/build.json` 与 `lib/blood.wasm` 一起提交。常规打包检查只核对模块与源码摘要，不重新构建。Blood 编译器尚处于早期预览阶段，升级工具链时需要重新验证兼容性。
+修改核心时安装 Blood 0.0.27 和 `wasm-ld`，也可以用 `BLOOD_WASM_LD` 指定链接器。运行 `npm run blood:build` 和 `npm run blood:check`。本地历史包含 V4 的 `803c401` 和 `b9242db` 时，可用 `npm run blood:parity` 对照 4.1.0 的行为与新版 V4 的共用图谱界面。源码中的 `blood/README.md` 提供开发指南。源码、`blood/build.json` 与 `lib/blood.wasm` 一起提交。常规打包检查只核对模块与源码摘要，不重新构建。Blood 编译器尚处于早期预览阶段，升级工具链时需要重新验证兼容性。
 
 ```sh
 npm ci                  # 按 lockfile 安装
@@ -509,7 +511,8 @@ npm run prepack         # 只读：套件 + 包契约，不构建、不启动 Ob
 
 - `npm run types` 是**逐文件棘轮**：只有 `tsconfig.json` 登记且带 `// @ts-check` 的文件被检查，`test/repo-hygiene.test.js` 保证两个列表一致。
 - 导入关系须遵守 `test/architecture.test.js` 中的 L0–L12 分层约束。变更单文件或整体行数上限时需复核。
-- 发布不是 `npm publish`：release 是 git tag + GitHub Release。`release.yml` 先跑 `npm run check`，问远端"这个版本是否已有 tag"；没有就 bootstrap 打 tag、发 Release（tarball `dsh-obsidian-mem-<version>.tgz`）；有则拒绝没有真实 Unreleased 条目的 lib/ 变更，自动 bump 补丁并移动 CHANGELOG。自 1.0.0 起，六个工具名/参数、vault 协议与配置键是 SemVer 兼容承诺。
+- 发布 Blood 预览版需要在 `origin/V4-blood` 最新提交上新建并推送 `v4.次版本.修订号-blood.序号` 格式的标签。例如 `v4.2.0-blood.1` 表示 4.2.0 的第一个预览版。普通分支推送只运行检查。检查通过后，CI 将预览版本号写入临时副本的清单，发布两份归档和 SHA-256 校验值。GitHub 自动生成的源码下载保留基础版本号。发版步骤见仓库里的 `blood/README.md`。
+- 正式版从 `main` 发布，使用 Git 标签和 GitHub Release，无需 `npm publish`。`release.yml` 先跑 `npm run check`，问远端"这个版本是否已有 tag"；没有就 bootstrap 打 tag、发 Release（tarball `dsh-obsidian-mem-<version>.tgz`）；有则拒绝没有真实 Unreleased 条目的 lib/ 变更，自动 bump 补丁并移动 CHANGELOG。自 1.0.0 起，六个工具名/参数、vault 协议与配置键是 SemVer 兼容承诺。
 - README 双语对等：`README.md` 与 `README.zh.md` 同一次改动一起改，然后 `git hash-object README.md README.zh.md` 回填 `README.i18n.yaml`。
 
 ---

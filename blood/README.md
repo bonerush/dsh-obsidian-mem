@@ -1,6 +1,6 @@
 # Blood memory core
 
-The `try` branch runs Blood inside each host’s existing Node process. The runtime file is `lib/blood.wasm`. The compiler, source tree and build scripts are development inputs. The npm package includes the module and its license. Loading the six tools needs no compiler, network request or worker process for Blood.
+The `V4-blood` branch runs Blood inside each host’s existing Node process. The runtime file is `lib/blood.wasm`. The compiler, source tree and build scripts are development inputs. The npm package includes the module and its license. Loading the six tools needs no compiler, network request or worker process for Blood.
 
 ## Build and verify
 
@@ -18,6 +18,26 @@ npm run check
 - `blood:check` checks types and ownership, runs native tests and lint, then rebuilds in a temporary directory and compares the bytes. Use `cd blood && blood test --release` for the optimized native run. If bytes differ, compare toolchain and linker versions before updating the receipt.
 - `blood:parity` requires Git, tar and two V4 commits in local history. It checks seeded results, input mutations, dashboard styles and host shells against 4.1.0 (`803c401`). It also checks the current panel, graph renderer, worker and screenshots against V4 `b9242db`. It needs no vault or model. Shallow checkouts and source archives can still run the normal test suite.
 - `npm run check` uses the shipped module, verifies the source receipt and inspects a real archive. Packaging never installs Blood or rebuilds the binary.
+
+## Publishing a preview
+
+Normal pushes to `V4-blood` run checks. Only push a preview tag when a release has been requested. Pick a fresh SemVer number for the intended V4 release. For example, the first two builds targeting 4.2.0 are `v4.2.0-blood.1` and `v4.2.0-blood.2`. The sequence starts at 1. Never move or reuse a published tag.
+
+1. Merge reviewed work into `V4-blood` with `--no-ff`, push the branch, and confirm the remote checks passed. Keep the source manifests at the shared V4 base version. Do not merge the preview into `main`.
+2. Fetch the remote and confirm the exact commit to publish. To publish the example below, first check that the number is unused. Push only that tag.
+
+```sh
+git fetch origin --tags
+git log -1 --oneline origin/V4-blood
+git tag -a v4.2.0-blood.1 origin/V4-blood -m "Blood preview 1 for 4.2.0"
+git push origin refs/tags/v4.2.0-blood.1
+```
+
+3. In the tag's **checks** run, all Linux and Windows checks precede packaging. The read-only job verifies parity against the two V4 references and stamps a clean export. The publisher rechecks the tag object and remote branch tip. A branch advance during the run requires a fresh tag. Inspect **Pre-release**, both assets and `SHA256SUMS` under GitHub Releases. The stable Latest link and marketplace stay unchanged.
+
+Download the two attachments and `SHA256SUMS` into one directory. Verify them with `shasum -a 256 -c SHA256SUMS`. Use the npm tarball for DSH or the versioned source archive for Codex and Antigravity. These files carry the preview number in all five manifests, including the lockfile. The automatic GitHub source links reflect the base version in Git. Both channels have the same plugin ID. Switch back by installing the previous stable package instead of the preview.
+
+For a local packaging check, use a disposable clone with the remote refs present. Create the example tag only inside that clone and run `node scripts/blood-preview.mjs v4.2.0-blood.1 ../preview-output` at the tagged commit. Supply a new directory. This command never contacts GitHub or publishes a release.
 
 ## Host boundary
 
