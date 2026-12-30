@@ -69,9 +69,18 @@ process.stdout.write(`run-tests: DSH_HOME=${home} (${files.length} files)\n`)
 // passed. Bound file fanout rather than relaxing those behavioural assertions;
 // the cost is less file-level parallelism on large machines.
 const concurrency = Math.min(2, availableParallelism())
+// Adapter environment overrides take precedence over a fixture's settings.
+// A throwaway home alone cannot keep a developer's real vault out of the suite.
+/** @type {NodeJS.ProcessEnv} */
+const env = { ...process.env, DSH_HOME: home, CODEX_HOME: join(home, 'codex-test') }
+delete env.OBSIDIAN_MEM_VAULT
+delete env.OBSIDIAN_MEM_CWD
+delete env.OBSIDIAN_MEM_BIND_HINT
+delete env.OBSIDIAN_MEM_RECALL_MODE
+delete env.OBSIDIAN_MEM_HOOK_DEBUG
 const child = spawn(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...files], {
   cwd: ROOT,
-  env: { ...process.env, DSH_HOME: home, CODEX_HOME: join(home, 'codex-test') },
+  env,
   stdio: 'inherit',
 })
 

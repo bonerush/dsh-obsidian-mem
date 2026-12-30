@@ -1,0 +1,121 @@
+namespace obsidian
+
+// The host first verifies the source bytes, ownership, exclusions and
+// private-area restriction. These rules can only narrow that candidate set.
+@derive(std.Json)
+priv struct VisibilityFacts {
+    kind: str
+    status: str
+    scope: str = ""
+    here: bool = false
+    own: bool = false
+    manual: bool = false
+    shared: bool = false
+    method: bool = false
+    note: bool = false
+    library: bool = false
+    ancestor: bool = false
+    history: bool = false
+    pitfall: bool = false
+    decision: bool = false
+}
+
+priv fn visibility(item: VisibilityFacts) -> Option<str> {
+    let proposed = item.manual && item.here && item.kind == "decision" && item.status == "proposed"
+    if !proposed && item.status != "active" && item.status != "accepted" { return .None }
+    if item.shared {
+        if item.method && item.kind == "method" { return .Some("shared") }
+        return .None
+    }
+    if !item.note || item.kind == "session-log" || item.kind == "hot" || item.kind == "hub" { return .None }
+    if item.here { return .Some("here") }
+    if item.own && item.scope == "project" { return .Some("ancestor") }
+    if (item.own || item.library) && item.scope == "subtree" && item.ancestor { return .Some("ancestor") }
+    if item.history {
+        if item.kind == "gotcha" && item.status == "active" && (item.library || item.pitfall) { return .Some("reference") }
+        if item.kind == "decision" && item.status == "accepted" && (item.library || item.decision) { return .Some("reference") }
+    }
+    .None
+}
+
+@derive(std.Json)
+priv struct LaneHit {
+    identity: u64
+    source: u64
+    level: str
+    score: f64
+    matches: u64
+    direct: bool = false
+    named: bool = false
+    topic: bool = false
+    exact: Option<bool> = .None
+    excerpt: Vec<u64> = []
+}
+
+@derive(std.Json)
+priv struct Blend {
+    hits: Vec<LaneHit>
+    limit: u64
+    automatic: bool
+    terms: Vec<u64>
+}
+
+// BM25 magnitudes from different candidate pools cannot authorize a
+// reference. Require distinct query evidence independent of that score.
+priv fn blend(q: Blend) -> Vec<u64> {
+    let minimum = std.num.min(4, std.num.max(2, (q.terms.len() * 45 + 99) / 100))
+    let local = Vec.new<u64>()
+    let extra = Vec.new<u64>()
+    let strong = Vec.new<bool>()
+    for i in 0..q.hits.len() {
+        let hit = q.hits[i]
+        let relevant = hit.direct || hit.matches >= minimum
+        strong.push(relevant)
+        if hit.level == "here" || hit.level == "ancestor" {
+            if q.automatic || relevant || hit.matches >= 2 || hit.topic { local.push(i) }
+        } else if (hit.level == "shared" || hit.level == "reference") && (relevant || hit.named) {
+            extra.push(i)
+        }
+    }
+    local.sort_by { a, b =>
+        let left = q.hits[a]
+        let right = q.hits[b]
+        if left.score != right.score { return if left.score > right.score { .Less } else { .Greater } }
+        if left.level != right.level { return if left.level == "here" { .Less } else { .Greater } }
+        rank_order(a, b)
+    }
+    if !q.automatic && local.len() > 1 && q.terms.len() >= 2 {
+        let quotes = QuoteQuery { terms: q.terms.clone(), hits: [] }
+        for i in local {
+            let hit = q.hits[i]
+            quotes.hits.push(QuoteTerms { exact: hit.exact, terms: hit.excerpt.clone() })
+        }
+        let ranked = Vec.new<u64>()
+        for index in quote_order(quotes) { ranked.push(local[index]) }
+        local = move ranked
+    }
+    let order = Vec.new<u64>()
+    if extra.is_empty() { order = move local }
+    else {
+        for i in local { if strong[i] { order.push(i) } }
+        order.append_move(move extra)
+        for i in local { if !strong[i] { order.push(i) } }
+    }
+    let seen = std.Set.new<u64>()
+    let sources = std.Set.new<u64>()
+    let reference = false
+    let result = Vec.new<u64>()
+    for i in order {
+        if result.len() == q.limit { break }
+        let item = q.hits[i]
+        if seen.contains(item.identity) || sources.contains(item.source) { continue }
+        if q.automatic && item.level == "reference" {
+            if reference { continue }
+            reference = true
+        }
+        let _ = seen.insert(item.identity)
+        let _ = sources.insert(item.source)
+        result.push(i)
+    }
+    result
+}

@@ -45,6 +45,14 @@ const modules = [
   'convention-rotation',
   'session-planner',
   'hot-archive',
+  'recall-state',
+  'appraisal',
+  'distill',
+  'curation-view',
+  'digest',
+  'graph-data',
+  'naming',
+  'note-health',
 ]
 async function load(directory) {
   const result = {}
@@ -156,6 +164,22 @@ function suite(original, trial) {
       },
     }))
     const lexicalTop = compare('specificMatches', hits, query, !!integer(2))
+    const graphRows = hits.map((hit, i) => ({
+      ...hit,
+      id: 'n' + i,
+      project: i % 3 === 0 ? 'other' : 'test',
+    }))
+    const graphLinks = graphRows.flatMap((row, i) => [
+      { src_id: row.id, target: graphRows[(i + 1) % graphRows.length].path },
+      { src_id: row.id, target: row.path },
+      { src_id: row.id, target: 'missing-' + (i % 3) },
+      { src_id: row.id, target: 'missing-' + (i % 3) },
+    ])
+    compare('projectGraph', graphRows, graphLinks, {
+      scope: n % 2 ? 'project' : 'all',
+      projectId: 'test',
+      limit: n % 3 ? 6 : null,
+    })
     compare('weakLeadOf', hits)
     compare(
       'selectEvidence',
@@ -204,6 +228,9 @@ function suite(original, trial) {
     compare('chunkNoteSections', { title: query, body, tags: ['test', 'test', 'project/a'] })
     compare('preferenceUnits', body)
     compare('outlineUnits', body)
+    compare('proseLines', body)
+    const title = n % 3 === 0 ? 'NUL' : query.repeat(8) + '.v2.md'
+    compare('safeBasename', title, [original.safeBasename(title) + '.md'])
     const binding = {
       kind: 'bound',
       relativeDir: 'Projects/test',
@@ -260,6 +287,93 @@ function suite(original, trial) {
       hotItems: units,
       text,
     })
+    compare('appendUniqueHash', [...paths, ...paths], pick([...paths, 'added', null]))
+    const tracker = {
+      turn: integer(16),
+      entries: new Map([
+        [
+          paths[0] + '\0*',
+          {
+            lastTurn: integer(3),
+            stability: 0.1 + 8 * sample(),
+            exposures: 1,
+            hash: 'revision',
+            sectionId: null,
+            lastQueryKey: 'repeated',
+            hint: !!integer(2),
+          },
+        ],
+      ]),
+    }
+    compare(
+      'shouldSuppressRecall',
+      tracker,
+      { path: paths[0], hash: pick([null, 'revision', 'edit']), hint: !!integer(2) },
+      pick(['repeated', 'another']),
+    )
+    compare(
+      'appraiseNotes',
+      hits.map((h) => ({
+        ...h,
+        status: pick([h.status, 'contested']),
+        data: {
+          review_after: pick(['2000-12-30', '2200-12-30', null]),
+          confidence: pick([sample(), 0.5, '0.01', undefined]),
+          assertion: pick(['observed', undefined]),
+        },
+      })),
+      { today: '2026-12-30', maxMs: 60000, maxFindings: integer(12) + 1 },
+    )
+    const allowedEvents = [
+      { kind: 'user', seq: 0 },
+      ...list(8, (i) => ({
+        kind: 'tool',
+        name: 'bash',
+        seq: i + 1,
+        turn: 1,
+        ok: i >= 4 && !!integer(2),
+        verified: !!integer(2),
+        failureKind: 'not-found',
+      })),
+      { kind: 'assistant-final', seq: 9 },
+    ]
+    const items = list(4, () => ({
+      type: pick(['decision', 'convention', 'gotcha']),
+      title: pick([query, '习惯：' + query]),
+      body: 'The result is reproducible. 已在本机复现。',
+      tags: [],
+      confidence: sample(),
+      assertion: pick(['inferred', 'stated', 'observed']),
+      status: pick(['active', 'accepted', 'provisional']),
+      evidenceSeqs: pick([[0], [1, 4], [3, 5, 9], [0, 1, 7], [6, 8]]),
+      supersedesId: pick([null, 'doc-00000000-0000-4000-8000-000000000000']),
+    }))
+    compare(
+      'distillCandidates',
+      JSON.stringify({ items }),
+      { projectId: 'test', allowedEvents },
+      { learnHabits: !!integer(2) },
+    )
+    compare(
+      'groupExactEntries',
+      hits.map((h) => ({
+        ...h,
+        exactKey: pick(['a', 'a', 'b', null]),
+        description: '## ' + h.title,
+      })),
+    )
+    compare(
+      'renderDigest',
+      hits.map((h) => ({
+        ...h,
+        data: { created: pick(['2026-02-01', '2026-07-03', null]) },
+        updated: pick(['2026-02-02', '2026-07-03', '2026-07-05', 'invalid', null]),
+      })),
+      {
+        window: { from: '2026-07-01T00:00:00Z', to: '2026-07-09T00:00:00Z' },
+        collection: { truncated: false, incomplete: false, reasons: [] },
+      },
+    )
   }
 }
 

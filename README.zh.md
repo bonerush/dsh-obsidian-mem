@@ -494,9 +494,9 @@ DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采�
 
 ## 开发与发布
 
-`try` 分支通过 WebAssembly 在进程内运行 [Blood](https://github.com/anomalyco/blood) 核心，负责六个工具的调用计划、主动写入校验、笔记路由和链接、Markdown 分节、摘录、排序、证据筛选、追问定位、热记忆、简报组装和投递回执。JavaScript 连接宿主、文件事务、SQLite、模型服务和原有侧栏。安装时直接使用随包模块，无需编译器、额外进程或新的运行时依赖。
+`try` 分支通过 WebAssembly 在进程内运行 [Blood](https://github.com/anomalyco/blood) 核心，负责六个工具的调用计划、主动写入校验、笔记路由和链接、Markdown 分节、摘录、排序、证据筛选、追问定位、热记忆、简报组装、采集判断、记忆整理和投递回执。JavaScript 连接宿主、文件事务、SQLite、模型服务和原有侧栏。安装时直接使用随包模块，无需编译器、额外进程或新的运行时依赖。
 
-修改核心时安装 Blood 0.0.27 和 `wasm-ld`，也可以用 `BLOOD_WASM_LD` 指定链接器。运行 `npm run blood:build` 和 `npm run blood:check`。本地历史包含 V4 的 `803c401` 时，可用 `npm run blood:parity` 对照两版输出并核对侧栏源码是否保持不变。源码、`blood/build.json` 与 `lib/blood.wasm` 一起提交。常规打包检查只核对模块与源码摘要，不重新构建。Blood 编译器尚处于早期预览阶段，升级工具链时需要重新验证兼容性。
+修改核心时安装 Blood 0.0.27 和 `wasm-ld`，也可以用 `BLOOD_WASM_LD` 指定链接器。运行 `npm run blood:build` 和 `npm run blood:check`。本地历史包含 V4 的 `803c401` 时，可用 `npm run blood:parity` 对照两版输出并核对侧栏源码是否保持不变。源码中的 `blood/README.md` 提供开发指南。源码、`blood/build.json` 与 `lib/blood.wasm` 一起提交。常规打包检查只核对模块与源码摘要，不重新构建。Blood 编译器尚处于早期预览阶段，升级工具链时需要重新验证兼容性。
 
 ```sh
 npm ci                  # 按 lockfile 安装

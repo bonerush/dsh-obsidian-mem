@@ -1,0 +1,45 @@
+namespace obsidian
+
+test "curation groups exact copies and takes one witness per distinct version" {
+    let data = Grouping { rows: [
+        IdentityRow { exact: 1, near: .Some(3), order: 5 },
+        IdentityRow { exact: 1, near: .Some(3), order: 1 },
+        IdentityRow { exact: 2, near: .Some(3), order: 3 },
+    ] }
+    let scan = group_sources(data)
+    assert scan.exact.len() == 1
+    assert scan.exact[0].rows == [1,0] && scan.exact[0].first == 0
+    assert scan.near[0].rows == [2,0]
+    data.limit = .Some(1)
+    let view = group_sources(data)
+    assert view.exact[0].rows == [1,0] && view.near.is_empty()
+}
+
+test "an incomplete scan cannot retire an unexamined conflict" {
+    let q = Reconciliation { complete: false, truncated: true, partial: true, pending: [
+        FindingCheck { kind: "dead-wikilink", checked: true, present: false },
+        FindingCheck { kind: "near-duplicate", checked: true, present: false },
+        FindingCheck { kind: "expired-review", checked: true, present: false },
+        FindingCheck { kind: "expired-review", checked: false, present: false },
+    ] }
+    assert retired(q) == [2]
+    q.complete = true
+    q.truncated = false
+    assert retired(q) == [1,2]
+    q.partial = false
+    assert retired(q) == [0,1,2]
+    assert transition("rejected","retired") == "write"
+    assert transition("applied","rejected") == "refuse"
+    assert transition("pending","pending") == "same"
+}
+
+test "digest separates changes from the snapshot of current statuses" {
+    let result = summarize([
+        Observation { kind: "doc", created: true, updated: false, superseded: false, path: "z" },
+        Observation { kind: "decision", created: false, updated: true, superseded: false, path: "b", time: .Some(17) },
+        Observation { kind: "doc", created: false, updated: false, superseded: true, path: "a" },
+    ])
+    assert result.notes.created == 1 && result.notes.updated == 1
+    assert result.notes.superseded == 1 && result.notes.by_type[0].kind == "doc"
+    assert result.recent == [1,2,0]
+}

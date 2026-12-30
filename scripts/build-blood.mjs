@@ -34,7 +34,7 @@ function validate(bytes) {
   assert.deepEqual(WebAssembly.Module.imports(module), [], 'Blood must have no host imports')
   const { exports } = new WebAssembly.Instance(module)
   assert.ok(exports.memory instanceof WebAssembly.Memory)
-  for (const key of ['blood_alloc', 'blood_free', 'run_memory'])
+  for (const key of ['blood_alloc', 'blood_free', 'run_memory', 'cosines'])
     assert.equal(typeof exports[key], 'function', key)
   return { source: hash(JSON.stringify([target, source])), wasm: hash(bytes) }
 }

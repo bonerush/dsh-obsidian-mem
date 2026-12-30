@@ -1,0 +1,86 @@
+namespace obsidian
+
+// Review the claims of one schema-checked candidate. Text, source quotes
+// and tool output stay in the host. Only validated evidence flags cross.
+@derive(std.Json)
+priv struct ReviewInput {
+    kind: str
+    assertion: str
+    status: str
+    confidence: f64
+    minimum: f64
+    target: bool = false
+    user: bool = false
+    tool: bool = false
+    verified: bool = false
+    soft: bool = false
+    habit: bool = false
+    learning: bool = false
+    curating: bool = false
+    quote: bool = false
+    style: Vec<str> = []
+    unsuitable: bool = false
+}
+
+@derive(std.Json)
+priv struct Judgment {
+    refusal: str = ""
+    field: str = ""
+    assertion: str = ""
+    status: str = ""
+    reasons: Vec<str> = []
+    semantic: bool = false
+    inbox: bool = false
+    replace: bool = false
+}
+
+priv fn review_item(q: ReviewInput) -> Judgment {
+    let semantic = q.habit && q.assertion == "observed" && q.learning
+    if q.curating && !semantic {
+        return Judgment { refusal: "curation-habit-only", field: "assertion" }
+    }
+    if semantic && !q.quote {
+        return Judgment { refusal: "habit-quote-unproven", field: "body" }
+    }
+    if q.habit && !semantic && (q.assertion != "stated" || !q.user) {
+        return Judgment { refusal: "habit-not-stated", field: "title" }
+    }
+    if q.kind == "gotcha" && q.soft && !q.user && !q.tool {
+        return Judgment { refusal: "soft-only-evidence", field: "evidenceSeqs" }
+    }
+    let result = Judgment {
+        assertion: q.assertion.clone()
+        status: q.status.clone()
+        semantic
+        inbox: q.confidence < q.minimum
+        replace: q.target
+    }
+    if q.target && q.assertion == "stated" && !q.user {
+        result.assertion = "inferred"
+        result.reasons.push("replacement-without-user-statement")
+    }
+    if !semantic && q.assertion == "observed" && !q.verified {
+        result.assertion = "inferred"
+        result.reasons.push("observed-without-verification")
+    }
+    if q.status == "accepted" && !q.user {
+        result.status = "provisional"
+        result.reasons.push("accepted-without-user-confirmation")
+    }
+    if semantic {
+        result.status = "provisional"
+        result.replace = false
+        result.reasons.push("semantic-habit-quarantine")
+    }
+    if result.inbox && result.replace {
+        result.replace = false
+        result.reasons.push("inbox-supersede-cleared")
+    }
+    for rule in q.style { result.reasons.push("style-$rule") }
+    if q.unsuitable {
+        result.replace = false
+        if !result.inbox { result.reasons.push("inbox-language-downgrade") }
+        result.inbox = true
+    }
+    result
+}

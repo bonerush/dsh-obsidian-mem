@@ -1,0 +1,38 @@
+namespace obsidian
+
+test "only local manual searches may show a proposed decision" {
+    let item = VisibilityFacts { kind: "decision", status: "proposed", note: true, here: true, own: true }
+    assert visibility(item).is_none()
+    item.manual = true
+    assert visibility(item) == .Some("here")
+    item.here = false
+    assert visibility(item).is_none()
+}
+
+test "distant decisions and pitfalls require the correct path and history grant" {
+    let item = VisibilityFacts { kind: "gotcha", status: "active", note: true, pitfall: true }
+    assert visibility(item).is_none()
+    item.history = true
+    assert visibility(item) == .Some("reference")
+    item.kind = "decision"
+    item.status = "accepted"
+    assert visibility(item).is_none()
+    item.decision = true
+    assert visibility(item) == .Some("reference")
+    item.own = true
+    item.scope = "project"
+    assert visibility(item) == .Some("ancestor")
+}
+
+test "reference deduplication follows source identity and caps automatic history" {
+    let q = Blend { automatic: true, terms: [1, 2, 3], limit: 10, hits: [
+        LaneHit { level: "here", identity: 0, source: 0, score: 2.0, matches: 1 },
+        LaneHit { level: "here", identity: 1, source: 1, score: 1.0, matches: 3 },
+        LaneHit { level: "shared", identity: 2, source: 1, score: 4.0, matches: 3 },
+        LaneHit { level: "reference", identity: 3, source: 3, score: 1.0, matches: 2 },
+        LaneHit { level: "reference", identity: 4, source: 4, score: 2.0, matches: 3 },
+    ] }
+    assert blend(q) == [1, 3, 0]
+    q.automatic = false
+    assert blend(q) == [1, 3, 4]
+}

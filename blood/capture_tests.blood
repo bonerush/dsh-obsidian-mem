@@ -1,0 +1,70 @@
+namespace obsidian
+
+test "workspace refusals from memory alone are not project failures" {
+    assert memory_refusal("mcp__obsidian_mem__mem_write", "agent-memory-skipped")
+    assert memory_refusal("mem_search", "cwd-unverified")
+    assert !memory_refusal("other__mem_search", "cwd-unverified")
+    assert !memory_refusal("mem_search", "database-failure")
+}
+
+test "soft failures stay within a step, hard failures persist until recovery" {
+    let event = FailureEvent { grade: "soft", hard: 2, soft: 1, same: false, step: true, reset: false }
+    let next = failure_step(event)
+    assert next.hard == 2 && next.soft == 1 && next.record
+    event.grade = "hard"
+    assert failure_step(event).hard == 3
+    event.grade = "ok"
+    event.reset = true
+    assert failure_step(event).clear
+}
+
+test "processed ranges join adjacent events and compact the oldest holes at the cap" {
+    let merged = merge_ranges([[6, 7], [2, 2], [3, 4], [10, 11], [11, 15]], 3)
+    assert merged == [[2, 4], [6, 7], [10, 15]]
+    assert merge_ranges(merged, 2) == [[2, 7], [10, 15]]
+}
+
+test "distillation cannot promote unverified evidence or let it replace confirmed facts" {
+    let q = ReviewInput { kind: "gotcha", assertion: "observed", status: "accepted", confidence: 0.5, minimum: 0.75, target: true }
+    let judgment = review_item(q)
+    assert judgment.assertion == "inferred" && judgment.status == "provisional"
+    assert judgment.inbox && !judgment.replace
+    assert judgment.reasons == ["observed-without-verification", "accepted-without-user-confirmation", "inbox-supersede-cleared"]
+    q.soft = true
+    assert review_item(q).refusal == "soft-only-evidence"
+    q.user = true
+    assert review_item(q).refusal.is_empty()
+}
+
+test "a learned habit needs a proven quote and stays provisional" {
+    let q = ReviewInput { kind: "convention", assertion: "observed", status: "active", confidence: 0.95, minimum: 0.75, habit: true, learning: true }
+    assert review_item(q).refusal == "habit-quote-unproven"
+    q.quote = true
+    let accepted = review_item(q)
+    assert accepted.semantic && !accepted.replace && accepted.status == "provisional"
+}
+
+test "the safe input budget prefers recent complete events and marks every omission" {
+    let q = CaptureBudget { header: 12, budget: 25, costs: [3, 12, 8] }
+    let plan = capture_window(q)
+    assert plan.keep == [0, 2] && plan.omit == [1] && plan.clipped
+    q.budget = 15
+    plan = capture_window(q)
+    assert plan.keep == [2] && plan.omit == [0, 1] && plan.clipped
+    q.budget = 14
+    assert capture_window(q).keep.is_empty()
+}
+
+test "never coalesce across a changed route or include an incomplete earlier job" {
+    let q = MergeRequest { start: 15, idle: 50.0, open: [
+        OpenTurn { edge: 4, age: .Some(10.0), route: true },
+        OpenTurn { edge: 11, age: .Some(15.0), route: false },
+    ] }
+    assert merge_target(q).is_none()
+    q.open[1].route = true
+    assert merge_target(q) == .Some(1)
+    q.open[1].truncated = true
+    assert merge_target(q) == .Some(0)
+    q.open[0].age = .Some(60.0)
+    assert merge_target(q).is_none()
+}

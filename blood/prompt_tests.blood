@@ -1,0 +1,34 @@
+namespace obsidian
+
+test "a suppressed competitor prevents extending a single quote" {
+    let q = PromptBudget { header: 10, budget: 200, maximum: 3, extend: true, hits: [
+        PromptHit { path: 4, label: "A", excerpt: 12 },
+        PromptHit { path: 5, label: "B", excerpt: 11, suppressed: true },
+    ] }
+    let plan = prompt_plan(q)
+    assert plan.accepted == 2 && plan.shown == 1
+    assert plan.lines.len() == 1 && plan.spare.is_none()
+    assert plan.lines[0].prefix == "\n- A\n  > "
+    q.hits.truncate(1)
+    assert prompt_plan(q).spare == .Some(169)
+}
+test "a recap requires two distinct sources with complete excerpts" {
+    let q = PromptBudget { header: 10, budget: 300, maximum: 3, recap: true, required: [1, 2], hits: [
+        PromptHit { path: 1, label: "A", excerpt: 5 },
+        PromptHit { path: 2, label: "B", excerpt: 0 },
+    ] }
+    assert prompt_plan(q).blocked
+    q.hits[1].excerpt = 1
+    assert !prompt_plan(q).blocked
+    q.hits[1].path = 1
+    assert prompt_plan(q).blocked
+}
+test "long references cannot displace a local complete item" {
+    let q = PromptBudget { header: 10, budget: 600, maximum: 3, hits: [
+        PromptHit { path: 1, label: "reference", excerpt: 240, reference: true },
+        PromptHit { path: 2, label: "local", excerpt: 2, revisit: true, suppressed: true },
+    ] }
+    let plan = prompt_plan(q)
+    assert plan.lines.len() == 1 && plan.lines[0].index == 1
+    assert plan.lines[0].origin && plan.spare.is_none()
+}

@@ -1,0 +1,33 @@
+namespace obsidian
+
+test "only a complete brief becomes the comparison base for a later delta" {
+    let q = SnapshotInput { previous: Snapshot {}, full: true, complete: true, hash: "full", hot: .Some("a"), limit: 2 }
+    let first = observe_brief(q)
+    assert first.sent_full && first.last_hot_hash == .Some("a")
+    q.previous = first
+    q.full = false
+    q.complete = false
+    q.hot = .Some("b")
+    q.hash = "delta"
+    let later = observe_brief(q)
+    assert later.last_hot_hash == .Some("a")
+    assert later.last_full_hash == .Some("full")
+    assert later.last_brief_hash == .Some("delta")
+    assert !offer_delta(later, "b")
+    assert offer_delta(later, "c")
+}
+
+test "refractory suppression releases an edited source or the first real excerpt" {
+    let q = Exposure { seen: true, turns: 1.0, stability: 0.8 }
+    assert suppression(q).suppress
+    q.changed = true
+    assert suppression(q).reset_stability && !suppression(q).suppress
+    q.changed = false
+    q.first = true
+    assert suppression(q).reason == "first-excerpt"
+    q.first = false
+    q.turns = 100.0
+    assert !suppression(q).suppress
+    assert next_stability(.Some(7.0)) == 8.0
+    assert next_stability(.None) == 0.8
+}

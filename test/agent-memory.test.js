@@ -155,6 +155,32 @@ test('automatic memory opt-out keeps explicit mem_write available', async (t) =>
   assert.ok((await call('mem_write', { ...decisions[0], idempotencyKey: 'manual' })).id)
 })
 
+test('a skipped agent save explains why without disclosing the intended note', async (t) => {
+  const { call, vaultPath } = await setup(t)
+  for (const [overrides, reason] of [
+    [{ assertion: 'inferred' }, /evidence/iu],
+    [{ memoryShare: 'auto' }, /private/iu],
+    [{ id: 'prior' }, /create/iu],
+    [{ idempotencyKey: 'agent:v1:' }, /key/iu],
+    [{ body: 'Bearer ABCDEFGHIJKLMNOP' }, /sensitive/iu],
+  ]) {
+    await assert.rejects(
+      () => call('mem_write', { ...agent(0), ...overrides }),
+      (error) => {
+        assert.equal(error.code, 'agent-memory-skipped')
+        assert.match(error.message, reason)
+        assert.match(error.message, /without retrying/iu)
+        assert.doesNotMatch(
+          error.message,
+          /Release policy|signed bundles|ABCDEFGHIJKLMNOP|agent:v1:/u,
+        )
+        return true
+      },
+    )
+  }
+  assert.deepEqual(await readdir(vaultPath), [])
+})
+
 test('proactive writes reject common secret formats in every saved field before reservation', async (t) => {
   const { call, vaultPath } = await setup(t)
   const token = 'sk-proj-' + 'x'.repeat(32)

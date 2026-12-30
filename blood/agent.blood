@@ -19,13 +19,29 @@ priv struct Candidate {
     status: str
     enabled: bool
     preferences: bool = true
+    valid_key: bool = true
     safe: bool
     create_only: bool
     local: bool
 }
 
-priv fn admission(candidate: Candidate) -> str {
-    if !candidate.enabled || !candidate.safe || !candidate.create_only || !candidate.local { return "" }
-    if candidate.kind == "convention" && !candidate.preferences { return "" }
-    agent_status(candidate.kind, candidate.assertion, candidate.status)
+@derive(std.Json)
+priv struct Admission { status: str = "", message: str = "" }
+
+priv fn admission(candidate: Candidate) -> Admission {
+    if !candidate.enabled { return Admission { message: "Automatic saving is disabled." } }
+    if candidate.kind == "convention" && !candidate.preferences {
+        return Admission { message: "Preference learning is disabled." }
+    }
+    if !candidate.valid_key { return Admission { message: "The proactive save key is incomplete or invalid." } }
+    if !candidate.safe {
+        return Admission { message: "A field is empty or may contain sensitive data or embedded instructions." }
+    }
+    if !candidate.create_only { return Admission { message: "Proactive memory can only create a new note." } }
+    if !candidate.local { return Admission { message: "Proactive notes must stay private to the current area." } }
+    let status = agent_status(candidate.kind, candidate.assertion, candidate.status)
+    if status.is_empty() {
+        return Admission { message: "The note type, evidence and status do not support a proactive save." }
+    }
+    Admission { status }
 }

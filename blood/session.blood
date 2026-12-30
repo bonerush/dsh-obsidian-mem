@@ -1,0 +1,102 @@
+namespace obsidian
+
+// Only carry digests through a session decision. Hot items remain in the
+// host, where a complete observation and its source data are committed together.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Snapshot {
+    sent_full: bool = false
+    last_hot_hash: Option<str> = .None
+    sent_hot_hashes: Vec<str> = []
+    held_truncated_hashes: Vec<str> = []
+    last_full_hash: Option<str> = .None
+    last_brief_hash: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct SnapshotInput {
+    previous: Snapshot
+    full: bool
+    complete: bool
+    hash: str
+    hot: Option<str>
+    limit: u64
+}
+
+priv fn append_unique(values: Vec<str>, hash: Option<str>, limit: u64) -> Vec<str> {
+    let result = values.clone()
+    if hash is .Some(key) {
+        if !key.is_empty() && !result.contains(key) { result.push(key.clone()) }
+    }
+    if result.len() > limit { return result.slice(result.len() - limit, result.len()) }
+    result
+}
+
+priv fn observe_brief(q: SnapshotInput) -> Snapshot {
+    let state = q.previous.clone()
+    if q.full {
+        state.sent_full = true
+        state.last_full_hash = .Some(q.hash.clone())
+    }
+    state.last_brief_hash = .Some(q.hash.clone())
+    if q.complete {
+        state.last_hot_hash = q.hot.clone()
+        state.sent_hot_hashes = append_unique(state.sent_hot_hashes, q.hot, q.limit)
+    } else {
+        state.held_truncated_hashes = append_unique(state.held_truncated_hashes, q.hot, q.limit)
+    }
+    state
+}
+
+priv fn offer_delta(state: Snapshot, hash: str) -> bool {
+    if state.last_hot_hash is .Some(previous) { if previous == hash { return false } }
+    !state.sent_hot_hashes.contains(hash) && !state.held_truncated_hashes.contains(hash)
+}
+
+@derive(std.Json, Copy)
+priv struct Retention {
+    minimum: u64 = 1
+    initial: f64 = 0.8
+    beta: f64 = 0.25
+    maximum: f64 = 8.0
+    repeated: f64 = 0.72
+    different: f64 = 0.85
+}
+
+@derive(std.Json, Copy)
+priv struct Exposure {
+    seen: bool
+    turns: f64 = 0.0
+    stability: f64 = 0.8
+    changed: bool = false
+    first: bool = false
+    repeated: bool = false
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Suppression {
+    suppress: bool = false
+    reason: str
+    reset_stability: bool = false
+}
+
+// A changed file or the first real passage reopens even a recent hint.
+// For unchanged sources use the same spaced repetition curve as V4.
+priv fn suppression(q: Exposure) -> Suppression {
+    if !q.seen { return Suppression { reason: "unseen" } }
+    if q.changed { return Suppression { reason: "hash-changed", reset_stability: true } }
+    if q.first { return Suppression { reason: "first-excerpt", reset_stability: true } }
+    let policy = Retention {}
+    if q.turns <= policy.minimum.to_f64() { return Suppression { suppress: true, reason: "refractory" } }
+    let retention = 1.0 / (1.0 + (19.0 / 81.0) * (q.turns / std.num.max(0.1, q.stability))).sqrt()
+    let threshold = if q.repeated { policy.repeated } else { policy.different }
+    if retention > threshold { return Suppression { suppress: true, reason: "fsrs-refractory" } }
+    Suppression { reason: "decayed" }
+}
+
+priv fn next_stability(previous: Option<f64>) -> f64 {
+    let policy = Retention {}
+    let .Some(value) = previous else { return policy.initial }
+    std.num.min(policy.maximum, value * (1.0 + policy.beta))
+}

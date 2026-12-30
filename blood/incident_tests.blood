@@ -1,0 +1,33 @@
+namespace obsidian
+
+test "a failure needs a verified recovery in the same turn and a cited explanation" {
+    let q = FailureReview { limit: 3, items: 1, evidence: [Citation { index: 0, seqs: [1,4,5] }], events: [
+        FactEvent { seq: 1, tool: "shell", key: 0, failed: true },
+        FactEvent { seq: 2, tool: "shell", key: 0, failed: true },
+        FactEvent { seq: 3, tool: "shell", key: 0, failed: true },
+        FactEvent { seq: 4, tool: "shell", key: 0, success: true },
+        FactEvent { seq: 5, explained: true },
+    ] }
+    let verified = failure_review(q)
+    assert verified.extra.is_empty()
+    assert verified.changes.len() == 1
+    assert verified.changes[0].reasons == ["failure-cause-unverified"]
+    assert !verified.changes[0].inbox
+    q.events[3].key = 1
+    assert failure_review(q).changes[0].inbox
+    q.events[3].key = 0
+    q.evidence = []
+    let unmentioned = failure_review(q)
+    assert unmentioned.extra.len() == 1 && unmentioned.extra[0].seqs == [1,2,3,4]
+    assert unmentioned.extra[0].category == "unknown"
+}
+
+test "a success before the threshold breaks the run and no note is invented" {
+    let q = FailureReview { limit: 4, items: 0, evidence: [], events: [
+        FactEvent { seq: 1, tool: "shell", key: 0, failed: true },
+        FactEvent { seq: 2, tool: "shell", key: 0, success: true },
+        FactEvent { seq: 3, tool: "shell", key: 0, failed: true },
+        FactEvent { seq: 4, tool: "shell", key: 0, failed: true },
+    ] }
+    assert failure_review(q).extra.is_empty()
+}
