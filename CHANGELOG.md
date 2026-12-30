@@ -11,9 +11,13 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+**Blood preview for V4.** Try the in-process Blood core, proactive agent memory and improved workspace checks in Codex Desktop. The graph and overview use the same interface as V4. The bundled WebAssembly module runs without a Blood compiler.
+
+**V4 的 Blood 预览版。** 本版使用进程内的 Blood 核心，支持 Agent 主动保存记忆，改进了 Codex 桌面端的工作区核验。图谱和概览沿用 V4 界面。安装包自带 WebAssembly 模块，无需安装 Blood 编译器。
+
 ### Added
 
-- The former `try` branch is now `V4-blood`. A new `v4.MINOR.PATCH-blood.N` tag at its remote tip can publish a GitHub prerelease after the checks pass. The attached DSH package and adapter source carry the preview version. The source branch keeps the V4 base version. The stable release workflow and the marketplace are unchanged. Local tests exercise tag provenance, manifest versions and the publication command with a simulated GitHub CLI. A live preview release has not been issued.
+- The former `try` branch is now `V4-blood`. A new `v4.MINOR.PATCH-blood.N` tag at its remote tip can publish a GitHub prerelease after the checks pass. The attached DSH package and adapter source carry the preview version. The source branch keeps the V4 base version. The stable release workflow and the marketplace are unchanged. The publication job checks that both the tag and branch still match the tested revision.
 - On `V4-blood`, the current agent can call `mem_write` to save a confirmed decision, a verified pitfall or a lasting preference explicitly stated by the user. The `agent:v1:` key enables create-only checks and safe replay across sessions. The tool rejects an unrelated or changed note on replay. A proactive call respects `autoCapture`, project exclusions and the preference learning switch. It cannot bind a legacy project or share a unified note outside the current area. Ten cases in `test/agent-memory.test.js` cover the actual tools and temporary storage. The model still has to choose when to save, check for similar notes and respect natural-language opt-outs. Pattern checks cannot detect every secret. No live model compliance rate was measured.
 
 ### Changed
