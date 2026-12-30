@@ -61,7 +61,7 @@ test('resolvePalette reads colour x opacity per slot and falls back to grey', ()
   const theme = {
     'graph-view color-fill': { color: 'rgb(92, 92, 92)', opacity: '1' },
     'graph-view color-fill-unresolved': { color: 'rgb(171, 171, 171)', opacity: '0.5' },
-    'graph-view color-line': { color: 'rgb(212, 212, 212)', opacity: '1' },
+    'graph-view color-line': { color: 'rgb(218, 218, 218)', opacity: '1' },
   }
   const win = {
     getComputedStyle: (probe) => theme[probe.className] ?? { color: 'transparent', opacity: '1' },
@@ -69,7 +69,7 @@ test('resolvePalette reads colour x opacity per slot and falls back to grey', ()
   const palette = resolvePalette({ document, win, host })
   assert.equal(palette.fill.opaque, 'rgb(92, 92, 92)')
   assert.equal(palette.fillUnresolved.a, 0.5, 'color-fill-unresolved keeps its 50% opacity')
-  assert.equal(palette.line.opaque, 'rgb(212, 212, 212)')
+  assert.equal(palette.line.opaque, 'rgb(218, 218, 218)')
   // No declaration for these, so Obsidian's grey default applies at full opacity.
   assert.deepEqual({ a: palette.text.a, rgb: palette.text.rgb }, { a: 1, rgb: FALLBACK_RGB })
   assert.equal(appended.length, Object.keys(COLOR_SLOTS).length, 'one probe per slot')
@@ -81,4 +81,25 @@ test('colorOf prefers a colour-group value and falls back when it is unreadable'
   assert.equal(colorOf('#8a5cf5', slot).opaque, 'rgb(138, 92, 245)')
   assert.equal(colorOf('', slot), slot)
   assert.equal(colorOf(null, slot), slot)
+})
+
+test('all graph probes are attached before layout and removed even if reading a slot fails', () => {
+  const children = new Set()
+  const host = {
+    appendChild(el) {
+      children.add(el)
+    },
+    removeChild(el) {
+      children.delete(el)
+    },
+  }
+  const document = { createElement: () => ({ style: {}, setAttribute() {} }) }
+  const win = {
+    getComputedStyle() {
+      assert.equal(children.size, Object.keys(COLOR_SLOTS).length)
+      throw new Error('detached host')
+    },
+  }
+  assert.throws(() => resolvePalette({ document, win, host }), /detached host/)
+  assert.equal(children.size, 0)
 })

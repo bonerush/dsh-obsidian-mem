@@ -22,10 +22,12 @@ const simulation = d3
 let lookup = new Map()
 let timer = null
 let linkStrength = 1
+let generation
+let paused = false
 
 function frame() {
   timer = null
-  if (simulation.alpha() <= 0.001 || lookup.size === 0) return
+  if (paused || simulation.alpha() <= 0.001 || lookup.size === 0) return
   simulation.tick()
   const nodes = simulation.nodes()
   const points = new Float32Array(nodes.length * 2)
@@ -33,12 +35,22 @@ function frame() {
     points[index * 2] = node.x
     points[index * 2 + 1] = node.y
   })
-  postMessage({ id: nodes.map((node) => node.id), buffer: points.buffer }, [points.buffer])
+  // A V4 renderer without generations still expects every id on each tick.
+  const layout = generation === undefined ? { id: nodes.map((node) => node.id) } : { generation }
+  postMessage({ ...layout, buffer: points.buffer }, [points.buffer])
   timer = setTimeout(frame, 1000 / 60)
 }
 
 self.onmessage = ({ data }) => {
+  if (data.paused !== undefined) {
+    paused = data.paused
+    if (paused && timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
   if (data.nodes) {
+    generation = data.generation
     const next = new Map()
     for (const [id, position] of Object.entries(data.nodes)) {
       const node = lookup.get(id) ?? { id, x: 0, y: 0, vx: 0, vy: 0 }
@@ -79,5 +91,5 @@ self.onmessage = ({ data }) => {
   }
   if (data.alpha !== undefined) simulation.alpha(Math.max(simulation.alpha(), data.alpha))
   if (data.alphaTarget !== undefined) simulation.alphaTarget(data.alphaTarget)
-  if (data.run && timer === null) timer = setTimeout(frame, 1000 / 60)
+  if (data.run && !paused && timer === null) timer = setTimeout(frame, 1000 / 60)
 }

@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
+import { promises as fs } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -464,5 +465,67 @@ test('unified graph restores only verified directory links and keeps direct note
         [pitfalls, third.path],
       ].sort(),
     )
+  }
+})
+
+test('visible panels overlap small source checks in order and read a large note on its own', async (t) => {
+  const { set, api, panel, request, options } = await setup(t)
+  await set('enable')
+  const paths = new Set()
+  for (let i = 0; i < 6; i++) {
+    const item = await api('mem_write', {
+      type: 'doc',
+      title: 'Page ' + i,
+      body: 'Check [[Page 0]]',
+    })
+    paths.add(await fs.realpath(join(options.vaultRoot, item.path)))
+  }
+  const big = [...paths].at(-1)
+  await fs.appendFile(big, '\n' + 'An independent sample note. '.repeat(2800))
+  const overview = async () => (await panel('overview')).value.area
+  const graph = async () =>
+    (await request('/obsidian-mem/graph', { sessionId: 'codex-panel', action: 'snapshot' })).value
+  const expected = [await overview(), await graph()]
+  assert.equal(expected[0].notes.length, 6)
+  const original = fs.readFile
+  const active = new Set()
+  const seen = new Set()
+  let peak = 0,
+    largeOverlap = false,
+    first,
+    release
+  t.mock.method(fs, 'readFile', async (file, ...args) => {
+    if (!paths.has(file)) return original(file, ...args)
+    seen.add(file)
+    active.add(file)
+    peak = Math.max(peak, active.size)
+    if (active.size > 1 && active.has(big)) largeOverlap = true
+    try {
+      if (file !== big && !first) {
+        first = file
+        // Hold the first small read until a second has completed. The
+        // watchdog permits a serial implementation to fail without hanging.
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 2000)
+          release = () => {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+      }
+      return await original(file, ...args)
+    } finally {
+      active.delete(file)
+      if (file !== first && file !== big) release()
+    }
+  })
+  for (const [i, action] of [overview, graph].entries()) {
+    peak = 0
+    first = null
+    seen.clear()
+    assert.deepEqual(await action(), expected[i])
+    assert.deepEqual(seen, paths)
+    assert.ok(peak >= 2 && peak <= 3, 'small reads in flight: ' + peak)
+    assert.equal(largeOverlap, false, 'large note must be read separately')
   }
 })
