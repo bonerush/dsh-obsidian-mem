@@ -23,7 +23,7 @@
 | 5 | 集成测量和发布前复核 | 在真实用户数据之外运行。任何越界或无法核实的权限均阻止上线。 |
 
 - 以 V4-blood / ae9063e 为基线。保持 Node >=22.22.2、ESM、两个运行时依赖和现有六个工具。保留双语设置与文档约束、现有权限、热层、事务和回滚契约。不得直接修改用户配置或真实知识库。
-- 三个开关 contextSemantic、eventRecall、recallLearning 默认为 false。仅本机统一语义，拒绝自动召回时不发请求。自动事件与用户提示共用配置预算，默认 900 码点、至多 3 条，事件额外提示至多 1 条、200 码点。长期学习还要求 autoCapture，按范围和版本隔离。
+- 按后续极简配置要求，contextSemantic、eventRecall、recallLearning 缺省时跟随已有能力生效，显式 false 继续有效。仅本机统一语义，拒绝自动召回时不发请求。自动事件与用户提示共用配置预算，默认 900 码点、至多 3 条，事件额外提示至多 1 条、200 码点。长期学习还要求 autoCapture，按范围和版本隔离。
 - 测试使用临时 DSH_HOME、模拟材料和真实调用边界，日志不含用户内容。新行为先失败再实现并重测。新增模块需同步层表、尺寸预算、类型检查清单，Blood 0.0.27 改动必须有原生测试与可复现 WASM。无额外运行时依赖。
 - 在同一小分支按序执行。任务报告记下实际红绿命令、输出、风险。各任务提交由主控汇总全量检查后处理，工作者不自行提交、切换分支、合并或推送。保留原有未跟踪 .agents/。
 
@@ -67,7 +67,7 @@ return executeSearch(index, request)
 
 **涉及文件** — lib/config.js, lib/services.js, lib/context-search.js, lib/search.js, lib/hybrid-recall.js, lib/embedding-store.js, lib/index-db.js, lib/scoped-retrieval.js（新增）, lib/client.js, blood/context.blood, blood/*_tests.blood, blood/build.json, lib/blood.wasm, tsconfig.json, test/architecture.test.js, test/config.test.js。验证文件为 test/context-hybrid.test.js test/context-search.test.js test/context-panel.test.js test/hybrid-recall.test.js test/config.test.js test/architecture.test.js.
 
-**接口** — `contextSemantic` 默认为 `false`。由服务内部传递可信的 `selection`、`check`、`policy` 和 `dataRoot`，由 `createScopedRetrieval` 适配本机向量。`searchContext` 不传向量能力时继续使用词法。保留六个公开工具。
+**接口** — `contextSemantic` 初版默认为 `false`，任务 6 改为 `true`。由服务内部传递可信的 `selection`、`check`、`policy` 和 `dataRoot`，由 `createScopedRetrieval` 适配本机向量。`searchContext` 不传向量能力时继续使用词法。保留六个公开工具。
 
 - [x] 初始红灯。把以下验收断言放入真实临时夹具，运行本任务命令，预期失败原因是只有语义相似、没有足够共同词项的本地候选无法被找回。
 
@@ -123,7 +123,7 @@ const allowSemantic = config.contextSemantic === true && config.retrievalEngine 
 
 **涉及文件** — lib/event-recall.js（新增）, lib/session-planner.js, lib/hooks.js, lib/index.js, lib/failure-streak.js, lib/prompt-recall.js, lib/recall-state.js, lib/config.js, lib/client.js, antigravity/hooks.mjs, antigravity/session-store.mjs, codex/prompt-submit.mjs, codex/rollout.mjs, blood/session.blood, blood/lib.blood, blood/*_tests.blood, blood/build.json, lib/blood.wasm, tsconfig.json, test/architecture.test.js, test/config.test.js。验证文件为 test/event-recall.test.js test/failure-streak.test.js test/config.test.js test/architecture.test.js.
 
-**接口** — `eventRecall` 默认为 `false`。通过 `LOCAL_LOOKUP` 强制本机查询。`lib/event-recall.js` 维护有限的会话事件状态。任务 4 通过私有接口接收已投递故障提醒的工具、顺序、版本、证据等级和确认过的后续结果。对外输出不含这些私有字段。
+**接口** — `eventRecall` 初版默认为 `false`，任务 6 改为 `true`。通过 `LOCAL_LOOKUP` 强制本机查询。`lib/event-recall.js` 维护有限的会话事件状态。任务 4 通过私有接口接收已投递故障提醒的工具、顺序、版本、证据等级和确认过的后续结果。对外输出不含这些私有字段。
 
 - [x] 初始红灯。把以下验收断言放入真实临时夹具，运行本任务命令，预期失败原因是结构化修改没有触发提醒，重复失败又发起了额外查询。
 
@@ -169,7 +169,7 @@ if (remaining >= 90 && state.delivered < 3 && state.lookups < 3) {
 
 **涉及文件** — lib/recall-learning.js（新增）, lib/recall-feedback.js（按需新增）, lib/hooks.js, lib/services.js, lib/index.js, lib/event-recall.js, lib/session-planner.js, lib/prompt-recall.js, lib/recall-state.js, lib/client.js, lib/config.js, lib/debug.js, lib/diagnostic-codec.js, antigravity/hooks.mjs, antigravity/session-store.mjs, codex/prompt-submit.mjs, blood/session.blood, blood/lib.blood, blood/*_tests.blood, blood/build.json, lib/blood.wasm, tsconfig.json, test/architecture.test.js, test/config.test.js。验证文件为 test/recall-learning.test.js test/event-recall.test.js test/config.test.js test/architecture.test.js.
 
-**接口** — `recallLearning` 默认为 `false`。继续要求 `autoCapture` 和适用的采集授权。使用任务 3 的投递与恢复证据，只有当前范围和版本能读取排序加成。通过现有安全入口或本机命令提供聚合状态与清除功能。纯衰减运算交给 Blood，持久化仍在宿主私有数据目录。
+**接口** — `recallLearning` 初版默认为 `false`，任务 6 改为 `true`。继续要求 `autoCapture` 和适用的采集授权。使用任务 3 的投递与恢复证据，只有当前范围和版本能读取排序加成。通过现有安全入口或本机命令提供聚合状态与清除功能。纯衰减运算交给 Blood，持久化仍在宿主私有数据目录。
 
 - [x] 初始红灯。把以下验收断言放入真实临时夹具，运行本任务命令，预期失败原因是还没有按版本计数、衰减和只在相同证据下打破平局的持久关联。
 
@@ -238,6 +238,15 @@ samples.push(performance.now() - started)
 - [x] 先比较完整向量集合的最优两项，再截断供展示的列表。测试前 8 条与前 9 条的选择是否一致，确保不能仅由裁掉次强候选创造明显领先。
 - [x] 用相同的 DSH 与 Antigravity 接口重放晚到消息、缺口、已撤销的非同分材料、矛盾重试，以及内容相同的真实新回合。把交替输入和工具步骤间隔纳入回归。延迟到达的记录只用于核对已见用户回合。明确取消或事件不全时不新增证据。
 - [x] 以临时工作区替换本机项目登记、Git 目录或索引父目录许可。重新核对 `lib/context-identity.js`、`lib/context-map.js` 和 `lib/context-capture.js` 的授权条件。撤销等待中的记分，不改变 Markdown。
+
+### Task 6: 默认启用可用能力，日常只显示三项
+
+`cb42e09` 后续修订。无需增加配置键，无需为旧用户迁移配置文件。
+
+- [x] 在标准 Schema 测试省略与显式关闭。移除检索、事件夹具和集成评测预填的新开关，并让词法参照显式关闭统一向量。确认原代码无法通过新增断言。
+- [x] 更新 `lib/config.js`。沿用本机提供商、自动查找和采集许可的独立门槛。在 Codex 与 Antigravity 停止关闭自动召回后的按问题查找，保留主动工具和原有采集流程。
+- [x] 共用表单保留记忆库路径、自动召回和自动采集，高级项按类别折叠。Codex 分开显示记忆范围与钩子状态。比对保存前后的完整值，复核无关选项、用户拒绝和只读模式。
+- [x] 复测三宿主、离线和回环模型。用临时目录在 Chromium 检查两种语言、三种宽度、键盘、校验、保存和授权确认。更新双语说明及截图，保留设置区域以外的 V4 界面对照。
 
 ## 发布前检查
 

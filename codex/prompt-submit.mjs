@@ -120,7 +120,7 @@ export async function runHook(raw, io = {}) {
     if (enabledTurn && hookRecall('codex', input.model).search) {
       const open = io.open ?? (await import('./runtime.mjs')).openMemory
       memory = open({ cwd: input.cwd })
-      const enabled = memory.config.enabled !== false
+      const enabled = memory.config.enabled !== false && memory.config.injectBrief !== false
       const selection = enabled ? await memory.services.selectionFor?.(input.cwd) : null
       check = selection?.check
       const binding = !enabled || selection ? null : await memory.bindingFor(input.cwd)

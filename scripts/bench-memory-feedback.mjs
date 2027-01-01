@@ -44,13 +44,7 @@ async function replay(root, corpus, audit) {
   await mkdir(join(root, 'home', 'workspace'))
   await corpus.policy('enable-capture')
   const m = corpus.open('home/workspace', {
-    enabled: true,
-    eventRecall: true,
-    recallLearning: true,
-    autoCapture: true,
     autoCurate: false,
-    contextSemantic: true,
-    retrievalEngine: 'hybrid',
     retrievalProvider: audit.retrievalProvider,
   })
   const { home, cwd, dataRoot, config, services } = m

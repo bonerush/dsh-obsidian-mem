@@ -62,7 +62,6 @@ async function setup(t, options = {}, legacy = false) {
     enabled: true,
     autoCapture: false,
     autoCurate: false,
-    eventRecall: true,
     ...options,
   }
   const open = () => openMemory({ cwd, home, dshHome, vaultPath, raw })
@@ -509,8 +508,8 @@ test('Antigravity cancels a pending clue on recovery, refusal or a scope change'
   assert.doesNotMatch(JSON.stringify((await snapshot()).events), /palette/u)
 })
 
-async function codexFixture(t) {
-  const { open, save, cwd, home } = await setup(t)
+async function codexFixture(t, config) {
+  const { open, save, cwd, home } = await setup(t, config)
   const note = await save(failure.replace('read', 'exec_command'))
   const session_id = 'codex-test'
   const transcript_path = join(home, 'synthetic-rollout.jsonl')
@@ -584,6 +583,22 @@ async function codexFixture(t) {
   }
   return { submit, finish, home, lines, target: join(home, 'vault', note.path) }
 }
+
+test('Codex automatic recall off suppresses even an exact prompt match', async (t) => {
+  const { submit } = await codexFixture(t, { injectBrief: false })
+  assert.equal(await submit('first', failure.replace('read', 'exec_command')), '')
+})
+
+test('AG automatic recall off pauses exact prompt lookups and can resume on a fresh request', async (t) => {
+  const { pre, snapshot, writeTurn, settings } = await agFixture(t)
+  await settings({ injectBrief: false })
+  await writeTurn(1, file)
+  assert.equal(await pre(1, { lastUserInput: file }), '')
+  assert.equal((await snapshot()).events, null)
+  await settings({ injectBrief: true })
+  await writeTurn(2, file)
+  assert.match(await pre(2, { lastUserInput: file }), /COLOURMARK/u)
+})
 
 test('Codex only continues the immediately preceding verified root failure', async (t) => {
   const { submit, finish, home } = await codexFixture(t)

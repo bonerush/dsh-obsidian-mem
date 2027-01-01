@@ -912,9 +912,9 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // review and graph grouping. With Desktop verification and the Wasm bridge,
 // the formatted production JavaScript total is 51,162 lines.
 // Shared graph controls and isolated chart redraws, measured at 51,433 lines.
-// Scoped vector reuse, event delivery and opt-in recovery statistics add
-// 2,255 lines in lib and 591 in the host adapters. The same counter now measures
-// 54,279 lines, including permission checks at each delayed delivery or write.
+// Scoped vector reuse, event delivery and authorized recovery statistics add
+// 2,275 lines in lib and 579 in the host adapters after simplifying settings.
+// The same counter measures 54,287 lines, including delayed access checks.
 const PROD_JS_BUDGET = 54300
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',

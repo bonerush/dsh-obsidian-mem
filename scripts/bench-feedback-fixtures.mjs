@@ -187,17 +187,13 @@ export async function withCorpus(root, rows, audit, run) {
       audit.allowed.query.add(args.denseQuery ?? args.query)
       return check(await memory.services.search(args, signal, exec))
     }
-    const raw = {
-      enabled: true,
-      retrievalEngine: 'hybrid',
-      retrievalProvider: audit.retrievalProvider,
-    }
-    const semantic = open('site/api', { ...raw, contextSemantic: true })
+    const raw = { retrievalProvider: audit.retrievalProvider }
+    const semantic = open('site/api', raw)
     const selection = await semantic.services.selectionFor()
     assert.ok(selection?.context.binding?.registered && selection.context.binding.hubVerified)
     const result = await run({
       semantic,
-      lexical: open('site/api', raw),
+      lexical: open('site/api', { ...raw, contextSemantic: false }),
       read,
       search,
       labels,

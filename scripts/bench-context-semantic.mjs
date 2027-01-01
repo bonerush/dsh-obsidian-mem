@@ -137,8 +137,6 @@ async function fixed(root, set, audit) {
     if (!scoped) {
       const config = validateConfig({
         vaultPath: context.vaultRoot,
-        contextSemantic: true,
-        retrievalEngine: 'hybrid',
         retrievalProvider: audit.retrievalProvider,
       })
       scoped = createScopedRetrieval({ config, home: root, dataRoot: join(root, 'data') })

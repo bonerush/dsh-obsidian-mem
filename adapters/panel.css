@@ -275,61 +275,27 @@ body {
   overflow-wrap: anywhere;
 }
 .settings-page > .mem-options,
-.settings-body {
-  max-width: 1120px;
+.settings-stack {
+  max-width: 800px;
   margin-inline: auto;
-}
-.settings-body {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-  gap: clamp(22px, 4vw, 64px);
-}
-.settings-index {
-  position: sticky;
-  top: 0;
-  align-self: start;
-}
-.settings-index h1 {
-  margin: 0 0 20px;
-  font-size: 28px;
-  letter-spacing: -0.04em;
-}
-.settings-index nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.settings-index button {
-  appearance: none;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 520;
-  font-size: 14px;
-  border: 0;
-  text-align: left;
-  border-radius: 9px;
-  padding: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-.settings-index button:hover {
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-brand-primary);
 }
 .settings-stack {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
-.settings-stack h2 {
-  margin: 10px 0 0;
-  font-size: 21px;
-  letter-spacing: -0.03em;
+.settings-stack .codex-hooks summary {
+  padding: 15px 0;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.settings-stack .codex-hooks summary span {
+  float: right;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
 }
 .settings-page :focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
@@ -415,32 +381,6 @@ body {
   color: white;
 }
 @media (max-width: 850px) {
-  .settings-body {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .settings-index {
-    position: static;
-  }
-  .settings-index nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .settings-index button {
-    border: 1px solid var(--dsw-alias-border-l1);
-    background: var(--dsw-alias-bg-base);
-    font-size: 13px;
-    padding: 7px 10px;
-  }
-  .settings-index button span {
-    display: none;
-  }
-  .settings-index h1 {
-    font-size: 23px;
-    margin-bottom: 12px;
-  }
   .settings-page {
     padding-top: 18px;
   }

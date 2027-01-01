@@ -850,6 +850,10 @@ export async function runHook(rawInput, io = {}) {
             cwd,
             recallScope,
             update: (cur) => {
+              if (!config.injectBrief || !config.failureRecall || config.eventRecall) {
+                cur.pendingFailureHint = null
+                cur.failureStreak = serializeFailureStreak(null)
+              }
               if (!config.eventRecall || !config.injectBrief) cur.events = null
               else if (!config.failureRecall && cur.events) {
                 cur.events.run = null
@@ -865,7 +869,9 @@ export async function runHook(rawInput, io = {}) {
         : await readConversationState({ dataRoot, conversationId: 'ephemeral' }).catch(() =>
             emptyConversationState('ephemeral'),
           )
-    const policy = hookRecall('antigravity', input.modelName)
+    const policy = config.injectBrief
+      ? hookRecall('antigravity', input.modelName)
+      : { brief: false, search: false }
     if (input.hookEventName === 'SessionStart' && state.recallOptOut) {
       out.write('{}\n')
       return {}

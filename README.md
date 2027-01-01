@@ -174,7 +174,7 @@ The overview shows a DSH sidebar with a temporary sample vault. The graph shows 
 
 ![Search results and match details](assets/memory-search-en.png)
 
-![Memory scope and hook preferences](assets/memory-settings-en.png)
+![General settings for the vault path, automatic recall and automatic capture](assets/memory-settings-en.png)
 
 ![Example graph with a highlighted note and its neighbors](assets/memory-graph-en.png)
 
@@ -371,7 +371,7 @@ The host environment variable `OBSIDIAN_MEM_RECALL_MODE` accepts `auto` (default
 
 ## Unified memory preview
 
-Enable this once for an existing vault in **Settings → Unified memory** in the standalone Codex panel (`node codex/panel.mjs /path/to/workspace`). It starts off for existing installations. The local CLI below controls the same preference for DSH, Codex and Antigravity when they use the same user, data directory and vault. No per-folder setup is required.
+Enable this once for an existing vault in **Settings → Memory scope → Unified memory** in the standalone Codex panel (`node codex/panel.mjs /path/to/workspace`). It starts off for existing installations. The local CLI below controls the same preference for DSH, Codex and Antigravity when they use the same user, data directory and vault. No per-folder setup is required.
 
 | Opened folder | Where a new note goes | What resumes |
 |---|---|---|
@@ -389,7 +389,7 @@ Omit the search scope for everyday use. Unified mode looks for current evidence 
 - Ask for a child progress overview to use `mem_brief(section="workspace")`. This on-demand view lists known, verified children only. Other projects require cross-project recall. Opening a folder does not crawl its descendants.
 - Use `memoryScope` on `mem_write` for `here` (default on create), `subtree` or `project` (within one project). `memoryShare="private"` confines the note to its area in unified mode. The setting `auto` follows vault policy.
 - Explicit searches (`project`, `global`, `all`) and direct reads retain their wider uses even with suggestions off. A project exclusion blocks reads across its boundary in unified mode. This is a plugin visibility rule. Anyone with file access can read the Markdown.
-- Unified mode uses local lexical search and source-checked excerpts by default. You can opt into [local semantic search](#optional-local-search-and-feedback). Broad reports and automatic curation remain outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. If the prompt hook was missed, Codex Desktop can verify explicit reads against [local session metadata](codex/README.md) for the same launch folder. If Desktop identifies that exact folder as the sole workspace root, note and log writes can also proceed for a registered project with a verified hub. Automatic hooks still require trust in Codex. Other MCP-only clients that omit workspace roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
+- Unified mode checks the source. With the default hybrid engine, it uses an enabled local service for [semantic search](#optional-local-search-and-feedback) and falls back to keywords when unavailable. Broad reports and automatic curation remain outside this path. The available maintenance tools cover identity inspection, project listing, promotion and hot memory. Use offset paging for area briefs. The Codex prompt hook can verify the tool location using a local digest of session, turn and directory identity. If the prompt hook was missed, Codex Desktop can verify explicit reads against [local session metadata](codex/README.md) for the same launch folder. If Desktop identifies that exact folder as the sole workspace root, note and log writes can also proceed for a registered project with a verified hub. Automatic hooks still require trust in Codex. Other MCP-only clients that omit workspace roots may need `OBSIDIAN_MEM_CWD` in a plain folder. A missing or ambiguous workspace may block access.
 
 ```sh
 node lib/context-cli.js --vault "/absolute/path/to/vault" enable
@@ -410,7 +410,20 @@ These are foreground `mem_write` calls. They use an `agent:v1:` idempotency key,
 
 ### Edit from the plugin page
 
-The DSH plugin detail page's configuration section edits the host configuration fields (Basic / Capture and curation / Context budget / Model distillation / Retrieval / Other). Saves go to `$DSH_HOME/profiles/<profile>/cordis.patch.yml` and reload in about 1–2 seconds; the page switch is `enabled`, which is not part of the form.
+**Most people can keep the defaults.** Check the path if you have an existing vault. Using the default folder requires no input. The first screen shows only three fields.
+
+| Setting | When to change it |
+|---|---|
+| Memory vault path | Choose a different local folder for your notes. |
+| Automatic recall | Turn off to use manual search only. All three hosts stop automatic briefs, prompt lookups and tool hints. |
+| Automatic capture | Turn off to stop new automatic records. DSH also stops using local recovery statistics. You can still write explicitly. |
+
+After editing, select **Save**. Find models, retrieval, budgets and individual controls in **Advanced settings**. Reset affects the entire draft and takes effect only after saving. Codex saves **Memory scope** and **Codex hooks** separately. Cross-project history, capture permission for new areas and hook trust still require separate approval.
+
+<details>
+<summary>Advanced settings, configuration files and defaults</summary>
+
+The DSH plugin page writes to `$DSH_HOME/profiles/<profile>/cordis.patch.yml` and reloads in about 1–2 seconds. The host page manages the plugin's `enabled` switch.
 
 - A row supplied by the home layer `$DSH_HOME/cordis.patch.yml` overrides the profile row, and the page is read-only in that case.
 - Patch layers do **not** deep-merge: an inline `config:` must list the whole object (including `distill`).
@@ -422,12 +435,12 @@ The DSH plugin detail page's configuration section edits the host configuration 
 |---|---|---|
 | `vaultPath` | `~/Documents/dsh-memory` | must be on a local disk |
 | `initGitOnCreate` | `true` | `git init` only in a vault directory this plugin just created; never commits |
-| `injectBrief` / `bindHint` | `true` | brief injection; the one-time unbound-session hint (`bindHint`) |
+| `injectBrief` / `bindHint` | `true` | automatic recall and the one-time unbound-session hint |
 | `briefBudgetChars` / `recallBudgetChars` | `6000` / `900` | two independent budgets; per-turn recall does not consume the brief |
 | `failureRecall` | `true` | allow a pitfall lookup after persistent tool failures |
-| `contextSemantic` | `false` | use an enabled local embedding service in unified mode |
-| `eventRecall` | `false` | use bounded local searches for file conventions and persistent failures |
-| `recallLearning` | `false` | DSH can record recovery associations with capture permission and use them only to break automatic prompt ties |
+| `contextSemantic` | `true` | use an enabled local embedding service in unified mode |
+| `eventRecall` | `true` | use bounded local searches for file conventions and persistent failures |
+| `recallLearning` | `true` | DSH can record recovery associations with capture permission and use them only to break automatic prompt ties |
 | `briefConventionMode` | `summary` | `summary` gives an addressable preview; `flat` lists every name (more expensive) |
 | `hotCapacityChars` / `hotArchiveRatio` | `9000` / `0.67` | hot-layer storage cap; over-capacity folds `已完成` items into pointer lines |
 | `autoCapture` / `autoCurate` / `autoReview` | `true` | `autoCurate` only controls automatic curation triggers; the panel and CLI keep working |
@@ -445,9 +458,15 @@ The DSH plugin detail page's configuration section edits the host configuration 
 
 Curation proposals can be approved from the panel (Health → pending review), from the terminal via `dsh-obsidian-mem-review --vault <path> <id>`, or by bounded automatic review. Automatic curation must **never** silently merge, archive, supersede or delete a source note.
 
-### Optional local search and feedback
+</details>
 
-All three settings default to off. Enable just `contextSemantic` and configure a local embedding service to find notes by paraphrase. Event hints and recovery statistics work without embeddings or a distillation service.
+<a id="optional-local-search-and-feedback"></a>
+
+### Automatic search and feedback
+
+Event hints, local semantic retrieval and DSH recovery statistics run when their prerequisites are met. An existing `false` is respected, including a default saved by an earlier version. Adjust individual preferences under **Advanced settings → Recall & context** or **Retrieval**. Keywords, event hints and permitted recovery statistics work without an embedding or distillation service.
+
+**On upgrade**, an already enabled local embedding service with hybrid retrieval can now receive unified queries and eligible passages, including private notes in the current area. Set `contextSemantic` to `false` to keep that service limited to ordinary projects. The plugin does not probe for or launch a model when no service is enabled.
 
 **What the embedding service receives.** Unified mode also requires `retrievalEngine=hybrid` and an enabled provider with `loopback` egress. The provider receives queries and eligible passages from the current area, a personal area or allowed parent areas in the same project. These may include private notes in the current area. For `127.0.0.1` and `[::1]`, embedding requests and direct HTTP distillation calls bypass the Node environment proxy. Choose a service you trust. The plugin cannot control how it retains requests. Shared methods, cross-project references and explicit `global` and `all` searches stay lexical. Unified mode skips graph expansion and reranking. Any hints and quotes added to the chat can also reach the conversation model.
 
@@ -478,7 +497,7 @@ From a source checkout, run `node scripts/bench-memory-feedback.mjs` for an offl
 
 ## Privacy and security boundaries
 
-The first four entries cover background capture and distillation. Hints the host adds to the conversation can reach the chat model. See [optional local search and feedback](#optional-local-search-and-feedback) for the separate embedding data flow.
+The first four entries cover background capture and distillation. Hints the host adds to the conversation can reach the chat model. See [automatic search and feedback](#optional-local-search-and-feedback) for the separate embedding data flow.
 
 - **Persist before send**: a whitelisted projection (real user messages, final assistant reply, tool names + success/failure, bounded file paths) is written under `$DSH_HOME/data/obsidian-mem/pending/` with 0700/0600 before any model call; raw session transcripts never enter the vault.
 - **Never sent**: plugin injections, reasoning blocks, raw tool output, tool arguments, subagent transcripts, credential files, environment variables.

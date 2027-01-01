@@ -59,7 +59,6 @@ async function setup(t) {
     vaultPath: vaultRoot,
     initGitOnCreate: false,
     retrievalProvider: provider,
-    contextSemantic: true,
   })
   const services = createMemoryServices({ config, dataRoot, home })
   t.after(async () => {
@@ -103,7 +102,7 @@ async function setup(t) {
   }
 }
 
-test('a semantic-only private hit in this area survives blending and retains its source stamp', async (t) => {
+test('an enabled local provider automatically retrieves a semantic-only hit in this area', async (t) => {
   const w = await setup(t)
   const here = await w.put('a/api', 'Maintenance', { memoryShare: 'private' })
   await w.put('a/ui', 'Sibling secret', { memoryShare: 'private' })
