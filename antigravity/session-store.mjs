@@ -95,6 +95,8 @@ export function emptyConversationState(conversationId, now = Date.now()) {
     captureSeen: null,
     captureWitness: null,
     lastUserTurnKey: null,
+    userPositionFloor: -1,
+    pendingUserTurns: 0,
     lastUserPrompt: null,
     recallOptOut: false,
     lastCapturedStepIndex: -1,
@@ -107,6 +109,7 @@ export function emptyConversationState(conversationId, now = Date.now()) {
     missNoticed: false,
     turnCount: 0,
     pendingFailureHint: null,
+    events: null,
     failureStreak: {
       hard: 0,
       soft: 0,
@@ -131,6 +134,8 @@ function normalizeConversationState(raw, conversationId) {
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
     seenPaths: normalizeStringList(raw.seenPaths, MAX_SEEN_PATHS),
     recallState: isObj(raw.recallState) ? raw.recallState : null,
+    userPositionFloor: Number.isSafeInteger(raw.userPositionFloor) ? raw.userPositionFloor : -1,
+    pendingUserTurns: Number.isSafeInteger(raw.pendingUserTurns) ? raw.pendingUserTurns : 0,
     lastCapturedStepIndex: Number.isSafeInteger(raw.lastCapturedStepIndex)
       ? raw.lastCapturedStepIndex
       : -1,
@@ -139,6 +144,7 @@ function normalizeConversationState(raw, conversationId) {
       : -1,
     briefEpoch: Number.isSafeInteger(raw.briefEpoch) && raw.briefEpoch >= 1 ? raw.briefEpoch : 1,
     turnCount: Number.isSafeInteger(raw.turnCount) && raw.turnCount >= 0 ? raw.turnCount : 0,
+    events: isObj(raw.events) ? raw.events : null,
     pendingFailureHint: isObj(raw.pendingFailureHint) ? raw.pendingFailureHint : null,
     failureStreak: isObj(raw.failureStreak) ? raw.failureStreak : base.failureStreak,
   }
@@ -195,6 +201,29 @@ export async function readConversationState({ dataRoot = resolveDataRoot(), conv
   return validRead(read)
     ? normalizeConversationState(read.value, conversationId)
     : emptyConversationState(conversationId, 0)
+}
+
+// A veto needs no workspace grant. In particular a missing cwd must not
+// promote the last active directory or touch the workspace routing index.
+export async function revokeConversationRecall(dataRoot, conversationId, refused = false) {
+  if (!conversationId) return
+  const root = antigravityRoot(dataRoot)
+  const path = sessionFilePath(dataRoot, conversationId)
+  if (!refused && !(await readConversationState({ dataRoot, conversationId })).events) return
+  await withPrivateLock({ path, root }, async () => {
+    const cur = await readConversationState({ dataRoot, conversationId })
+    if (!cur.events && !refused) return
+    cur.events = null
+    if (refused)
+      Object.assign(cur, {
+        recallOptOut: true,
+        captureWitness: null,
+        lastUserPrompt: null,
+        pendingFailureHint: null,
+        failureStreak: null,
+      })
+    await writePrivateJson({ path, root, value: cur })
+  })
 }
 
 async function touchActiveIndex({ dataRoot, state }) {

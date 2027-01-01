@@ -8,6 +8,7 @@
     onLoaded({ panel, settings }) {
       const React = window.React
       const h = React.createElement
+      const heading = (name, status) => h('summary', null, name, h('span', null, status))
       function HookSettings({ zh }) {
         const [state, setState] = React.useState(null)
         const [status, setStatus] = React.useState('loading')
@@ -62,8 +63,18 @@
           error: copy('Could not load or save.', '读取或保存失败。'),
         }[status]
         return h(
-          'section',
-          { className: 'codex-hooks', 'aria-label': copy('Codex hooks', 'Codex 钩子') },
+          'details',
+          { className: 'codex-hooks' },
+          heading(
+            copy('Codex hooks', 'Codex 钩子'),
+            status === 'error' || !state
+              ? message
+              : !state.enabled
+                ? copy('Off', '已关闭')
+                : Object.values(state).every(Boolean)
+                  ? copy('On', '已开启')
+                  : copy('Custom', '自定义'),
+          ),
           row(
             'enabled',
             copy('Codex hooks', 'Codex 钩子'),
@@ -219,11 +230,20 @@
           blocked: label('Cannot verify this folder', '当前目录暂时无法核验'),
         }[value?.source]
         return h(
-          'section',
-          {
-            className: 'codex-hooks codex-context',
-            'aria-label': label('Memory scope', '记忆范围'),
-          },
+          'details',
+          { className: 'codex-hooks codex-context' },
+          heading(
+            label('Memory scope', '记忆范围'),
+            !value || status === 'error' || status === 'reload'
+              ? label('Check settings', '请检查')
+              : !value.enabled
+                ? label('Project', '项目模式')
+                : value.excluded
+                  ? label('Isolated', '已隔离')
+                  : value.history
+                    ? label('Across projects', '跨项目联想已开启')
+                    : label('Unified', '统一记忆'),
+          ),
           toggle(
             'enabled',
             label('Unified memory · preview', '统一记忆 · 预览'),
@@ -377,48 +397,10 @@
                 { className: 'settings-page codex-config' },
                 h(
                   'div',
-                  { className: 'settings-body' },
-                  h(
-                    'div',
-                    { className: 'settings-index' },
-                    h('h1', null, zh ? '设置' : 'Settings'),
-                    h(
-                      'nav',
-                      { 'aria-label': zh ? '设置导航' : 'Settings navigation' },
-                      [
-                        ['.codex-context', zh ? '记忆范围' : 'Memory scope'],
-                        ['.codex-hooks:not(.codex-context)', zh ? 'Codex 钩子' : 'Codex hooks'],
-                        ['.mem-options', zh ? '插件配置' : 'Plugin settings'],
-                      ].map(([selector, caption]) =>
-                        h(
-                          'button',
-                          {
-                            key: selector,
-                            type: 'button',
-                            onClick: (event) => {
-                              const section = event.currentTarget
-                                .closest('.settings-body')
-                                .querySelector(selector)
-                              if (!section) return
-                              section.tabIndex = -1
-                              section.focus({ preventScroll: true })
-                              section.scrollIntoView({ block: 'start' })
-                            },
-                          },
-                          caption,
-                          h('span', { 'aria-hidden': true }, '↗'),
-                        ),
-                      ),
-                    ),
-                  ),
-                  h(
-                    'div',
-                    { className: 'settings-stack' },
-                    h(ContextSettings, { zh, changed: () => resetPanel((n) => n + 1) }),
-                    h(HookSettings, { zh }),
-                    h('h2', null, zh ? '插件配置' : 'Plugin settings'),
-                    h(settings),
-                  ),
+                  { className: 'settings-stack' },
+                  h(settings),
+                  h(ContextSettings, { zh, changed: () => resetPanel((n) => n + 1) }),
+                  h(HookSettings, { zh }),
                 ),
               )
             : null,

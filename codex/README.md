@@ -24,7 +24,7 @@ both harnesses.
 
 ## Use a shared vault in nested folders
 
-Open the [unified memory preview](../README.md#unified-memory-preview) in the standalone panel's Settings. Enable it once for an existing vault. Opening an ordinary folder, a nested repository or a subdirectory then requires no new pointer. The panel shows the selected folder and how the plugin recognized it. Recall across projects asks once per vault and local settings store. Capture in new folders remains an independent opt-in.
+Open the [unified memory preview](../README.md#unified-memory-preview) in **Settings → Memory scope**. Enable it once for an existing vault. Opening an ordinary folder, a nested repository or a subdirectory then requires no new pointer. The panel shows the selected folder and how the plugin recognized it. Recall across projects asks once per vault and local settings store. Capture in new folders remains an independent opt-in.
 
 The working directory supplied to the hooks and the root advertised to MCP should identify the same folder. Use `mem_admin(action="bind", mode="show")` to inspect the tool's area. The prompt hook can verify the launch directory or disambiguate multiple roots when the host provides matching session and turn metadata. It stores one digest per session under the private `codex-turns` directory, including in autonomous mode. The digest cannot name a path. A terminal changing directories does not by itself update a running MCP server. If verification fails, check the plugin's hook trust in Codex, supply a single active root or set `OBSIDIAN_MEM_CWD` for this server. Hooks marked modified need review before automatic features can use them.
 
@@ -129,12 +129,14 @@ Codex browser or a system browser. To open another project's memory, pass its
 working directory as the first argument. The panel serves the existing DSH views
 and binds to local loopback for the lifetime of the command.
 
+**Settings** opens with the vault path, automatic recall and automatic capture. Turn off **Automatic recall** for manual search only. With trusted hooks and automatic retrieval, an explicit “continue” can now pick up an unresolved failure without extra configuration. Unified hybrid search uses an already enabled loopback provider unless disabled under **Advanced settings → Retrieval**. Read the [data boundaries](../README.md#optional-local-search-and-feedback) before using a model service.
+
 In **Settings → Codex hooks**, the main switch pauses all three handlers while retaining individual choices. Switch off SessionStart to skip startup guidance, brief and maintenance, UserPromptSubmit to skip automatic prompt lookup, or Stop to prevent new captures. Changes save immediately under `$DSH_HOME/data/obsidian-mem/codex/hooks.json` and apply from the next event. They do not cancel queued work, clear existing context, change host trust or prevent Codex from launching a registered hook process. MCP and global instructions stay available. The switches are shared by Codex profiles using the same DSH home.
 
 Other settings are stored in `$DSH_HOME/data/obsidian-mem/codex/settings.json`. The
 panel, MCP and hooks read that file, which uses the same fields as the DSH
 settings. Environment overrides for the vault and binding hint still take
-precedence. Configure retrieval under **Settings → Retrieval**. An authenticated
+precedence. Configure retrieval under **Settings → Advanced settings → Retrieval**. An authenticated
 MCP embedding route can use `OBSIDIAN_MEM_EMBED_API_KEY` as its `apiKeyEnv`.
 
 For automatic memory, set `distill.transport` to `http` and set the provider,

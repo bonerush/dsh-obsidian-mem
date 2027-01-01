@@ -4,6 +4,8 @@ import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 
+import { describeConfigFields, validateConfig } from '../lib/config.js'
+
 const source = () => readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 /** The served views — the producer side of the class-coverage contract below. */
 const viewsSource = () => readFile(new URL('../lib/memory-panel.js', import.meta.url), 'utf8')
@@ -2674,6 +2676,45 @@ test('a ctx without inject still loads the memory tab and silently skips the set
   assert.equal(typeof tab.component, 'function', 'with its component intact')
 })
 
+test('only vault, automatic recall and capture are visible before expanding advanced settings', async (t) => {
+  const fields = describeConfigFields()
+  const original = validateConfig({
+    eventRecall: false,
+    recallLearning: false,
+    contextSemantic: false,
+    failureRecall: false,
+    recallBudgetChars: 725,
+    ignoreGlobs: ['personal/**', ' a directory/**'],
+    distill: { provider: 'local', model: 'custom' },
+  })
+  const { tree, render, io } = await mountSettingsPage(t, (body) =>
+    body.action === 'read'
+      ? settingsRead({ fields, values: original, defaults: validateConfig({}) })
+      : okValue({ scheduled: true, attempt: 9 }),
+  )
+  const advanced = nodes(tree).find((n) => n.type === 'details')
+  assert.ok(advanced && !advanced.props.open)
+  const controls = fields.map((f) => f.path)
+  assert.deepEqual(
+    controls.filter((p) => !settingsControl(advanced, p)),
+    ['vaultPath', 'injectBrief', 'autoCapture'],
+  )
+  assert.ok(
+    controls.every((p) => settingsControl(tree, p)),
+    'all overrides are reachable',
+  )
+  assert.ok(settingsButton(advanced, '恢复默认'))
+  assert.equal(settingsControl(tree, 'injectBrief').props['aria-label'], '自动召回')
+  assert.equal(settingsControl(tree, 'autoCapture').props['aria-label'], '自动采集')
+  assert.equal(byClass(tree, 'option-actions')[0].props['data-idle'], true)
+  for (const p of ['injectBrief', 'autoCapture']) settingsControl(tree, p).props.onClick()
+  assert.equal(byClass(render(), 'option-actions')[0].props['data-idle'], false)
+  settingsButton(render(), '保存').props.onClick()
+  await setImmediate()
+  const written = io.sent.find(({ body }) => body.action === 'save').body.values
+  assert.deepEqual(written, { ...original, injectBrief: false, autoCapture: false })
+})
+
 test('the settings form renders the host fields grouped, labelled and with current values', async (t) => {
   const { io, tree } = await mountSettingsPage(t, () => settingsRead())
   assert.equal(io.sent.length, 1, 'one read on mount')
@@ -2687,12 +2728,11 @@ test('the settings form renders the host fields grouped, labelled and with curre
     'the same same-origin fence header as the panel route',
   )
 
-  const groups = nodes(tree)
-    .filter((node) => node?.type === 'section')
-    .map((node) => node.props['aria-label'])
+  const sections = byClass(tree, 'option-group')
+  const groups = sections.map((node) => node.props['aria-label'])
   assert.deepEqual(
     groups,
-    ['基础', '采集与整理', '上下文预算', '模型蒸馏', '检索', '其他'],
+    ['常用设置', '采集与整理', '召回与上下文', '模型蒸馏', '检索', '其他'],
     'the groups render in the fixed order',
   )
   const strings = settingsStrings(tree)
@@ -2726,13 +2766,12 @@ test('the settings form renders the host fields grouped, labelled and with curre
   )
   assert.deepEqual(
     [...classes].sort(),
-    ['mem-options', 'option-actions', 'option-field', 'option-group', 'option-links'],
+    ['mem-options', 'option-actions', 'option-field', 'option-group'],
     'the responsive settings sheet owns only the scoped layout hooks',
   )
-  const jumps = byClass(tree, 'option-links')[0]
-  const sections = byClass(tree, 'option-group')
-  assert.equal(nodes(jumps).filter((node) => node.type === 'button').length, sections.length)
-  assert.ok(sections.every((s) => s.props.tabIndex === -1 && s.props['data-option']))
+  assert.equal(sections[0].type, 'section')
+  assert.ok(sections.slice(1).every((s) => s.type === 'details' && !s.props.open))
+  assert.equal(nodes(tree).filter((n) => n.type === 'summary').length, sections.length)
   assert.equal(
     byClass(tree, 'option-field').length,
     nodes(tree).filter((n) => n.type === 'label').length,
@@ -3004,7 +3043,7 @@ test('a degraded stored read is read-only and never overwrites the row', async (
   assert.equal(settingsButton(tree, '保存'), undefined, 'the row can never be replaced blind')
 })
 
-test('each scalar field prints its host default as a hint, arrays and unknowns do not', async (t) => {
+test('defaults are explained on advanced scalar fields without cluttering daily controls', async (t) => {
   const { tree } = await mountSettingsPage(t, () => settingsRead())
   const row = (path) => nodes(tree).find((node) => node?.props?.key === path)
   const rowStrings = (path) => chromeText(row(path))
@@ -3016,10 +3055,9 @@ test('each scalar field prints its host default as a hint, arrays and unknowns d
     rowStrings('autoReview').some((value) => value === '默认：开'),
     'a boolean default reads 开',
   )
-  assert.ok(
-    rowStrings('vaultPath').some((value) => value === '默认：~/Documents/dsh-memory'),
-    'a string default is printed',
-  )
+  assert.ok(rowStrings('distill.provider').includes('默认：空'))
+  for (const path of ['vaultPath', 'injectBrief', 'autoCapture'])
+    assert.ok(rowStrings(path).every((s) => !s.startsWith('默认：')))
   assert.equal(
     rowStrings('ignoreGlobs').some((value) => String(value).startsWith('默认：')),
     false,
@@ -3186,9 +3224,11 @@ test('an English host page renders the settings form and the summary in English'
   })
   const strings = settingsStrings(tree)
   for (const copy of [
-    'Basics',
+    'General',
+    'Advanced settings',
+    'Automatic recall',
     'Capture & curation',
-    'Context budget',
+    'Recall & context',
     'Model distillation',
     'Retrieval',
     'Other',

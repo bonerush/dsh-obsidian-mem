@@ -177,6 +177,8 @@ const LAYERS = {
   'context-rank': 1,
   'context-refresh': 1,
   'context-search': 4,
+  // The scoped provider consumes the same live source policy and fusion as the service.
+  'scoped-retrieval': 5,
   'context-runtime': 6,
   'context-workspace': 6,
   'brief-text': 0,
@@ -193,6 +195,8 @@ const LAYERS = {
   // (L1) and `fs-atomic` (L0); nothing above it changes layer since
   // `hybrid-recall` sits at L3 and `./search.js` reads through an injected seam.
   'embedding-store': 2,
+  // Provider-local query vectors are ephemeral. Only the runtime holds the cache.
+  'query-cache': 0,
   // The hybrid shortlist: a lexical guard, weighted reciprocal-rank fusion and a
   // cosine shortlist over an injected vector map. L2, not L3: it imports the RRF
   // constant from retrieval-rank (L1) and nothing from search (L3) - search calls
@@ -316,6 +320,12 @@ const LAYERS = {
   'session-state': 4,
   'curation-runner': 5,
   'session-planner': 5,
+  // Tool events use local search, context access and the existing evidence gate.
+  'event-recall': 5,
+  // The DSH adapter verifies event and capture authority before private state access.
+  'recall-feedback': 2,
+  'recall-learning': 7,
+  'recall-learning-cli': 8,
   // The remembered conversation route (2026-11-08): the fallback that lets a
   // background review pass run on the default empty `distill` pair. It reuses the
   // delivery-state private I/O (L3) and node:path only, so L4 — the trigger
@@ -399,9 +409,11 @@ const BUDGETS = {
   'lib/debug.js': 175,
   'lib/diagnostic-codec.js': 250,
   'lib/diagnostic-journal.js': 275,
-  'lib/embedding-store.js': 375,
+  'lib/embedding-store.js': 450,
   'lib/hybrid-search.js': 150,
-  'lib/hybrid-recall.js': 400,
+  'lib/query-cache.js': 125,
+  'lib/hybrid-recall.js': 450,
+  'lib/scoped-retrieval.js': 375,
   'lib/graph-ppr.js': 175,
   'lib/markdown-sections.js': 175,
   'lib/diagnostic-report.js': 300,
@@ -424,7 +436,7 @@ const BUDGETS = {
   'lib/distill.js': 600,
   'lib/frontmatter.js': 650,
   'lib/fs-atomic.js': 175,
-  'lib/private-state.js': 275,
+  'lib/private-state.js': 325,
   'lib/llm-stream.js': 200,
   'lib/vault-walk.js': 150,
   'lib/failure-streak.js': 300,
@@ -434,7 +446,11 @@ const BUDGETS = {
   'lib/habit-store.js': 100,
   'lib/habit-curation.js': 125,
   'lib/git.js': 175,
-  'lib/hooks.js': 850,
+  'lib/hooks.js': 1175,
+  'lib/recall-feedback.js': 175,
+  'lib/recall-learning.js': 350,
+  'lib/recall-learning-cli.js': 25,
+  'lib/event-recall.js': 500,
   'lib/hot.js': 425,
   'lib/hot-text.js': 75,
   'lib/hot-archive.js': 200,
@@ -460,7 +476,7 @@ const BUDGETS = {
   'lib/memory-surface.js': 535,
   'lib/memory-style.js': 590,
   // Apply scope to verified source bytes before scoring and select aligned CJK evidence.
-  'lib/index-db.js': 1750,
+  'lib/index-db.js': 1800,
   'lib/index-stats.js': 125,
   'lib/index-text.js': 100,
   // Obsidian theme, compiled graph filters and saved palette migration.
@@ -502,12 +518,12 @@ const BUDGETS = {
   'lib/recall-policy.js': 90,
   'lib/recall-resolve.js': 140,
   'lib/recall-review.js': 108,
-  'lib/recall-state.js': 205,
+  'lib/recall-state.js': 250,
   'lib/tools.js': 25,
   'lib/tool-schema.js': 550,
   'lib/tool-registry.js': 225,
   // Shared context and admin verification across host and MCP tools.
-  'lib/services.js': 1500,
+  'lib/services.js': 1525,
   'lib/transaction.js': 1450,
   'lib/vault.js': 1200,
   'lib/init-hint.js': 125,
@@ -896,7 +912,10 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // review and graph grouping. With Desktop verification and the Wasm bridge,
 // the formatted production JavaScript total is 51,162 lines.
 // Shared graph controls and isolated chart redraws, measured at 51,433 lines.
-const PROD_JS_BUDGET = 51500
+// Scoped vector reuse, event delivery and authorized recovery statistics add
+// 2,275 lines in lib and 579 in the host adapters after simplifying settings.
+// The same counter measures 54,287 lines, including delayed access checks.
+const PROD_JS_BUDGET = 54300
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

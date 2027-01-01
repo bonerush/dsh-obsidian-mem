@@ -525,3 +525,131 @@ test('HTTP 504 for one passage and non-timeout responses do not loop', async (t)
     assert.equal(count, 1)
   }
 })
+
+async function writers(t) {
+  const { store, embed, dataRoot, vaultRoot } = await makeStore(t)
+  const open = () => openEmbeddingStore({ dataRoot, vaultRoot, model: 'fake-model', dimensions: 4 })
+  const row = (path, hash) => note(path, hash, hash, '## One\nFirst\n## Two\nSecond ' + hash)
+  const delayed = async (notes, work, options = { inventory: null }) => {
+    const arrived = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    const slow = store.sync(
+      notes,
+      async (request) => {
+        arrived.resolve()
+        await release.promise
+        return embed(request)
+      },
+      options,
+    )
+    await arrived.promise
+    try {
+      await work()
+    } finally {
+      release.resolve()
+    }
+    return slow
+  }
+  return { store, other: await open(), open, embed, row, delayed }
+}
+
+test('independent writers merge scoped changes and sections after a delayed response', async (t) => {
+  const { other, open, embed, row, delayed } = await writers(t)
+  const a = row('A.md', 'a'),
+    b = row('B.md', 'b')
+  await delayed([a], () => other.sync([b], embed, { inventory: null }))
+  const snap = await (await open()).snapshot()
+  assert.equal(snap.size, 2)
+  for (const n of [a, b]) {
+    assert.equal(snap.hashes.get(n.path), n.hash)
+    assert.equal(snap.sectionVectors.get(n.path)[0].heading, 'Two')
+  }
+})
+
+test('independent writers preserve the newer version against a late conflicting response', async (t) => {
+  const { store, other, open, embed, row, delayed } = await writers(t)
+  await store.sync([row('A.md', 'base')], embed)
+  let prior
+  await delayed([row('A.md', 'stale'), row('B.md', 'parallel')], async () => {
+    await other.sync([row('A.md', 'latest')], embed, { inventory: null })
+    prior = await other.snapshot()
+  })
+  const snap = await (await open()).snapshot()
+  assert.equal(snap.hashes.get('A.md'), 'latest')
+  assert.equal(snap.hashes.get('B.md'), 'parallel')
+  assert.deepEqual(snap.sectionVectors.get('A.md'), prior.sectionVectors.get('A.md'))
+})
+
+test('independent writers serialize simultaneous first saves without losing a scope', async (t) => {
+  const { store, other, open, embed, row } = await writers(t)
+  const ready = Promise.withResolvers()
+  let started = 0
+  const simultaneous = async (request) => {
+    if (++started === 2) ready.resolve()
+    await ready.promise
+    return embed(request)
+  }
+  await Promise.all(
+    [store, other].map((writer, i) =>
+      writer.sync([row(i + '.md', 'v' + i)], simultaneous, { inventory: null }),
+    ),
+  )
+  const snap = await (await open()).snapshot()
+  assert.equal(snap.size, 2)
+  assert.equal(snap.sectionVectors.size, 2)
+})
+
+test('independent writers prune only unchanged inventory entries at checkpoints', async (t) => {
+  const { store, other, open, embed, row, delayed } = await writers(t)
+  await store.sync([row('A.md', 'a'), row('D.md', 'gone')], embed)
+  const b = row('B.md', 'b')
+  await delayed(
+    [b],
+    () => other.sync([row('A.md', 'revised'), row('C.md', 'c')], embed, { inventory: null }),
+    { inventory: new Map([[b.path, b.hash]]), checkpointBatches: 1, batchSize: 1 },
+  )
+  const snap = await (await open()).snapshot()
+  assert.deepEqual(Object.fromEntries(snap.hashes), { 'A.md': 'revised', 'B.md': 'b', 'C.md': 'c' })
+  assert.equal(snap.sectionVectors.size, 3)
+})
+
+test('uncertified v1 sections are invisible until repaired path by path, even across checkpoints', async (t) => {
+  const { store, other, open, embed, row } = await writers(t)
+  const a = row('A.md', 'a')
+  const b = row('B.md', 'b')
+  const single = note('S.md', 's', 'single', 'only one passage')
+  await store.sync([a, b, single], embed)
+  const legacy = JSON.parse(await fs.readFile(store.path, 'utf8'))
+  for (const n of [a, b]) {
+    const [{ sectionId, heading, fromLine, toLine }] = legacy.sectionVectors[n.path]
+    legacy.sectionVectors[n.path] = [{ sectionId, heading, fromLine, toLine, vector: [1, 0, 0, 0] }]
+  }
+  await fs.writeFile(store.path, JSON.stringify(legacy))
+  assert.equal((await other.snapshot()).sectionVectors.size, 0)
+  assert.deepEqual(await other.uncovered([a, b, single], null), [a.path, b.path])
+  const repair = fakeEmbed()
+  await other.sync([a], repair, { inventory: null })
+  const restarted = await open()
+  assert.deepEqual(await restarted.uncovered([a, b, single], null), [b.path])
+  assert.deepEqual([...(await restarted.snapshot()).sectionVectors.keys()], [a.path])
+  await assert.rejects(
+    restarted.sync(
+      [b],
+      async () => {
+        throw Error('offline')
+      },
+      { inventory: null },
+    ),
+  )
+  assert.deepEqual(await other.uncovered([a, b, single], null), [b.path])
+  await restarted.sync([a, b, single], repair)
+  assert.deepEqual(
+    repair.calls.map((c) => c.texts.length),
+    [1, 1],
+  )
+  assert.ok(repair.calls.every((c) => c.texts[0].startsWith('[')))
+  const snap = await (await open()).snapshot()
+  assert.equal(snap.sectionVectors.size, 2)
+  for (const n of [a, b, single])
+    assert.deepEqual([...snap.vectors.get(n.path)], legacy.vectors[n.path])
+})

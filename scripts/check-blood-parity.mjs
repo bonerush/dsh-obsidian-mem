@@ -15,8 +15,8 @@ const root = resolve(import.meta.dirname, '..')
 const git = (...args) =>
   execFileSync('git', ['--no-replace-objects', ...args], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
 const ui = [
-  'lib/client.js',
   'lib/memory-*.js',
+  ':(exclude)lib/memory-style.js',
   'lib/graph-renderer.js',
   'lib/graph-worker.js',
   'lib/graph-palette.js',
@@ -27,23 +27,80 @@ const ui = [
   'lib/panel-copy.js',
   'client/graph-worker.js',
   'adapters/panel-shell.mjs',
-  'adapters/panel.css',
-  'codex/panel-browser.mjs',
   'codex/panel.mjs',
   'antigravity/mcp-app.mjs',
   'assets/memory-graph-en.png',
   'assets/memory-graph-zh.png',
 ]
+// These files also contain settings. Pin the reviewed blob AND verify
+// every byte outside the named settings regions against the immutable panel.
+const settingsFiles = [
+  [
+    'lib/client.js',
+    'e8af5bd14c26454eaccd0633b5c6e45f9787c567',
+    [['    const SETTINGS_GROUPS =', "      inject: ['betterSidebar']"]],
+  ],
+  [
+    'lib/memory-style.js',
+    '05fb51afcd7a4cb8d024ceb87a9cae67ffdd7fdf',
+    [
+      [
+        '.mem-options .option-field :is(input,select,textarea,button)',
+        '@container options (max-width:560px)',
+      ],
+    ],
+  ],
+  [
+    'adapters/panel.css',
+    '4365b01bcdd25a88ccae4dd212ebc16412bfa54a',
+    [
+      ['.settings-page > .mem-options,', '.settings-page :focus-visible'],
+      ['@media (max-width: 850px) {', '  .settings-page {'],
+    ],
+  ],
+  [
+    'codex/panel-browser.mjs',
+    '6583af886578c6622fccc34dab6f255fee54a7af',
+    [
+      ['      const h = React.createElement', '      function App()'],
+      ['          showSettings\n', '      window.ReactDOM.createRoot'],
+    ],
+  ],
+]
+
+function checkSettings() {
+  for (const [file, hash, regions] of settingsFiles) {
+    assert.equal(git('diff', '--summary', panelBase, '--', file).length, 0)
+    assert.equal(
+      git('hash-object', '--no-filters', file).toString().trim(),
+      hash,
+      'Unreviewed change to ' + file,
+    )
+    const outside = (text) => {
+      let from = 0
+      const blocks = []
+      for (const [start, end] of regions) {
+        const left = text.indexOf(start, from)
+        const right = text.indexOf(end, left + start.length)
+        assert.ok(left >= from && right > left, 'Missing settings boundary in ' + file)
+        blocks.push(text.slice(from, left + start.length))
+        from = right
+      }
+      return blocks.concat(text.slice(from))
+    }
+    const current = outside(readFileSync(join(root, file), 'utf8'))
+    assert.deepEqual(current, outside(git('show', panelBase + ':' + file).toString('utf8')), file)
+    if (file !== 'lib/client.js')
+      assert.deepEqual(current, outside(git('show', base + ':' + file).toString('utf8')), file)
+  }
+}
 const originalPanel = [
-  'lib/memory-style.js',
   'lib/memory-panel.js',
   'lib/memory-charts.js',
   'lib/memory-explore.js',
   'lib/panel-copy.js',
   'lib/graph-recall.js',
   'adapters/panel-shell.mjs',
-  'adapters/panel.css',
-  'codex/panel-browser.mjs',
   'codex/panel.mjs',
   'antigravity/mcp-app.mjs',
 ]
@@ -411,8 +468,10 @@ try {
   // 4.1.0 styles even when the renderer and charts change on both branches.
   git('diff', '--exit-code', '--name-only', panelBase, '--', ...ui)
   git('diff', '--exit-code', '--name-only', base, '--', ...originalPanel)
+  const client = readFileSync(join(root, 'lib/client.js'), 'utf8')
+  checkSettings()
   assert.equal(
-    dashboardCss(readFileSync(join(root, 'lib/client.js'), 'utf8')),
+    dashboardCss(client),
     dashboardCss(git('show', base + ':lib/client.js').toString('utf8')),
   )
   const source = git('archive', '--format=tar', base, '--', 'package.json', 'lib')
@@ -437,7 +496,7 @@ try {
       count +
       ' matching results and inputs · panel matches V4 ' +
       panelBase.slice(0, 7) +
-      ' · original dashboard styles',
+      ' outside verified settings sections · original dashboard styles',
   )
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3 })

@@ -9,13 +9,17 @@
 // conservatively; the bounds, the 24-hour retention, the epoch reset and the
 // symlink refusal are all enforced.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import {
+  DeliveryStateError,
+  withPrivateLock,
   DELIVERY_SCHEMA,
   DELIVERY_STATE_MAX_BYTES,
   MAX_ACKED_IDENTITIES,
@@ -31,6 +35,7 @@ import {
   reconcileTranscript,
   transcriptDeliveryHashes,
 } from '../lib/delivery-state.js'
+import { acquirePrivateLock } from '../lib/private-state.js'
 import {
   assertPrivateDirectory,
   assertPrivateFile,
@@ -881,4 +886,95 @@ test('pending hashes are readable without exposing anything but hashes', async (
 /** The message hash rule the module owns, restated so the scan test cannot pass by accident. */
 function sha256ForTest(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+test('an aged live lock survives sleep and retains the delivery timeout contract', async (t) => {
+  const { root } = await fixture(t)
+  const target = { root, path: join(root, 'x.json') }
+  const first = await acquirePrivateLock(target)
+  try {
+    const old = new Date(Date.now() - 120_000)
+    await fs.utimes(target.path + '.lock', old, old)
+    await assert.rejects(
+      withPrivateLock(target, async () => {}, { timeoutMs: 0 }),
+      (e) => e instanceof DeliveryStateError && e.code === 'state-lock-timeout',
+    )
+  } finally {
+    await first()
+  }
+})
+
+test('releasing a displaced owner leaves a successor lock untouched', async (t) => {
+  const { root } = await fixture(t)
+  const target = { root, path: join(root, 'x.json') }
+  const first = await acquirePrivateLock(target)
+  const lock = target.path + '.lock'
+  await fs.rename(lock, join(root, 'displaced'))
+  const second = await acquirePrivateLock(target)
+  try {
+    const held = await fs.lstat(lock)
+    await first()
+    assert.equal((await fs.lstat(lock)).ino, held.ino)
+  } finally {
+    await second()
+  }
+})
+
+for (const legacy of [true, false]) {
+  test(
+    'only one contender can reclaim ' +
+      (legacy ? 'an abandoned legacy file' : 'a terminated process lock'),
+    async (t) => {
+      const { root } = await fixture(t)
+      const target = { root, path: join(root, 'x.json') }
+      const lock = target.path + '.lock'
+      if (legacy) await writeFile(lock, '')
+      else {
+        const moduleUrl = new URL('../lib/private-state.js', import.meta.url).href
+        execFileSync(process.execPath, [
+          '--input-type=module',
+          '-e',
+          `import { acquirePrivateLock } from ${JSON.stringify(moduleUrl)}
+          await acquirePrivateLock(${JSON.stringify(target)})`,
+        ])
+      }
+      const old = new Date(Date.now() - 120_000)
+      await fs.utimes(lock, old, old)
+      // Resume a stale cleanup only after another contender has published
+      // its lock. Neither the old marker nor the legacy file can identify it.
+      const stale = legacy ? lock : join(lock, (await fs.readdir(lock))[0])
+      const claimed = Promise.withResolvers()
+      let parked = false
+      for (const method of ['rm', 'unlink', 'rmdir']) {
+        const remove = fs[method]
+        t.mock.method(fs, method, async (path, ...options) => {
+          if (path === stale && !parked) {
+            parked = true
+            await claimed.promise
+          }
+          return remove(path, ...options)
+        })
+      }
+      const claim = async () => {
+        try {
+          return await acquirePrivateLock(target, { timeoutMs: 200 })
+        } finally {
+          claimed.resolve()
+        }
+      }
+      const outcomes = await Promise.allSettled([claim(), claim()])
+      const owners = outcomes.filter((o) => o.status === 'fulfilled')
+      try {
+        assert.ok(parked)
+        assert.equal(owners.length, 1)
+        assert.equal(
+          outcomes.find((o) => o.status === 'rejected').reason.code,
+          'state-lock-timeout',
+        )
+      } finally {
+        for (const owner of owners) await owner.value()
+      }
+      await assert.rejects(fs.lstat(lock), { code: 'ENOENT' })
+    },
+  )
 }

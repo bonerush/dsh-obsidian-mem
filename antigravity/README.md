@@ -18,6 +18,8 @@ Brings `dsh-obsidian-mem` cleanly to Antigravity (`hub-2.34.0`) with 1:1 DSH UX,
 
 ## Unified memory preview
 
+The shared settings page opens with the vault path, automatic recall and automatic capture. Approved local edits and recurring failures can trigger reminders automatically. Turning off **Automatic recall** disables briefs, prompt lookup and tool hints while preserving explicit reads. **Advanced settings** contains individual controls. Unified hybrid search can use an already enabled local embedding service, including for private notes in the current area. See [automatic search and feedback](../README.md#optional-local-search-and-feedback). Recovery statistics are currently limited to DSH.
+
 The [shared vault preference](../README.md#unified-memory-preview) is managed in the trusted Codex panel or local CLI. Use the same DSH data directory and vault across adapters. In unified mode the Antigravity MCP server uses a fixed directory or one verified client root, with a verified project launch as fallback when no roots are advertised. It does not select a recent conversation to resolve competing roots. The embedded app cannot change unified settings or nominate another workspace. Confirm the actual selected area with `mem_admin(action="bind", mode="show")`.
 
 ## Setup & Verification

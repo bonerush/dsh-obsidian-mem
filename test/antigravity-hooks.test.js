@@ -20,7 +20,7 @@ function initGitRepo(dir) {
   execFileSync('git', ['init', '-q'], { cwd: dir })
 }
 
-async function makeHooksEnv() {
+async function makeHooksEnv(config = {}) {
   const root = await fs.mkdtemp(join(tmpdir(), 'ag-hooks-test-'))
   const home = join(root, 'home')
   const dshHome = join(home, '.dsh')
@@ -38,7 +38,7 @@ async function makeHooksEnv() {
 
   await saveAntigravityConfig({
     dataRoot,
-    config: { vaultPath: vaultRoot, autoCapture: true, autoCurate: true },
+    config: { vaultPath: vaultRoot, autoCapture: true, autoCurate: true, ...config },
   })
 
   const binding = await resolveBinding({
@@ -276,8 +276,8 @@ test('PreInvocation runs promptRecall once per turn, emits missNotice on no-hits
   }
 })
 
-test('PostToolUse triggers FailureStreak recall for next PreInvocation and Stop captures completed turn', async () => {
-  const env = await makeHooksEnv()
+test('legacy FailureStreak still queues a reminder with event recall off and Stop captures the turn', async () => {
+  const env = await makeHooksEnv({ eventRecall: false })
   try {
     const opened = await openMemory({
       cwd: env.boundProject,
@@ -570,8 +570,8 @@ test('Antigravity runs due curation once even when automatic brief delivery is o
   }
 })
 
-test('a waiting failure hint cannot cross projects or survive loss of the binding', async () => {
-  const env = await makeHooksEnv()
+test('a legacy waiting failure hint cannot cross projects or survive loss of the binding', async () => {
+  const env = await makeHooksEnv({ eventRecall: false })
   try {
     const io = { home: env.home, dshHome: env.dshHome, dataRoot: env.dataRoot, out: { write() {} } }
     const memory = await openMemory({ ...io, cwd: env.boundProject })

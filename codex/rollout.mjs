@@ -1,5 +1,7 @@
 // @ts-check
-import { open } from 'node:fs/promises'
+import { open, lstat } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
 
 const HEADER_BYTES = 128 * 1024
@@ -21,7 +23,81 @@ function readUserText(event, turnId) {
     .join('\n')
 }
 
-export async function readRootTurns(input) {
+// The previous hook and the completed root must agree. Keep just a digest
+// of that observation, never a second transcript or a command in state.
+export function eventWitness(input, scope, turn = input.turn_id, text = input.prompt) {
+  if (!scope || !turn || !text || !input.transcript_path || !isAbsolute(input.transcript_path))
+    return null
+  return createHash('sha256')
+    .update(JSON.stringify([input.session_id, input.transcript_path, scope, turn, text]))
+    .digest('hex')
+}
+
+function sameDirectory(path, cwd) {
+  try {
+    if (typeof path !== 'string') return false
+    const name = path.startsWith('file:') ? fileURLToPath(path) : path
+    return isAbsolute(name) && resolve(name) === cwd
+  } catch {
+    return false
+  }
+}
+
+function recordCommand(t, row, seq, watch) {
+  const event = row.payload
+  if (
+    row.type === 'response_item' &&
+    event.type === 'function_call' &&
+    event.name === 'exec_command'
+  ) {
+    const id = event.call_id
+    if (
+      !id ||
+      t.calls.has(id) ||
+      t.calls.size >= 128 ||
+      typeof event.arguments !== 'string' ||
+      event.arguments.length > 16384
+    )
+      t.invalid = true
+    else t.calls.set(id, event.arguments)
+    return
+  }
+  if (
+    row.type !== 'event_msg' ||
+    event.type !== 'item_completed' ||
+    event.item?.type !== 'CommandExecution'
+  )
+    return
+  const item = event.item
+  const args = t.calls.get(item.id)
+  t.calls.set(item.id, null)
+  const success = item.status === 'completed' && item.exit_code === 0
+  const failed =
+    item.status === 'failed' &&
+    Number.isInteger(item.exit_code) &&
+    item.exit_code > 0 &&
+    typeof item.aggregated_output === 'string'
+  if (
+    !args ||
+    item.source !== 'unified_exec_startup' ||
+    !sameDirectory(item.cwd, watch.cwd) ||
+    event.turn_id !== t.id ||
+    (!success && !failed)
+  ) {
+    t.invalid = true
+    return
+  }
+  watch.observe(t.state, {
+    cwd: watch.cwd,
+    seq,
+    name: 'exec_command',
+    args,
+    error: failed ? item.aggregated_output : null,
+    success,
+  })
+}
+
+export async function readRootTurns(input, watch = null) {
   if (typeof input.transcript_path !== 'string' || !isAbsolute(input.transcript_path)) return null
   const file = await open(input.transcript_path, 'r')
   try {
@@ -55,6 +131,17 @@ export async function readRootTurns(input) {
     const local = (t) => t?.cwd && resolve(t.cwd) === cwd && t.user?.trim()
     let turn = null
     let previousUser = null
+    let previousEvent = null
+    let active = null
+    let currentStarted = false
+    if (
+      watch &&
+      (!sameDirectory(meta.cwd, cwd) ||
+        meta.thread_source !== 'user' ||
+        body.at(-1) !== 10 ||
+        bytesRead !== size)
+    )
+      watch = null
     while (offset < body.length) {
       const end = body.indexOf(10, offset)
       if (end < 0) break
@@ -66,6 +153,8 @@ export async function readRootTurns(input) {
         row = JSON.parse(line)
       } catch {
         turn = null
+        active = null
+        previousEvent = null
         continue
       }
       const event = row?.payload
@@ -76,6 +165,80 @@ export async function readRootTurns(input) {
           typeof id === 'string' && (event.root_turn_id === undefined || event.root_turn_id === id)
             ? { id, seq, cwd: typeof meta.cwd === 'string' ? meta.cwd : '', user: null }
             : null
+      }
+      if (watch) {
+        if (
+          row.type === 'session_meta' ||
+          row.type === 'compacted' ||
+          event.type === 'turn_aborted' ||
+          event.type === 'context_compacted'
+        ) {
+          active = null
+          previousEvent = null
+        }
+        if (row.type === 'event_msg' && event.type === 'task_started') {
+          currentStarted = turn?.id === input.turn_id
+          if (!currentStarted || active) previousEvent = null
+          active =
+            turn && !currentStarted
+              ? {
+                  id: turn.id,
+                  calls: new Map(),
+                  state: /** @type {ReturnType<typeof watch.create> | null} */ (null),
+                  verified: false,
+                  user: null,
+                  invalid: false,
+                }
+              : null
+        }
+        if (row.type === 'turn_context') {
+          if (event.turn_id !== turn?.id || !sameDirectory(event.cwd, cwd)) {
+            active = null
+            previousEvent = null
+          } else if (active) active.verified = true
+        }
+        if (row.type === 'event_msg' && event.type === 'user_message') {
+          if (active) {
+            if (
+              typeof event.message !== 'string' ||
+              !event.message ||
+              eventWitness(input, watch.scope, active.id, event.message) !== watch.witness ||
+              (event.turn_id != null && event.turn_id !== active.id)
+            )
+              active.invalid = true
+          } else if (previousEvent && event.message !== input.prompt) previousEvent = null
+        }
+        if (row.type === 'event_msg' && event.type === 'task_complete' && currentStarted)
+          previousEvent = null
+        if (active) {
+          if (
+            row.type === 'event_msg' &&
+            event.type === 'item_completed' &&
+            event.item?.type === 'UserMessage'
+          ) {
+            const user = readUserText(event, active.id)
+            if (
+              active.user ||
+              !user ||
+              eventWitness(input, watch.scope, active.id, user) !== watch.witness
+            )
+              active.invalid = true
+            active.user = user
+            if (!active.invalid) active.state = watch.create(watch.scope)
+          }
+          if (active.verified && active.user && !active.invalid)
+            recordCommand(active, row, seq, watch)
+          if (row.type === 'event_msg' && event.type === 'task_complete') {
+            if (
+              event.turn_id === active.id &&
+              !active.invalid &&
+              active.state?.pending &&
+              !Array.from(active.calls.values()).some(Boolean)
+            )
+              previousEvent = active.state
+            active = null
+          }
+        }
       }
       if (turn === null) continue
       if (
@@ -88,6 +251,8 @@ export async function readRootTurns(input) {
       if (row.type !== 'event_msg') continue
       if (event.type === 'turn_aborted' && event.turn_id === turn.id) {
         turn = null
+        active = null
+        previousEvent = null
         continue
       }
       if (turn.user === null) turn.user = readUserText(event, turn.id)
@@ -100,7 +265,26 @@ export async function readRootTurns(input) {
         previousUser = turn.user
       }
     }
-    return { current: turn?.id === input.turn_id && local(turn) ? turn : null, previousUser }
+    // UserPromptSubmit can outlive its root. A later append (including
+    // turn_aborted) or replacement invalidates the prior evidence.
+    const unchanged = async () => {
+      const latest = await lstat(input.transcript_path)
+      return (
+        currentStarted &&
+        latest.isFile() &&
+        latest.ino === stat.ino &&
+        latest.dev === stat.dev &&
+        latest.size === stat.size &&
+        latest.mtimeMs === stat.mtimeMs &&
+        latest.ctimeMs === stat.ctimeMs
+      )
+    }
+    if (previousEvent && !(await unchanged())) previousEvent = null
+    return {
+      ...(watch ? { previousEvent, unchanged } : {}),
+      current: turn?.id === input.turn_id && local(turn) ? turn : null,
+      previousUser,
+    }
   } finally {
     await file.close()
   }

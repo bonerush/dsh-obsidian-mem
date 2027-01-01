@@ -6,6 +6,15 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { isMainEntry } from '../adapters/panel-shell.mjs'
 import { buildBrief } from '../lib/brief.js'
+import {
+  accountPrompt,
+  createEventState,
+  eventRequest,
+  eventScope,
+  eventRecall,
+  commitEvent,
+  observeTool,
+} from '../lib/event-recall.js'
 import { enqueueTurn } from '../lib/capture.js'
 import { resolveCaptureBinding } from '../lib/context-capture.js'
 import { readMemoryPolicy } from '../lib/context-policy.js'
@@ -19,7 +28,11 @@ import { readDeliveryState } from '../lib/delivery-state.js'
 import { noteTouchFromToolCall } from '../lib/graph-activity.js'
 import { weeklyLintHint } from '../lib/lint.js'
 import { queueRootFor } from '../lib/pending.js'
-import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
+import {
+  hydrateRecallTracker,
+  serializeRecallTracker,
+  recordEventDelivery,
+} from '../lib/recall-state.js'
 import { sha256Hex } from '../lib/routing.js'
 import {
   executePromptRecall,
@@ -41,6 +54,7 @@ import {
   findSessionCwd,
   hydrateFailureStreak,
   readConversationState,
+  revokeConversationRecall,
   serializeFailureStreak,
   updateConversationState,
 } from './session-store.mjs'
@@ -121,7 +135,18 @@ const patchState = async ({ dataRoot, conversationId, state }, patch) => {
     await updateConversationState({
       dataRoot,
       conversationId,
-      update: (cur) => (cur.recallScope === state.recallScope ? { ...cur, ...patch } : null),
+      update: (cur) => {
+        if (cur.recallScope !== state.recallScope) return null
+        if (
+          patch.recallOptOut !== true &&
+          (state.events || cur.events || patch.events) &&
+          (cur.events?.key !== state.events?.key || cur.recallOptOut !== state.recallOptOut)
+        )
+          return null
+        if (patch.userPositionFloor != null && cur.userPositionFloor > patch.userPositionFloor)
+          return null
+        return { ...cur, ...patch }
+      },
     })
 }
 
@@ -261,20 +286,7 @@ async function handlePreInvocation(ctx) {
     cleanPrompt = extractUserRequest(rawPrompt) || rawPrompt.trim()
   const intent = requestIntent(cleanPrompt)
   // Tool continuations have no fresh user request and must preserve an opt-out.
-  if (
-    intent.refused ||
-    (state.recallOptOut && (!intent.hasRequest || looksInjected(cleanPrompt)))
-  ) {
-    if (!state.recallOptOut || state.captureWitness)
-      await patchState(ctx, {
-        recallOptOut: true,
-        captureWitness: null,
-        lastUserPrompt: null,
-        pendingFailureHint: null,
-        failureStreak: null,
-      })
-    return {}
-  }
+  if (state.recallOptOut && (!intent.hasRequest || looksInjected(cleanPrompt))) return {}
   const observe =
     ctx.sharing.generation > 0 && ctx.config.autoCapture !== false && conversationId && cleanPrompt
   const path = input.transcriptPath ?? (observe ? state.transcriptPath : null)
@@ -282,8 +294,15 @@ async function handlePreInvocation(ctx) {
     (policy.search || observe) && nonEmpty(path)
       ? await readAntigravityTranscript(path).catch(() => [])
       : []
+  const last = steps.findLast((s) => s?.type === 'USER_INPUT' && s.source !== 'SYSTEM')
+  const recorded = extractUserRequest(last?.content)
+  if (requestIntent(recorded).refused) {
+    await revokeConversationRecall(ctx.dataRoot, conversationId, true)
+    return {}
+  }
   if (observe) await witnessTurn(ctx, steps, path, cleanPrompt)
   if (!policy.search) {
+    if (state.events) await patchState(ctx, { events: null })
     if (
       !state.curationRan &&
       ctx.config.autoCurate !== false &&
@@ -297,7 +316,7 @@ async function handlePreInvocation(ctx) {
     working = { ...state }
   const briefStatus = transcriptBriefStatus(steps)
   /** @type {Record<string, any>} */
-  const stateUpdate = { recallOptOut: false }
+  const stateUpdate = state.recallOptOut ? { recallOptOut: false } : {}
   if (
     briefStatus.compactedAfterBrief &&
     briefStatus.compactionStepIndex > working.lastCompactionStepIndex
@@ -307,25 +326,61 @@ async function handlePreInvocation(ctx) {
       briefInjected: false,
       seenPaths: [],
       recallState: null,
+      events: null,
       missNoticed: false,
       lastCompactionStepIndex: briefStatus.compactionStepIndex,
     })
     Object.assign(working, stateUpdate)
   }
-  const turnKey =
-    latestUserTurnKey(steps) ??
-    (cleanPrompt !== '' ? `prompt:${sha256Hex(cleanPrompt).slice(0, 12)}` : working.lastUserTurnKey)
-  const isNewTurn =
-    cleanPrompt !== '' &&
-    (turnKey !== working.lastUserTurnKey || cleanPrompt !== working.lastUserPrompt)
+  // A fallback key can change repeatedly while the transcript is behind.
+  // Never bind a recycled prompt to a position we have already observed.
+  const position = latestUserTurnKey(steps)
+  const ordinal = (key) => Number(key?.match(/^(?:step|idx):(\d+)/u)?.[1] ?? -1)
+  const index = ordinal(position)
+  const changed = cleanPrompt !== '' && cleanPrompt !== working.lastUserPrompt
+  const fallback = working.lastUserPrompt && working.lastUserTurnKey?.startsWith('prompt:')
+  // Tools also advance step_index. Count only distinct new user rows to
+  // account for requests seen first through lastUserInput.
+  const prior = Math.max(working.userPositionFloor, ordinal(working.lastUserTurnKey))
+  const fresh = index > prior
+  let unmatched = (fallback ? Math.max(1, working.pendingUserTurns) : 0) + Number(changed)
+  for (let i = steps.length - 1, end = index; fresh && unmatched > 0 && i >= 0; i--) {
+    const step = steps[i]
+    if (step?.type !== 'USER_INPUT' || step.source === 'SYSTEM') continue
+    const at = Number.isSafeInteger(step.step_index) ? step.step_index : i
+    if (at <= prior || at > end) continue
+    unmatched--
+    end = at - 1
+  }
+  const matches = fresh && !unmatched && recorded === (cleanPrompt || working.lastUserPrompt)
+  const reconcile = matches && !changed && fallback
+  if (cleanPrompt || reconcile) {
+    stateUpdate.userPositionFloor = Math.max(index, prior)
+    stateUpdate.pendingUserTurns = !matches && (changed || fallback) ? Math.max(1, unmatched) : 0
+  }
+  if (reconcile) stateUpdate.lastUserTurnKey = position
+  const isNewTurn = changed || (!!cleanPrompt && matches && !reconcile)
+  const userIndex = position?.startsWith('step:') ? index : -1
   const prevPrompt = working.lastUserPrompt,
     nextTurn = isNewTurn ? working.turnCount + 1 : working.turnCount
   if (isNewTurn)
     Object.assign(stateUpdate, {
-      lastUserTurnKey: turnKey,
+      lastUserTurnKey: matches ? position : `prompt:${sha256Hex(cleanPrompt).slice(0, 12)}`,
       lastUserPrompt: cleanPrompt,
       turnCount: nextTurn,
     })
+  const scope = fresh && !cleanPrompt && !fallback ? null : eventContext(ctx)
+  if (reconcile && working.events && userIndex > working.events.lastSeq) {
+    working.events = { ...working.events, lastSeq: userIndex, pending: null, run: null }
+    stateUpdate.events = working.events
+  }
+  if (!scope || isNewTurn || working.events?.scope !== scope) {
+    stateUpdate.events =
+      scope && isNewTurn && eventRequest(cleanPrompt)
+        ? createEventState(scope, Math.max(userIndex, working.events?.lastSeq ?? -1))
+        : null
+  }
+  if (config.eventRecall && state.pendingFailureHint) stateUpdate.pendingFailureHint = null
   const messages = []
   const briefPlan = await maybePlanSessionBrief(memory, ctx, working, nextTurn, messages)
   Object.assign(stateUpdate, briefPlan.changed)
@@ -345,6 +400,7 @@ async function handlePreInvocation(ctx) {
     if (res.ok && res.decision.outcome !== 'aborted' && res.decision.outcome !== 'no-query')
       stateUpdate.recallState = serializeRecallTracker(recallSeen)
     if (res.ok && res.decision.text !== null) {
+      accountPrompt(stateUpdate.events, res.decision)
       messages.push(res.decision.text)
       recallInjected = true
       await recordGraphSearch(
@@ -364,12 +420,22 @@ async function handlePreInvocation(ctx) {
         hits: res.decision.hits,
       })
       if (miss !== null) {
+        if (stateUpdate.events) stateUpdate.events.spent += [...miss].length
         messages.push(miss)
         stateUpdate.missNoticed = true
       }
     }
   }
-  const pending = working.pendingFailureHint
+  if (scope && !isNewTurn && working.events?.scope === scope && working.events.pending) {
+    const deliver = await recallPending(ctx, working, services)
+    if (deliver)
+      ctx.defer(async () => {
+        const text = await deliver()
+        if (text) messages.push(text)
+        return injectPayload(messages)
+      })
+  }
+  const pending = config.eventRecall ? null : working.pendingFailureHint
   if (
     bindingResolution?.kind === 'bound' &&
     !recallInjected &&
@@ -392,6 +458,147 @@ async function handlePreInvocation(ctx) {
   return injectPayload(messages)
 }
 
+// A fallback process cwd or a previous conversation cannot authorize an event.
+function eventContext({
+  config,
+  conversationId,
+  policy,
+  input,
+  selection,
+  bindingResolution,
+  cwd,
+}) {
+  if (!conversationId || !policy.search || !config.eventRecall || !config.injectBrief) return null
+  if (!(
+    input.cwd === cwd ||
+    (input.workspacePaths?.length === 1 && input.workspacePaths[0] === cwd)
+  ))
+    return null
+  return eventScope(cwd, selection, bindingResolution)
+}
+
+async function observePost(ctx, tc, error) {
+  const { input, config, cwd, dataRoot, conversationId, state } = ctx
+  const scope = eventContext(ctx)
+  if (!state.events) return
+  if (!scope || scope !== state.events.scope || state.recallOptOut) {
+    await patchState(ctx, { events: null })
+    return
+  }
+  if (!nonEmpty(tc?.id) || !Number.isSafeInteger(input.stepIdx) || input.stepIdx < 0) return
+  const mapped = mapHostToolCall(tc)
+  if (!mapped) return
+  const aliases = HOST_TOOL_MAP[tc.name]?.[2]
+  if (aliases && aliases.filter((k) => tc.args?.[k] !== undefined).length !== 1) return
+  const tool = {
+    cwd,
+    seq: input.stepIdx,
+    callId: tc.id,
+    name: mapped.name,
+    args: mapped.args,
+    input: tc.args,
+    error: error || null,
+    success: input.toolResult?.success === true,
+  }
+  await updateConversationState({
+    dataRoot,
+    conversationId,
+    update(cur) {
+      if (
+        cur.recallScope !== state.recallScope ||
+        cur.events?.key !== state.events.key ||
+        cur.recallOptOut
+      )
+        return null
+      observeTool(cur.events, tool, config.failureRecall !== false)
+      return cur
+    },
+  })
+}
+
+// Claim under the conversation lock before search. Release it during I/O so
+// recovery, refusal and workspace changes can supersede an in-flight result.
+async function recallPending(ctx, state, services) {
+  const { dataRoot, conversationId, cwd, config, selection, bindingResolution } = ctx
+  const events = state.events
+  const update = async (match, apply) => {
+    let changed = false
+    await updateConversationState({
+      dataRoot,
+      conversationId,
+      update(cur) {
+        if (cur.recallOptOut || cur.recallScope !== state.recallScope || !match(cur.events))
+          return null
+        changed = true
+        return apply(cur)
+      },
+    })
+    return changed
+  }
+  if (
+    !(await update(
+      (p) =>
+        p?.key === events.key && p.lastSeq === events.lastSeq && p.pending && !p.shown && !p.claim,
+      (cur) => {
+        cur.events.claim = true
+        cur.events.pending = null
+        return cur
+      },
+    ))
+  )
+    return null
+  const seenPaths = new Set(state.seenPaths)
+  hydrateRecallTracker(seenPaths, state.recallState)
+  const addition = await eventRecall({
+    dataRoot,
+    home: ctx.home,
+    state: events,
+    config,
+    selection,
+    binding: bindingResolution,
+    cwd,
+    search: services.search,
+    seenPaths,
+    exec: execCtx(conversationId, cwd),
+  })
+  return async () => {
+    let committed = false
+    await update(
+      (p) => p?.key === events.key && p.claim,
+      async (cur) => {
+        // The lock may have blocked on a concurrent settings or policy
+        // update. Only the final proof is repeated here, never the search.
+        const live = await loadAntigravityConfig({
+          dataRoot,
+          home: ctx.home,
+          dshHome: ctx.dshHome,
+          profile: ctx.io.profile,
+        }).catch(() => null)
+        const permitted =
+          live?.fingerprint === ctx.fingerprint &&
+          hookRecall('antigravity', ctx.input.modelName).search
+        if (!permitted) return { ...cur, events: null }
+        const e = cur.events
+        delete e.claim
+        e.attempts = events.attempts
+        if (
+          e.lastSeq === events.lastSeq &&
+          addition &&
+          (await addition.recheck().catch(() => false)) &&
+          addition.valid()
+        ) {
+          commitEvent(e, addition)
+          recordEventDelivery(seenPaths, addition.item)
+          cur.recallState = serializeRecallTracker(seenPaths)
+          committed = true
+        }
+        return cur
+      },
+    )
+    return committed ? addition.text : null
+  }
+}
+
 async function handlePostToolUse(ctx) {
   const { input, config, dataRoot, bindingResolution, state, conversationId, cwd, ensureOpen } = ctx
   const bound = bindingResolution?.kind === 'bound',
@@ -408,6 +615,10 @@ async function handlePostToolUse(ctx) {
         paths: [cue.path],
         kind: cue.kind,
       }).catch(() => {})
+  }
+  if (config.eventRecall) {
+    if (conversationId) await observePost(ctx, tc, rawError)
+    return {}
   }
   if (
     state.recallOptOut ||
@@ -475,6 +686,7 @@ async function handleStop(ctx) {
     cwd,
     io,
   } = ctx
+  if (state.events) await patchState(ctx, { events: null })
   if (input.terminationReason !== 'NO_TOOL_CALL' || config.autoCapture === false) return {}
   const verified = ctx.sharing.generation > 0
   if (verified && (!conversationId || !state.captureWitness)) return {}
@@ -537,6 +749,7 @@ async function handleStop(ctx) {
 }
 
 async function handleSessionStart(ctx) {
+  if (ctx.state.events) await patchState(ctx, { events: null })
   const opened = await ctx.ensureOpen(),
     messages = []
   const { changed } = await maybePlanSessionBrief(opened, ctx, ctx.state, 0, messages)
@@ -557,9 +770,12 @@ export async function runHook(rawInput, io = {}) {
     err = io.err ?? process.stderr,
     home = io.home ?? homedir()
   let response = {}
+  /** @type {Function|null} */
+  let deliver = null
   /** @type {any} */
   let memory = null
   let selection = null
+  let invalidate
   try {
     const input =
       typeof rawInput === 'string' ? (rawInput.trim() === '' ? {} : JSON.parse(rawInput)) : rawInput
@@ -570,8 +786,23 @@ export async function runHook(rawInput, io = {}) {
     const dshHome = io.dshHome ?? process.env.DSH_HOME ?? join(home, '.dsh')
     const dataRoot = io.dataRoot ?? join(dshHome, 'data', 'obsidian-mem')
     const conversationId = nonEmpty(input.conversationId)
-    const { config } = await loadAntigravityConfig({ home, dshHome, dataRoot, profile: io.profile })
+    invalidate = () => revokeConversationRecall(dataRoot, conversationId)
+    const refused =
+      input.hookEventName === 'PreInvocation' &&
+      requestIntent(extractUserRequest(input.lastUserInput)).refused
+    if (refused) {
+      await revokeConversationRecall(dataRoot, conversationId, true)
+      out.write('{}\n')
+      return {}
+    }
+    const { config, fingerprint } = await loadAntigravityConfig({
+      home,
+      dshHome,
+      dataRoot,
+      profile: io.profile,
+    })
     if (config.enabled === false) {
+      await invalidate()
       out.write('{}\n')
       return {}
     }
@@ -618,6 +849,18 @@ export async function runHook(rawInput, io = {}) {
             conversationId,
             cwd,
             recallScope,
+            update: (cur) => {
+              if (!config.injectBrief || !config.failureRecall || config.eventRecall) {
+                cur.pendingFailureHint = null
+                cur.failureStreak = serializeFailureStreak(null)
+              }
+              if (!config.eventRecall || !config.injectBrief) cur.events = null
+              else if (!config.failureRecall && cur.events) {
+                cur.events.run = null
+                if (cur.events.pending?.kind) cur.events.pending = null
+              }
+              return cur
+            },
             workspacePaths: Array.isArray(input.workspacePaths) ? input.workspacePaths : undefined,
             transcriptPath: strOpt(input.transcriptPath),
             artifactDirectoryPath: strOpt(input.artifactDirectoryPath),
@@ -626,7 +869,9 @@ export async function runHook(rawInput, io = {}) {
         : await readConversationState({ dataRoot, conversationId: 'ephemeral' }).catch(() =>
             emptyConversationState('ephemeral'),
           )
-    const policy = hookRecall('antigravity', input.modelName)
+    const policy = config.injectBrief
+      ? hookRecall('antigravity', input.modelName)
+      : { brief: false, search: false }
     if (input.hookEventName === 'SessionStart' && state.recallOptOut) {
       out.write('{}\n')
       return {}
@@ -634,8 +879,12 @@ export async function runHook(rawInput, io = {}) {
     const handler = HOOK_HANDLERS[input.hookEventName]
     if (handler) {
       response = await handler({
+        defer: (fn) => {
+          deliver = fn
+        },
         selection,
         sharing,
+        fingerprint,
         policy,
         input,
         config,
@@ -658,6 +907,8 @@ export async function runHook(rawInput, io = {}) {
       })
     }
   } catch (error) {
+    await invalidate?.().catch(() => {})
+    deliver = null
     if (DEBUG) err.write(`obsidian-mem(ag-hook): ${error?.stack ?? error}\n`)
     response = {}
   } finally {
@@ -667,7 +918,9 @@ export async function runHook(rawInput, io = {}) {
   if (selection)
     await selection.check().catch(() => {
       response = {}
+      deliver = null
     })
+  if (deliver) response = await deliver().catch(() => response)
   out.write(`${JSON.stringify(response)}\n`)
   return response
 }

@@ -16,7 +16,7 @@ npm run check
 
 - `blood:build` explicitly builds a size-optimized `wasm32-unknown-unknown` library. Commit the edited source, `blood/build.json` and `lib/blood.wasm` together.
 - `blood:check` checks types and ownership, runs native tests and lint, then rebuilds in a temporary directory and compares the bytes. Use `cd blood && blood test --release` for the optimized native run. If bytes differ, compare toolchain and linker versions before updating the receipt.
-- `blood:parity` requires Git, tar and two V4 commits in local history. It checks seeded results, input mutations, dashboard styles and host shells against 4.1.0 (`803c401`). It also checks the current panel, graph renderer, worker and screenshots against V4 `b9242db`. It needs no vault or model. Shallow checkouts and source archives can still run the normal test suite.
+- `blood:parity` requires Git, tar and two V4 commits in local history. It checks seeded results, input mutations, dashboard styles and host shells against 4.1.0 (`803c401`). It compares the panel, graph renderer, worker and graph screenshots with V4 `b9242db`. Four files contain the simplified settings page. The check pins their reviewed Git blob IDs and compares the text outside the settings regions with the reference panel. It needs no vault or model. Shallow checkouts and source archives can still run the normal test suite.
 - `npm run check` uses the shipped module, verifies the source receipt and inspects a real archive. Packaging never installs Blood or rebuilds the binary.
 
 ## Publishing a preview

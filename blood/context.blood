@@ -47,6 +47,7 @@ priv struct LaneHit {
     matches: u64
     direct: bool = false
     named: bool = false
+    semantic: bool = false
     topic: bool = false
     exact: Option<bool> = .None
     excerpt: Vec<u64> = []
@@ -69,10 +70,12 @@ priv fn blend(q: Blend) -> Vec<u64> {
     let strong = Vec.new<bool>()
     for i in 0..q.hits.len() {
         let hit = q.hits[i]
+        // A lead passed the existing weak_lead margin on verified local vectors.
+        // Its scope ends here. It cannot qualify a reference or a prompt excerpt.
         let relevant = hit.direct || hit.matches >= minimum
         strong.push(relevant)
         if hit.level == "here" || hit.level == "ancestor" {
-            if q.automatic || relevant || hit.matches >= 2 || hit.topic { local.push(i) }
+            if q.automatic || relevant || hit.matches >= 2 || hit.topic || hit.semantic { local.push(i) }
         } else if (hit.level == "shared" || hit.level == "reference") && (relevant || hit.named) {
             extra.push(i)
         }

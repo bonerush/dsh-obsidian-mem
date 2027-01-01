@@ -89,7 +89,7 @@
 
 **检索会保留什么。** 默认配置下向量服务关闭，项目搜索使用词法引擎。插件先核验候选文件，再为最终返回的结果生成展示文本。对于长笔记，插件可以只保留一小段内部备用摘录，避免结果一直占用整篇正文的内存。自动引用仍按原摘录判断资格和预留空间。若携带备用摘录的结果被改动了来源信息，插件会暂停展示这一批结果。重新搜索即可获取当前版本。
 
-**什么时候会调用可选的向量服务。** 被拒绝的搜索不会启动向量预热。有效搜索即使直接命中标题，也可能在后台准备后续查询所需的片段。搜索范围、笔记类型和历史筛选条件共同决定哪些片段可用。选择所有项目或包含历史会扩大范围。发送新片段和提交重排候选前，插件会再次核验来源。缓存尚未就绪时，首次弱匹配查询仍可能返回词法结果。
+**普通项目模式什么时候会调用向量服务。** 被拒绝的搜索不会启动向量预热。有效搜索即使直接命中标题，也可能在后台准备后续查询所需的片段。搜索范围、笔记类型和历史筛选条件共同决定哪些片段可用。选择所有项目或包含历史会扩大范围。发送新片段和提交重排候选前，插件会再次核验来源。缓存尚未就绪时，首次弱匹配查询仍可能返回词法结果。
 
 离线验证可运行 `node scripts/bench-recall.mjs --lexical`。仅在希望把内置合成文本发给本机 8790 端口的 Qwen 服务时运行 `node scripts/bench-recall.mjs --embed sample.json`。随后用 `node scripts/bench-recall.mjs --replay sample.json [代码目录]` 在不同版本间重放同一批向量。
 
@@ -124,7 +124,7 @@
 - `engines.node >=22.22.2` 是实测结论：22.13.0 的 SQLite 3.47.2 **没有 FTS5**；22.22.2 / 25.9.0 有；22.14–22.21 未测。
 - `test/architecture.test.js` 检查实际导入图，要求无环且只允许向下层导入，同时检查各模块和整体的行数上限。
 - dogfood 真的会证伪 README：12 项清单 10 PASS，其中 F1 证伪了"首次写入自动绑定"的断言 → 新增自动绑定路径与 15 个用例，全套 558/558。
-- 每次发布都运行 `npm run check`（lint → format:check → types → prepack → 真实 tarball）。本次 `npm run pack:check` 实测归档包共有 141 个条目，其中 128 个是 `lib/` 下的 JavaScript 模块。
+- 每次发布都运行 `npm run check`（lint → format:check → types → prepack → 真实 tarball）。本次 `npm run pack:check` 实测归档包共有 147 个条目，其中 134 个是 `lib/` 下的 JavaScript 模块。
 
 ---
 
@@ -174,7 +174,7 @@
 
 ![检索结果与匹配依据](assets/memory-search-zh.png)
 
-![记忆范围与钩子设置](assets/memory-settings-zh.png)
+![默认设置页只展开记忆库路径、自动召回和自动采集](assets/memory-settings-zh.png)
 
 ![示例图谱中高亮的笔记及相邻节点](assets/memory-graph-zh.png)
 
@@ -290,7 +290,7 @@ sequenceDiagram
 
 ### 分层
 
-`lib/` 有 128 个 JavaScript 模块。WebAssembly 适配层位于 L0 之下，其余模块按 L0–L12 分层，依赖只能向下。入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
+`lib/` 有 134 个 JavaScript 模块。WebAssembly 适配层位于 L0 之下，其余模块按 L0–L12 分层，依赖只能向下。入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
 
 ### 三个入口
 
@@ -375,7 +375,7 @@ sequenceDiagram
 
 ## 统一记忆预览
 
-在 Codex 独立面板（`node codex/panel.mjs /工作目录的绝对路径`）的**设置 → 统一记忆**中，为已存在的库开启一次即可。现有安装默认关闭。下方的本机命令可管理同一设置。DSH、Codex 和 Antigravity 使用同一用户、数据目录和记忆库时共用选择，无需按目录配置。
+在 Codex 独立面板（`node codex/panel.mjs /工作目录的绝对路径`）的**设置 → 记忆范围 → 统一记忆**中，为已存在的库开启一次即可。现有安装默认关闭。下方的本机命令可管理同一设置。DSH、Codex 和 Antigravity 使用同一用户、数据目录和记忆库时共用选择，无需按目录配置。
 
 | 打开的目录 | 新笔记写到哪里 | 继续工作时能看到什么 |
 |---|---|---|
@@ -393,7 +393,7 @@ sequenceDiagram
 - 用户询问子目录进度时使用 `mem_brief(section="workspace")`，只列出已知且能核验的子目录。查看其他项目需要开启跨项目联想。打开父目录不会递归扫描子目录。
 - `mem_write` 的 `memoryScope` 可选 `here`（新建默认）、`subtree` 或 `project`（限同一项目）。统一模式下 `memoryShare="private"` 仅本范围可见，`auto` 跟随库设置。
 - 关闭联想后仍可按明确请求使用 `project`、`global`、`all` 或直接按路径读取。排除某项目可在统一模式内阻止跨边界读取。这些限制只控制插件的可见性，有文件访问权限的人可以直接阅读 Markdown。
-- 预览路径采用本机词法检索并核对原文，不调用可选向量服务，不运行全库报告和自动整理。维护工具支持查看身份、列出项目、提升为方法和管理热记忆。范围简报按偏移量翻页。Codex 提示钩子可用会话、轮次和目录身份的本机摘要核对工具位置。钩子未执行时，Codex 桌面端可以用[本机会话元数据](codex/README.md)核验同一启动目录的主动读取。当桌面端将该目录指定为唯一工作区根目录，且项目已登记、项目首页核验通过时，也可以写入笔记和日志。自动钩子仍需在 Codex 中受信任。其他仅通过 MCP 接入且不提供根目录的宿主，可能需要为普通文件夹显式指定 `OBSIDIAN_MEM_CWD`。目录缺失或多个根无法区分时可能暂停访问。
+- 统一模式会核对原文。已启用本机向量服务时，默认的混合引擎会沿用它做[语义检索](#optional-local-search-and-feedback)，否则按关键词查询。全库报告和自动整理仍不在这个范围内。维护工具支持查看身份、列出项目、提升为方法和管理热记忆。范围简报按偏移量翻页。Codex 提示钩子可用会话、轮次和目录身份的本机摘要核对工具位置。钩子未执行时，Codex 桌面端可以用[本机会话元数据](codex/README.md)核验同一启动目录的主动读取。当桌面端将该目录指定为唯一工作区根目录，且项目已登记、项目首页核验通过时，也可以写入笔记和日志。自动钩子仍需在 Codex 中受信任。其他仅通过 MCP 接入且不提供根目录的宿主，可能需要为普通文件夹显式指定 `OBSIDIAN_MEM_CWD`。目录缺失或多个根无法区分时可能暂停访问。
 
 ```sh
 node lib/context-cli.js --vault "/记忆库的绝对路径" enable
@@ -402,7 +402,7 @@ node lib/context-cli.js --vault "/记忆库的绝对路径" status
 
 决定共享后，在面板确认，或将第二条命令的 `status` 换成 `enable-history --confirm-history`。要停止新联想，使用 `disable-history`，这会保留范围和排除检查。已经发出的摘录无法撤回。加上 `--help` 运行命令可以查看采集和项目排除选项。
 
-**回退前**先停止写入，保留库、队列、收据和本机设置。使用 `disable` 清除三个开关并恢复旧行为，笔记和指针原样保留。旧客户端和旧模式可以直接读取私密笔记，也不执行项目排除。依赖这些限制时请避免混用。中断的范围任务须留给兼容的工作进程处理，降级前请核对任务状态。
+**回退前**先停止写入，保留库、队列、收据和本机设置。使用 `disable` 清除统一模式、历史联想和新区域采集许可，笔记和指针原样保留。切换到不认识新配置的旧版本前，从配置中移除 `contextSemantic`、`eventRecall` 和 `recallLearning`，即使值为 `false`。旧客户端和旧模式可以直接读取私密笔记，也不执行项目排除。依赖这些限制时请避免混用。中断的范围任务须留给兼容的工作进程处理，降级前请核对任务状态。
 
 ## Agent 主动记忆
 
@@ -414,7 +414,20 @@ Agent 可以自行判断哪些已确认的决策、验证过的踩坑和你明�
 
 ### 在插件页修改
 
-DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采集与整理 / 上下文预算 / 模型蒸馏 / 检索 / 其他）。保存写入 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，约 1–2 秒重载；页面开关是 `enabled`，不在表单里。
+**一般不需要改设置。** 使用现有记忆库时，只要核对路径。选择默认目录时，不用填写任何字段。常用设置只显示三项。
+
+| 设置 | 什么时候需要改 |
+|---|---|
+| 记忆库路径 | 想把笔记放到其他本机文件夹时修改。 |
+| 自动召回 | 只想手动查阅时关闭。三个宿主都会停止自动提供简报、按问题查找和工具事件提醒。 |
+| 自动采集 | 不希望新增自动记录时关闭。DSH 也会停止使用本机恢复统计。手动写入仍可用。 |
+
+修改后点**保存**。模型、检索、预算和单项开关在**高级设置**里。恢复默认会重置整份草稿，保存前不会生效。Codex 的**记忆范围**和 **Codex 钩子**分别管理授权与宿主事件，单独保存。历史跨项目联想、新区域的采集许可和钩子信任都不会自动开启。
+
+<details>
+<summary>高级设置、配置文件与默认值</summary>
+
+DSH 插件详情页保存到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，约 1–2 秒重载。插件启用状态 `enabled` 由宿主页面管理。
 
 - 由 home 层 `$DSH_HOME/cordis.patch.yml` 提供的行会覆盖 profile 行，此时页面只读。
 - 补丁层**不深合并**：内联 `config:` 必须写全对象（包括 `distill`）。
@@ -426,8 +439,12 @@ DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采�
 |---|---|---|
 | `vaultPath` | `~/Documents/dsh-memory` | 必须是本地磁盘 |
 | `initGitOnCreate` | `true` | 只在本插件刚创建的 vault 目录 `git init`，从不提交 |
-| `injectBrief` / `bindHint` | `true` | 简报注入；未绑定会话的一次性提示（`bindHint`） |
+| `injectBrief` / `bindHint` | `true` | 自动召回总开关与未绑定会话的一次性提示 |
 | `briefBudgetChars` / `recallBudgetChars` | `6000` / `900` | 两个独立预算；每轮召回不占简报额度 |
+| `failureRecall` | `true` | 允许工具持续失败后查找踩坑经验 |
+| `contextSemantic` | `true` | 统一模式下使用已启用的本机向量服务 |
+| `eventRecall` | `true` | 用有界的本机事件检索提示文件约定和持续故障 |
+| `recallLearning` | `true` | DSH 经采集许可后可记录恢复关联，仅用于自动提示同分排序 |
 | `briefConventionMode` | `summary` | `summary` 给可寻址预览；`flat` 列全部名字（更贵） |
 | `hotCapacityChars` / `hotArchiveRatio` | `9000` / `0.67` | hot 层存储上限；超限折叠 `已完成` 为指针行 |
 | `autoCapture` / `autoCurate` / `autoReview` | `true` | `autoCurate` 只控制自动整理触发；面板/CLI 仍可用 |
@@ -445,9 +462,46 @@ DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采�
 
 整理提案的批准路径：面板"健康 → 待审阅"、终端 `dsh-obsidian-mem-review --vault <path> <id>`、或有界自动复核。自动整理**不得**静默合并/归档/supersede/删除源笔记。
 
+</details>
+
+<a id="optional-local-search-and-feedback"></a>
+
+### 自动检索与反馈
+
+事件提醒、本机语义检索和 DSH 恢复统计在条件满足时自动生效。已有配置写明的 `false` 会保留，包括旧版曾保存的默认值。可以在**高级设置 → 召回与上下文**或**检索**中单独调整。没有向量或蒸馏服务时，关键词检索、事件提醒和获准的恢复统计仍能工作。
+
+**升级提示。** 如果已经启用了本机向量服务并使用混合检索，统一模式也会开始使用该服务，可能发送当前区域的私密片段。若只想在普通项目中使用向量，请将 `contextSemantic` 设为 `false`。没有启用服务时，插件不会探测或启动模型。
+
+**哪些内容会进入向量服务。** 统一模式还需要 `retrievalEngine=hybrid`，提供商已启用且出站方式为 `loopback`。服务将收到查询和获准的本区、个人区域或同项目上级片段，可能包括本区私密笔记。向量请求和插件直接发送的 HTTP 蒸馏请求访问 `127.0.0.1` 或 `[::1]` 时绕过 Node 的环境代理。请使用可信服务。插件无法控制该服务怎样保存请求。共享方法、跨项目参考及明确指定的 `global` 和 `all` 仍走词法检索。统一模式跳过图扩展和重排。任何进入对话的引用或提示也可能随聊天内容发给会话模型。
+
+先核对当前 Markdown，再复用相符的整篇和分段向量。升级后的首次完整扫描会刷新派生链接和标签。旧章节向量若无法确认输入来源，会按需重算，有效的整篇向量仍可复用。统一模式每次检索最多准备 16 个不同的缺失片段，超时拆批可能重试。首次使用大库时可能需要多次查询。在可见范围内的对照还不完整或服务不可用时，只返回同范围的词法结果。进程内每个检索实例可短暂复用最多 32 个查询向量，60 秒过期，不把查询缓存写入磁盘。
+
+**什么时候提醒。** `eventRecall` 需要开启插件和 `injectBrief`，且宿主允许自动查找。确认单文件改动后，可以按有辨识度的文件名寻找本地约定。不会从 shell 文本猜测修改。故障提示还需要 `failureRecall`，限同一工具、目标和已识别故障连续失败三次。普通读取不查询。每个用户回合的事件最多查三次，空结果也计入。最多追加一条 200 个 Unicode 码点以内的提醒，与用户问题共用三条和默认 900 码点的预算。简报另计。用户拒绝、证据不足或采用自主读取时保持安静。关闭 `eventRecall` 恢复原有的失败提示路径。
+
+- DSH 在下一个允许的步骤投递。恢复会话时，最多在最近 256 个事件内检查上一完整回合里本插件的同文提醒。快照缺失或已压缩时仍可能重复。
+- Antigravity 在 `PostToolUse` 仅保留短期线索，已校验的文件名可能暂存在其中。`PreInvocation` 再核对范围和来源。
+- Codex 需要已启用且受信任的 `UserPromptSubmit`。明确说“继续”时，可接续同一目录里上一完整根回合仍未解决的命令错误。证据不足时跳过，无需增加逐工具钩子。
+
+**怎样理解关联。** 目前只有 DSH 支持 `recallLearning`。还需 `autoCapture` 和当前范围的采集许可。新记录另需开启事件和失败提示。只有唯一的本地有效踩坑正文已提交、同一操作随后重试成功、回合正常结束，才可能让该版本在同分的自动提示中靠前。仅检索、查阅、看到路径、出现多项可能来源、改换操作或证据缺失均不加分。这个顺序不能证明 Agent 依靠提示才成功，也不能证明某项用户偏好。
+
+同一会话对同一版本最多加一次。加成最高 3，每 30 天减半，180 天后失效。修订后的内容不继承旧加成。显式搜索顺序和原文不变。每个范围最多保留 256 个版本的私有摘要。防重记录大小固定，碰撞或写锁繁忙可能漏计。只关闭事件提示时，已有的同分加成仍可用。关闭学习或采集即停止自动读写。
+
+在插件目录使用相同的本地账户和 `DSH_HOME` 查看统计。第二条命令清除指定范围的统计，不删除笔记。两个路径均用绝对路径，省略工作目录时默认使用当前目录。
+
+```sh
+node lib/recall-learning-cli.js status "/记忆库路径" "/工作目录"
+node lib/recall-learning-cli.js clear "/记忆库路径" "/工作目录"
+```
+
+`authorized` 表示命令能否核验当前范围和采集许可。`exposures` 是符合条件的投递数，`ambiguousRecoveries` 是来源不明的恢复数，`associations` 是已计入的单篇关联数，`versions` 是未到期的版本记录数。清除后保留空记录来阻止旧结果补写。
+
+源代码检出目录中可运行 `node scripts/bench-memory-feedback.mjs` 做离线合成验证。详见[方案](docs/superpowers/specs/2027-01-01-unified-memory-feedback-design.md)、[实施计划](docs/superpowers/plans/2027-01-01-unified-memory-feedback-implementation.md)和[验证记录](docs/unified-memory-feedback-validation.md)。
+
 ---
 
 ## 隐私边界
+
+前四项描述后台采集和蒸馏。宿主放入对话的提示可随请求进入会话模型。向量服务的单独数据边界见[自动检索与反馈](#optional-local-search-and-feedback)。
 
 - **发送前先落盘**：whitelist 投影（真实用户消息、最终回复、工具名 + 成败、有界文件路径）先在 `$DSH_HOME/data/obsidian-mem/pending/` 以 0700/0600 落盘，再调用模型；原始会话记录不进 vault。
 - **不发送**：插件注入、推理块、原始工具输出、工具参数、子 agent 转录、凭证文件、环境变量。

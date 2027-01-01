@@ -31,11 +31,11 @@ const DEFAULTS = {
   // `flat` is the pre-0.3 list.
   briefConventionMode: 'summary',
   recallBudgetChars: 900,
-  // Task 18's default switch: a session whose tool calls begin failing in a run may
-  // retrieve the project's pitfalls mid-turn, sharing `recallBudgetChars` with the
-  // prompt-driven recall. `false` keeps retrieval keyed strictly to the user's own
-  // prompts without losing the brief.
+  // The optional lanes inherit available capabilities. This does not
+  // authorize a model, a new area, or capture where it is disallowed.
   failureRecall: true,
+  eventRecall: true,
+  recallLearning: true,
   hotCapacityChars: 9000,
   hotArchiveRatio: 0.67,
   autoCapture: true,
@@ -75,6 +75,7 @@ const DEFAULTS = {
   // semantic channel is supplied by the provider block below — disabled by
   // default, so the shipped row still reads through the lexical path unchanged.
   retrievalEngine: 'hybrid',
+  contextSemantic: true,
   // The optional loopback retrieval provider: disabled by default so an
   // unconfigured row makes no request at all. `hybrid` is the only engine that
   // reads it; the values here are the shipped defaults, not a working provider.
@@ -135,6 +136,20 @@ test('defaults are exactly the plan field set (R3)', () => {
   assert.equal(config.captureIdleMs, 90000)
   assert.equal(config.distill.maxItems, 12)
   assert.deepStrictEqual(config, DEFAULTS)
+})
+
+test('omitted recall features follow existing permissions and retain each explicit refusal', () => {
+  const features = ['eventRecall', 'recallLearning', 'contextSemantic']
+  for (const key of features) {
+    const config = validateConfig(schemaValidate({ [key]: false }))
+    for (const name of features) assert.equal(config[name], name !== key)
+    assert.equal(config.retrievalProvider.enabled, false)
+    assert.equal(config.retrievalProvider.endpoint, '')
+  }
+  const optedOut = { injectBrief: false, autoCapture: false, failureRecall: false }
+  const old = validateConfig(optedOut)
+  for (const k of Object.keys(optedOut)) assert.equal(old[k], false)
+  assert.deepEqual(validateConfig(old), old)
 })
 
 test('the plan field set is exact — no spec-only fields are declared', () => {
@@ -489,4 +504,24 @@ test('apply registers no tool or hook, and reaches for no service, when enabled 
   const { ctx, accesses } = recordingContext()
   assert.equal(apply(ctx, { enabled: false }), undefined)
   assert.deepStrictEqual(accesses, [])
+})
+
+test('unified semantics default on without enabling a provider', () => {
+  assert.equal(schemaValidate({}).contextSemantic, true)
+  assert.equal(schemaValidate({}).retrievalProvider.enabled, false)
+  assert.equal(validateConfig({ contextSemantic: true }).contextSemantic, true)
+  assertRejected(/contextSemantic/, { contextSemantic: 'true' })
+})
+
+test('event recall defaults on and failure reminders can be independently disabled', () => {
+  assert.equal(schemaValidate({}).eventRecall, true)
+  assert.equal(validateConfig({ eventRecall: true, failureRecall: false }).eventRecall, true)
+  assertRejected(/eventRecall/, { eventRecall: 'true' })
+})
+
+test('default learning preference never switches capture back on', () => {
+  assert.equal(schemaValidate({}).recallLearning, true)
+  assert.equal(validateConfig({ autoCapture: false }).autoCapture, false)
+  assert.equal(validateConfig({ recallLearning: true, autoCapture: false }).recallLearning, true)
+  assertRejected(/recallLearning/, { recallLearning: 'true' })
 })

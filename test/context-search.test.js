@@ -413,3 +413,24 @@ test('an absent named format is not inferred from one or two weak local words', 
     assert.deepEqual(await searchContext({ ...s, args: { query } }), [], query)
   }
 })
+
+test('internal local lookup omits inherited and cross-project sources from context', async (t) => {
+  const { searchContext } = await import('../lib/context-search.js')
+  const { LOCAL_LOOKUP } = await import('../lib/search.js')
+  const s = await setup(t, 'sqlite')
+  await s.put(
+    'inherited',
+    a,
+    'mem_area: ' + top + '\nmem_scope: subtree',
+    'restore customer migration journal on parent',
+  )
+  await s.index.refresh()
+  const ordinary = await searchContext(s)
+  assert.ok(ordinary.some((h) => h.id === 'inherited'))
+  assert.ok(ordinary.some((h) => h.id === 'away'))
+  const local = await searchContext({ ...s, args: { ...s.args, [LOCAL_LOOKUP]: true } })
+  assert.deepEqual(
+    local.map((h) => h.id),
+    ['local'],
+  )
+})
