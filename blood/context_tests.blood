@@ -36,3 +36,22 @@ test "reference deduplication follows source identity and caps automatic history
     q.automatic = false
     assert blend(q) == [1, 3, 4]
 }
+
+test "a qualified manual semantic lead can support only a local result" {
+    let q = Blend { automatic: false, terms: [1, 2, 3], limit: 3, hits: [
+        LaneHit { level: "here", identity: 0, source: 0, score: 1.0, matches: 0 },
+        LaneHit { level: "reference", identity: 1, source: 1, score: 2.0, matches: 3 },
+    ] }
+    assert blend(q) == [1]
+    q.hits[0].semantic = true
+    assert blend(q) == [1, 0]
+    q.hits[0].level = "ancestor"
+    assert blend(q) == [1, 0]
+    q.automatic = true
+    assert blend(q) == [1, 0]
+    q.automatic = false
+    q.hits[0].level = "shared"
+    assert blend(q) == [1]
+    q.hits[0].level = "reference"
+    assert blend(q) == [1]
+}

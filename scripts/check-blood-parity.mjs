@@ -15,7 +15,6 @@ const root = resolve(import.meta.dirname, '..')
 const git = (...args) =>
   execFileSync('git', ['--no-replace-objects', ...args], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
 const ui = [
-  'lib/client.js',
   'lib/memory-*.js',
   'lib/graph-renderer.js',
   'lib/graph-worker.js',
@@ -34,6 +33,22 @@ const ui = [
   'assets/memory-graph-en.png',
   'assets/memory-graph-zh.png',
 ]
+// Pin every byte of the reviewed paths, bilingual labels and help text.
+// Stripping those additions must reproduce the same immutable V4 client.
+function checkSettings(client) {
+  const file = 'lib/client.js'
+  assert.equal(git('diff', '--summary', panelBase, '--', file).length, 0)
+  assert.equal(
+    git('hash-object', '--no-filters', file).toString().trim(),
+    '0acc92400a7dcd5f9d6662154cacdd265883ffb8',
+    'Unreviewed change to lib/client.js',
+  )
+  const original = client
+    .replace(", 'contextSemantic']", ']')
+    .replace(/^ {10}'(?:eventRecall|recallLearning)',\n/gmu, '')
+    .replace(/^ {6}(?:contextSemantic|eventRecall|recallLearning):(?:\n {8})?.*\n/gmu, '')
+  assert.ok(original === git('show', panelBase + ':' + file).toString('utf8'))
+}
 const originalPanel = [
   'lib/memory-style.js',
   'lib/memory-panel.js',
@@ -411,8 +426,10 @@ try {
   // 4.1.0 styles even when the renderer and charts change on both branches.
   git('diff', '--exit-code', '--name-only', panelBase, '--', ...ui)
   git('diff', '--exit-code', '--name-only', base, '--', ...originalPanel)
+  const client = readFileSync(join(root, 'lib/client.js'), 'utf8')
+  checkSettings(client)
   assert.equal(
-    dashboardCss(readFileSync(join(root, 'lib/client.js'), 'utf8')),
+    dashboardCss(client),
     dashboardCss(git('show', base + ':lib/client.js').toString('utf8')),
   )
   const source = git('archive', '--format=tar', base, '--', 'package.json', 'lib')
@@ -437,7 +454,7 @@ try {
       count +
       ' matching results and inputs · panel matches V4 ' +
       panelBase.slice(0, 7) +
-      ' · original dashboard styles',
+      ' plus contextSemantic, eventRecall and recallLearning settings only · original dashboard styles',
   )
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3 })

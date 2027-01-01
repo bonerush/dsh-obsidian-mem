@@ -270,6 +270,16 @@ test('a transport failure is wrapped as a provider error with no body leakage', 
   })
 })
 
+test('only literal loopback model endpoints bypass the global agent', async () => {
+  const { modelAgentFor } = await import('../lib/model-egress.js')
+  for (const scheme of ['http:', 'https:']) {
+    for (const host of ['127.0.0.1', '[::1]'])
+      assert.equal(modelAgentFor(new URL(scheme + '//' + host + ':8790')), false)
+    for (const host of ['gateway.example', '127.0.0.1.example', 'localhost', '[::2]'])
+      assert.equal(modelAgentFor(new URL(scheme + '//' + host)), undefined)
+  }
+})
+
 test('the built-in loopback transport speaks HTTP and never follows a redirect', async (t) => {
   let requests = 0
   const server = createServer((request, response) => {

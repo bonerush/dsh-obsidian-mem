@@ -100,3 +100,35 @@ priv fn next_stability(previous: Option<f64>) -> f64 {
     let .Some(value) = previous else { return policy.initial }
     std.num.min(policy.maximum, value * (1.0 + policy.beta))
 }
+
+// Only real user requests reset these counters. A host may number tool
+// steps as turns, so the adapter supplies the already consumed quota.
+@derive(std.Json, Copy)
+priv struct EventBudget {
+    budget: u64
+    spent: u64
+    delivered: u64
+    lookups: u64
+    shown: bool
+}
+
+priv fn event_budget(q: EventBudget) -> u64 {
+    if q.shown || q.delivered >= 3 || q.lookups >= 3 || q.spent >= q.budget { return 0 }
+    let left = q.budget - q.spent
+    if left < 90 { return 0 }
+    std.num.min(left, 200)
+}
+
+// Recovery is independent of the turn-based exposure clock. The caller
+// grants credit only for a new, confirmed session and version pair.
+@derive(std.Json, Copy)
+priv struct Recovery {
+    strength: f64
+    days: f64
+    credit: bool
+}
+
+priv fn recovery_strength(q: Recovery) -> f64 {
+    let prior = if q.days >= 180.0 { 0.0 } else { q.strength * std.f64.pow(2.0, -q.days / 30.0) }
+    if q.credit { std.num.min(3.0, prior + 1.0) } else { prior }
+}

@@ -10,8 +10,13 @@
 // arrives while the generator is suspended) only exist on a real socket. No external
 // host is ever contacted.
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 
 import { ModelEgressError } from '../lib/model-egress.js'
 import { createHttpLlmRoute } from '../lib/model-transport.js'
@@ -140,6 +145,57 @@ function request(overrides = {}) {
 function routeTo(url, overrides = {}) {
   return createHttpLlmRoute({ endpoint: url, timeoutMs: 2000, ...overrides })
 }
+
+test('loopback embeddings and chat bypass an ambient HTTP proxy', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'model-proxy-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  // Both endpoints answer successfully. Check where the calls landed even if a
+  // proxy returns a perfectly valid response and the adapters report success.
+  const respond = ({ url }, res) => {
+    if (url.endsWith('/embed')) {
+      res.end(JSON.stringify({ model: 'synthetic', dimensions: 2, vectors: [[1, 0]] }))
+    } else {
+      delta(res, 'ok')
+      frame(res, '[DONE]')
+      res.end()
+    }
+  }
+  const local = await listen(respond)
+  t.after(local.close)
+  const proxy = await listen(respond)
+  t.after(proxy.close)
+  const script = `
+    import assert from 'node:assert/strict'
+    import { createRetrievalProvider } from './lib/retrieval-provider.js'
+    import { createHttpLlmRoute } from './lib/model-transport.js'
+    const config = {endpoint:process.argv[1], model:'synthetic', apiKeyEnv:'TEST_KEY', timeoutMs:3000}
+    const client = createRetrievalProvider({...config, enabled:true, dimensions:2})
+    const response = await client.embed({texts:['synthetic passage'], kind:'passage'})
+    assert.deepEqual(response.vectors,[[1,0]])
+    const stream = createHttpLlmRoute(config).stream({messages:[{role:'user',content:'synthetic'}]})
+    const chunks = await Array.fromAsync(stream)
+    assert.equal(chunks.at(-1).reason.kind,'stop')
+  `
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script, local.url], {
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      DSH_HOME: home,
+      CODEX_HOME: home,
+      NODE_USE_ENV_PROXY: '1',
+      HTTP_PROXY: proxy.url,
+      HTTPS_PROXY: proxy.url,
+      NO_PROXY: '',
+      TEST_KEY: FAKE_KEY,
+    },
+  })
+  assert.equal(proxy.requests.length, 0)
+  assert.deepEqual(
+    local.requests.map((r) => r.url),
+    ['/embed', '/chat/completions'],
+  )
+  assert.ok(local.requests.every((r) => r.headers.authorization === 'Bearer ' + FAKE_KEY))
+})
 
 test('a loopback route refuses a non-loopback endpoint and a remote one accepts it', () => {
   const remote = 'http://gateway.example.internal:8080/v1'

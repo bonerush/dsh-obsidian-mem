@@ -451,3 +451,89 @@ test('an unbound real index refuses direct project ranking but accepts all and g
   assert.deepEqual(calls, [])
   assert.equal((await rank(all))[0].path, pathOf(1))
 })
+
+test('a colliding graph owner cannot import an out-of-scope edge or tag even after the ID changes', async (t) => {
+  const { file, index, put } = await fixture(t)
+  const filters = { kind: 'project', projectId: a, projectId8: a.slice(0, 8), type: 'doc' }
+  const localTarget = pathOf(1)
+  const foreign = await readFile(file(3), 'utf8')
+  // An explicit foreign ID can also collide with a local path fallback.
+  await writeFile(
+    file(3),
+    foreign.replace('type: doc', 'type: doc\nid: ' + pathOf(0) + '\ntags: [foreign]') +
+      '[[' +
+      localTarget +
+      ']]',
+  )
+  await index.refresh({ full: true })
+  const check = async () => {
+    const graph = await index.graphSnapshot(filters)
+    assert.ok(graph.nodes.some((n) => n.path === pathOf(0)))
+    assert.ok(graph.nodes.some((n) => n.path === localTarget))
+    assert.deepEqual(graph.links, [])
+    assert.deepEqual(graph.tags, [])
+  }
+  await check()
+  await put(3, 'no collision now')
+  await index.refresh({ full: true })
+  await check()
+})
+
+test('opening an old index clears stale graph owners once without changing Markdown', async (t) => {
+  const { index, services, start, file } = await fixture(t)
+  const dbPath = index.status().dbPath
+  const contents = () => Promise.all(notes.map((_, i) => readFile(file(i), 'utf8')))
+  const before = await contents()
+  await services.close()
+  const { DatabaseSync } = await import('node:sqlite')
+  const old = new DatabaseSync(dbPath)
+  try {
+    old.exec("UPDATE kv SET value='5' WHERE key='link_parser_version'")
+    old.prepare('INSERT INTO tags VALUES (?,?)').run(pathOf(0), 'stale-owner')
+    old.prepare('INSERT INTO links VALUES (?,?,?)').run(pathOf(0), pathOf(1), pathOf(1))
+  } finally {
+    old.close()
+  }
+  const repaired = await start()
+  const graph = await repaired.index.graphSnapshot()
+  assert.deepEqual(graph.tags, [])
+  assert.deepEqual(graph.links, [])
+  await repaired.services.close()
+  const verified = new DatabaseSync(dbPath)
+  try {
+    verified.exec(
+      "CREATE TRIGGER detect_reparse BEFORE UPDATE OF hash ON notes BEGIN SELECT RAISE(FAIL,'unexpected reparse'); END",
+    )
+  } finally {
+    verified.close()
+  }
+  const reopened = await start()
+  assert.deepEqual((await reopened.index.graphSnapshot()).tags, [])
+  assert.deepEqual(await contents(), before)
+})
+
+test('ordinary rerank sends only the selected Markdown for a cross-project ID collision', async (t) => {
+  const { file, index, search, calls, cached } = await fixture(t, { rerank: true })
+  for (const [i, label] of [
+    [0, 'OWN'],
+    [3, 'OTHER'],
+  ]) {
+    const content = (await readFile(file(i), 'utf8')).replace(
+      'type: doc',
+      'type: doc\nid: common\nretrieval: {"aliases":["' +
+        label +
+        '_ALIAS"]}\ntags: [' +
+        label +
+        '_TAG]',
+    )
+    await writeFile(file(i), content)
+  }
+  await index.refresh({ full: true })
+  await search()
+  await cached(0, 1)
+  await search({ query: weak })
+  const candidates = calls.find((c) => c.candidates)?.candidates
+  assert.equal(candidates?.length, 2)
+  assert.match(candidates.find((c) => c.id === pathOf(0)).text, /OWN_ALIAS/u)
+  assert.doesNotMatch(JSON.stringify(calls), /OTHER_ALIAS|OTHER_TAG|marker-beta|Side plant/u)
+})

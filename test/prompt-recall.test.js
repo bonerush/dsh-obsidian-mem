@@ -329,6 +329,45 @@ test('a ranked dense lead becomes one weak hint line, never the body', async () 
   assert.equal(result.text.split('\n').filter((line) => line.startsWith('- ')).length, 1)
 })
 
+test('only a scoped weak winner is checked for missing details, with no runner-up substitution', async () => {
+  const prompt = 'What are the orchard sample numbers?'
+  const lead = {
+    path,
+    snippet: 'Orchard next step: prune trees.',
+    scoreSignals: ['context:ancestor', 'semantic-score:0.69', 'token-hits:1'],
+  }
+  const runner = { path: path + '.md', scoreSignals: ['semantic-score:0.62'] }
+  const recall = (overrides, question = prompt) =>
+    promptRecall({ prompt: question, search: async () => [{ ...lead, ...overrides }, runner] })
+  assert.equal((await recall({})).outcome, 'below-floor')
+  assert.equal((await recall({}, 'What is the orchard progress this season?')).outcome, 'near-miss')
+  assert.equal((await recall({ snippet: 'Orchard in bloom.' })).outcome, 'near-miss')
+  const pair = { snippet: 'Orchard sample' }
+  assert.equal((await recall(pair, 'Orchard sample serial numbers?')).outcome, 'below-floor')
+  assert.equal((await recall(pair, 'Orchard and sample serial numbers?')).outcome, 'near-miss')
+  assert.equal((await recall(pair)).outcome, 'near-miss')
+  for (const scoreSignals of [
+    ['context:here', 'semantic-score:0.7'],
+    ['context:shared', 'semantic-score:0.69'],
+    ['semantic-score:0.69'],
+  ])
+    assert.equal((await recall({ scoreSignals })).outcome, 'near-miss')
+  const named = {
+    ...lead,
+    title: 'Orchard sample',
+    hash: 'a'.repeat(64),
+    scoreSignals: [...lead.scoreSignals, 'source-verified'],
+  }
+  const session = { seenPaths: new Set(), search: async () => [named] }
+  assert.match((await promptRecall({ ...session, prompt })).text, /prune trees/u)
+  const followup = await promptRecall({
+    ...session,
+    context: prompt,
+    prompt: 'Can you elaborate?',
+  })
+  assert.match(followup.text, /上轮来源.*\n.*prune trees/u)
+})
+
 test('the weak tier needs a dense lead, a margin, and a low absolute floor', async () => {
   const caseOf =
     ([first, second]) =>

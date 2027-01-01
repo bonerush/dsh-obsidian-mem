@@ -61,6 +61,8 @@ priv fn run(name: str, bytes: [u8]) -> str fails { std.json.Bad } {
         "offer_delta" => std.json.encode(offer_delta(input.field("state")?.decode<Snapshot>()?, input.field("hash")?.as_str()?))
         "append_hash" => std.json.encode(append_unique(input.field("list")?.decode<Vec<str>>()?, input.field("hash")?.decode<Option<str>>()?, input.field("limit")?.as_u64()?))
         "retention" => std.json.encode(Retention {})
+        "event_budget" => std.json.encode(event_budget(input.decode<EventBudget>()?))
+        "recovery_strength" => std.json.encode(recovery_strength(input.decode<Recovery>()?))
         "suppress" => std.json.encode(suppression(input.decode<Exposure>()?))
         "stability" => std.json.encode(next_stability(input.decode<Option<f64>>()?))
         "rotation" => std.json.encode(rotate(input.decode<Rotation>()?))

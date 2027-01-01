@@ -31,3 +31,41 @@ test "refractory suppression releases an edited source or the first real excerpt
     assert next_stability(.Some(7.0)) == 8.0
     assert next_stability(.None) == 0.8
 }
+
+test "events use only the remainder of the prompt budget and never displace a prompt hit" {
+    let q = EventBudget { budget: 900, spent: 0, delivered: 0, lookups: 0, shown: false }
+    assert event_budget(q) == 200
+    q.delivered = 2
+    q.lookups = 2
+    q.spent = 810
+    assert event_budget(q) == 90
+    q.spent = 811
+    assert event_budget(q) == 0
+    q.spent = 901
+    assert event_budget(q) == 0
+    q.spent = 0
+    q.lookups = 3
+    assert event_budget(q) == 0
+    q.lookups = 1
+    q.shown = true
+    assert event_budget(q) == 0
+    q.shown = false
+    q.delivered = 3
+    assert event_budget(q) == 0
+}
+
+test "recovery strength decays before credit, with a separate ceiling and expiry" {
+    let q = Recovery { strength: 1.0, days: 0.0, credit: false }
+    assert recovery_strength(q) == 1.0
+    q.days = 30.0
+    assert recovery_strength(q) == 0.5
+    q.credit = true
+    assert recovery_strength(q) == 1.5
+    q.strength = 3.0
+    q.days = 0.0
+    assert recovery_strength(q) == 3.0
+    q.days = 180.0
+    assert recovery_strength(q) == 1.0
+    q.credit = false
+    assert recovery_strength(q) == 0.0
+}

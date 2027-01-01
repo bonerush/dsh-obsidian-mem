@@ -1,17 +1,25 @@
 #!/usr/bin/env node
 // @ts-check
 
-import { hookEnabled } from './settings.mjs'
+import { hookEnabled, readSettings } from './settings.mjs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 
-import { readPrivateJson, writePrivateJsonAtomic } from '../lib/private-state.js'
+import {
+  acquirePrivateLock,
+  readPrivateJson,
+  writePrivateJsonAtomic,
+} from '../lib/private-state.js'
 import { requestIntent } from '../lib/recall-cues.js'
-import { hydrateRecallTracker, serializeRecallTracker } from '../lib/recall-state.js'
+import {
+  hydrateRecallTracker,
+  serializeRecallTracker,
+  recordEventDelivery,
+} from '../lib/recall-state.js'
 import { containsCredential, looksInjected } from '../lib/user-source.js'
-import { readRootTurns } from './rollout.mjs'
+import { eventWitness, readRootTurns } from './rollout.mjs'
 import { hookRecall } from '../lib/recall-policy.js'
 
 const CONTINUE = Object.freeze({ continue: true }),
@@ -27,10 +35,48 @@ const canRecall = (text) =>
 const statePath = (root, id) =>
   join(root, 'prompt-recall', `${createHash('sha256').update(id).digest('hex')}.json`)
 
+function recallSettings(root) {
+  const { enabled, eventRecall, injectBrief, failureRecall, vaultPath, recallBudgetChars } =
+    readSettings(root)
+  return JSON.stringify([
+    enabled,
+    eventRecall,
+    injectBrief,
+    failureRecall,
+    vaultPath,
+    recallBudgetChars,
+  ])
+}
+
+const revision = (row) => JSON.stringify([row?.scope, row?.witness, row?.claim])
+
+// A one-use claim coordinates independent processes. The lock covers only
+// the final authority check and private state update. Retrieval runs outside.
+async function publish(path, root, expected, update) {
+  const release = await acquirePrivateLock({ path, root }, { timeoutMs: 120 })
+  try {
+    const row = await readPrivateJson(path, { root, maxBytes: MAX_STATE_BYTES })
+    if (revision(row) !== expected) return null
+    const next = await update(row)
+    if (!next) return null
+    await writePrivateJsonAtomic(path, next, {
+      root,
+      pretty: false,
+      durable: false,
+      chmodDir: true,
+      maxBytes: MAX_STATE_BYTES,
+    })
+    return revision(next)
+  } finally {
+    await release()
+  }
+}
+
 async function readSeen(path, scope) {
   try {
     const val = await readPrivateJson(path, { maxBytes: MAX_STATE_BYTES })
-    if (scope && val?.scope !== scope) return { seen: new Set(), existed: false }
+    const stamp = revision(val)
+    if (scope && val?.scope !== scope) return { seen: new Set(), existed: false, stamp }
     const paths = Array.isArray(val?.paths)
       ? val.paths
           .filter(
@@ -43,7 +89,7 @@ async function readSeen(path, scope) {
       : []
     const seen = new Set(paths)
     if (val?.recall) hydrateRecallTracker(seen, val.recall)
-    return { seen, existed: val !== null }
+    return { seen, existed: val !== null, witness: val?.witness, claim: val?.claim, stamp }
   } catch {
     return { seen: new Set(), existed: false }
   }
@@ -61,6 +107,7 @@ export async function runHook(raw, io = {}) {
   let answer = CONTINUE
   let memory
   let check
+  let deliver
   try {
     const input = JSON.parse(raw)
     const enabledTurn =
@@ -83,11 +130,43 @@ export async function runHook(raw, io = {}) {
         const key = selection ? 'context\0' + input.session_id : input.session_id
         const scope = selection ? createHash('sha256').update(selection.key).digest('hex') : null
         const path = statePath(memory.dataRoot, key)
-        const { seen, existed } = await readSeen(path, scope)
-        const prev =
-          selection && !existed
-            ? null
-            : (await readRootTurns(input).catch(() => null))?.previousUser
+        const { seen, existed, witness, claim, stamp } = await readSeen(path, scope)
+        const events =
+          memory.config.eventRecall && memory.config.failureRecall && memory.config.injectBrief
+            ? await import('../lib/event-recall.js')
+            : null
+        const area = events?.eventRequest(input.prompt)
+          ? events.eventScope(input.cwd, selection, binding)
+          : null
+        const nextWitness = eventWitness(input, area)
+        if (nextWitness && (claim === nextWitness || witness === nextWitness))
+          throw new Error('Repeated event turn')
+        const continuing =
+          /^(?:(?:请)?继续(?:吧|做|处理)?|接着做|(?:please )?(?:continue|go on|resume|keep going))[.!。！]*$/iu.test(
+            input.prompt.trim(),
+          )
+        const watch =
+          nextWitness && continuing && witness
+            ? {
+                scope: area,
+                cwd: input.cwd,
+                create: events.createEventState,
+                observe: events.observeTool,
+                witness,
+              }
+            : null
+        const initialSettings = watch ? recallSettings(memory.dataRoot) : null
+        const history =
+          selection && !existed ? null : await readRootTurns(input, watch).catch(() => null)
+        let expected = stamp
+        if (history?.previousEvent) {
+          expected = await publish(path, memory.dataRoot, stamp, (row) => ({
+            ...row,
+            claim: nextWitness,
+          }))
+          if (!expected) throw new Error('Event turn superseded')
+        }
+        const prev = history?.previousUser
         const context = canRecall(prev) ? [...prev].slice(0, 800).join('') : null
         const { promptRecall } = await import('../lib/prompt-recall.js')
         const map = await promptRecall({
@@ -97,6 +176,23 @@ export async function runHook(raw, io = {}) {
           maxChars: memory.config.recallBudgetChars,
           context,
         })
+        const previous = history?.previousEvent
+        let extra = null
+        if (previous && events.eventRequest(prev)) {
+          events.accountPrompt(previous, map)
+          if (map.text) previous.spent++
+          extra = await events.eventRecall({
+            state: previous,
+            dataRoot: memory.dataRoot,
+            home: memory.home,
+            config: memory.config,
+            selection,
+            binding,
+            cwd: input.cwd,
+            search: memory.services.search,
+            seenPaths: seen,
+          })
+        }
         await selection?.check()
         if (map.text !== null) {
           answer = {
@@ -106,24 +202,57 @@ export async function runHook(raw, io = {}) {
           memory.activity?.record(map.paths, 'recall')
         }
         if (
+          nextWitness ||
           map.text !== null ||
           (scope && !existed) ||
           (existed && map.outcome !== 'aborted' && map.outcome !== 'no-query')
         ) {
-          const payload = {
-            ...(scope ? { version: 3, scope } : { version: 2 }),
-            paths: [...seen].slice(-MAX_SEEN),
-            recall: serializeRecallTracker(seen),
+          deliver = async () => {
+            const payload = () => ({
+              ...(scope ? { version: 3, scope } : { version: 2 }),
+              ...(nextWitness ? { witness: nextWitness } : {}),
+              paths: [...seen].slice(-MAX_SEEN),
+              recall: serializeRecallTracker(seen),
+            })
+            if (nextWitness) {
+              // A competing writer can outlive our earlier checks. Validate
+              // after acquiring the lease, then publish the receipt and
+              // return exactly the response accepted by that transaction.
+              if (extra) answer = CONTINUE
+              const published = await publish(path, memory.dataRoot, expected, async () => {
+                if (extra) {
+                  if (
+                    !(await extra.recheck()) ||
+                    !(await hookEnabled('userPromptSubmit')) ||
+                    !hookRecall('codex', input.model).search ||
+                    initialSettings !== recallSettings(memory.dataRoot) ||
+                    !(await history.unchanged()) ||
+                    !extra.valid()
+                  )
+                    return null
+                  recordEventDelivery(seen, extra.item)
+                }
+                return payload()
+              })
+              if (published && extra)
+                answer = {
+                  hookSpecificOutput: {
+                    hookEventName: 'UserPromptSubmit',
+                    additionalContext: [map.text, extra.text].filter(Boolean).join('\n'),
+                  },
+                }
+              return
+            }
+            await writePrivateJsonAtomic(path, payload(), {
+              root: join(memory.dataRoot, 'prompt-recall'),
+              pretty: false,
+              durable: false,
+              chmodDir: true,
+            }).catch((e) => {
+              if (DEBUG)
+                err.write(`obsidian-mem(prompt): state write failed: ${e?.code ?? 'unknown'}\n`)
+            })
           }
-          await writePrivateJsonAtomic(path, payload, {
-            root: join(memory.dataRoot, 'prompt-recall'),
-            pretty: false,
-            durable: false,
-            chmodDir: true,
-          }).catch((e) => {
-            if (DEBUG)
-              err.write(`obsidian-mem(prompt): state write failed: ${e?.code ?? 'unknown'}\n`)
-          })
         }
       }
     }
@@ -135,7 +264,9 @@ export async function runHook(raw, io = {}) {
   if (check)
     await check().catch(() => {
       answer = CONTINUE
+      deliver = null
     })
+  if (deliver) await deliver().catch(() => {})
   out.write(`${JSON.stringify(answer)}\n`)
   return answer
 }

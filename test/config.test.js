@@ -36,6 +36,8 @@ const DEFAULTS = {
   // prompt-driven recall. `false` keeps retrieval keyed strictly to the user's own
   // prompts without losing the brief.
   failureRecall: true,
+  eventRecall: false,
+  recallLearning: false,
   hotCapacityChars: 9000,
   hotArchiveRatio: 0.67,
   autoCapture: true,
@@ -75,6 +77,7 @@ const DEFAULTS = {
   // semantic channel is supplied by the provider block below — disabled by
   // default, so the shipped row still reads through the lexical path unchanged.
   retrievalEngine: 'hybrid',
+  contextSemantic: false,
   // The optional loopback retrieval provider: disabled by default so an
   // unconfigured row makes no request at all. `hybrid` is the only engine that
   // reads it; the values here are the shipped defaults, not a working provider.
@@ -489,4 +492,22 @@ test('apply registers no tool or hook, and reaches for no service, when enabled 
   const { ctx, accesses } = recordingContext()
   assert.equal(apply(ctx, { enabled: false }), undefined)
   assert.deepStrictEqual(accesses, [])
+})
+
+test('unified semantic retrieval needs a separate boolean opt-in', () => {
+  assert.equal(schemaValidate({}).contextSemantic, false)
+  assert.equal(validateConfig({ contextSemantic: true }).contextSemantic, true)
+  assertRejected(/contextSemantic/, { contextSemantic: 'true' })
+})
+
+test('local tool event recall is an independent strict opt-in', () => {
+  assert.equal(schemaValidate({}).eventRecall, false)
+  assert.equal(validateConfig({ eventRecall: true, failureRecall: false }).eventRecall, true)
+  assertRejected(/eventRecall/, { eventRecall: 'true' })
+})
+
+test('learning is independently disabled by default and requires a boolean opt-in', () => {
+  assert.equal(schemaValidate({}).recallLearning, false)
+  assert.equal(validateConfig({ recallLearning: true, autoCapture: false }).recallLearning, true)
+  assertRejected(/recallLearning/, { recallLearning: 'true' })
 })

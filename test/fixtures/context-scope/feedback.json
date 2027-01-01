@@ -1,0 +1,446 @@
+{
+  "span-fixture": [
+    [
+      "野外采样准备",
+      "河滩水质普查下一步联系摆渡人，确认往返时间。",
+      "河滩水质普查还要找谁约船？",
+      "河滩水质普查的铅含量限值是多少？"
+    ],
+    [
+      "餐厅布局跟进",
+      "下一步对照消防图，计算露台座位的最小间隔。",
+      "露台座位排布接下来要核对什么图？",
+      "露台座位的预订押金是多少？"
+    ],
+    [
+      "读书会筹备",
+      "下一步请林老师拟好科幻读书会的领读提纲。",
+      "科幻读书会的领读内容由谁起草？",
+      "科幻读书会的入会费用是多少？"
+    ],
+    [
+      "气象站搬迁进度",
+      "便携雨量计已经入库。待办是校准风速传感器。",
+      "气象站还有哪些探头没有标定？",
+      "便携雨量计供电电池能用多久？"
+    ],
+    [
+      "物料清单待办",
+      "下一步把激光切割机的备件清单交给维修组。",
+      "激光切割机的零件列表要送给谁？",
+      "激光切割机的冷却液型号是什么？"
+    ],
+    [
+      "标识跟进",
+      "地下车库导向牌已到货，下一步预约安装工。",
+      "地下车库导向牌到货了吗？",
+      "地下车库导向牌的配色是谁定的？"
+    ],
+    [
+      "风景画框进度",
+      "下一步查找适合双面画布的窄边框。",
+      "双面画布要选宽边还是窄边？",
+      "双面画布的耐水测试结果如何？"
+    ],
+    [
+      "预算跟进",
+      "下一步由财务核对货运保险发票的税额。",
+      "货运保险的税款需要哪个部门核算？",
+      "货运保险的理赔热线是多少？"
+    ],
+    [
+      "Audio inventory",
+      "Next step is to test the wireless microphones with the backup receiver.",
+      "What receiver do we still have to try for the cordless mics?",
+      "What is the purchase price of the wireless microphones?"
+    ],
+    [
+      "Visitor badges",
+      "Next step is to deliver the visitor stickers to the library front desk.",
+      "Who should get the visitor stickers next?",
+      "Who designed the logo on the visitor stickers?"
+    ],
+    [
+      "打包格式",
+      "批量图像下载默认一律采用 ZIP 格式。",
+      "批量导出图片时，压缩包用哪种格式？",
+      "批量图像下载一次能选多少张？"
+    ],
+    [
+      "旧城区环线",
+      "班车途经榆树巷口，终点为铁路博物馆。",
+      "这趟旧城巴士最后到哪里？",
+      "旧城区班车每日运营到几点？"
+    ]
+  ],
+  "holdout-a": [
+    [
+      "对外文案口吻",
+      "客户简报先说结论，再列两项依据。避免堆砌行业术语。",
+      "发给客户的简报应该以结论还是背景开头？",
+      "客户简报需要几位主管签字？"
+    ],
+    [
+      "文稿校对方式",
+      "论文校对请就地保留修改痕迹，注明改动理由。",
+      "论文校对时如何让作者知道为什么改？",
+      "论文校对采用哪一版引文规范？"
+    ],
+    [
+      "热饮选择",
+      "出差住店时我喜欢不加糖的热红茶。",
+      "外出开会给我带什么饮料比较好？",
+      "不加糖的热红茶一般要泡几分钟？"
+    ],
+    [
+      "版面取舍",
+      "课程讲义用一栏，边距留白，方便旁注和双面打印。",
+      "课程讲义为什么不排成两栏？",
+      "课程讲义的封面需要用什么纸张？"
+    ],
+    [
+      "声音形式",
+      "访谈节目开头只用几秒现场声，随后直接进入谈话。",
+      "访谈节目用什么样的开场？",
+      "访谈节目在哪个录音棚制作？"
+    ],
+    [
+      "衣物护理",
+      "羊绒开衫需要用冷水手洗，铺平晾干。",
+      "我的毛线外套洗完能挂在衣架上吗？",
+      "羊绒开衫放在哪里过冬？"
+    ],
+    [
+      "书稿交接",
+      "诗集初校已发出，下一步请原作者确认分行。",
+      "诗集初校发出去后，该找谁确认格式？",
+      "诗集初校的总字数是多少？"
+    ],
+    [
+      "会议轮值",
+      "下次复盘会让新人主持，资深同事最后发言。",
+      "下一场复盘由谁来带？",
+      "复盘会固定在哪个会议室？"
+    ],
+    [
+      "Gallery notes",
+      "Use large print labels on matte stock so glare does not hide the words.",
+      "Why should the gallery labels have a dull finish?",
+      "Who sets the price for the gallery labels?"
+    ],
+    [
+      "Meeting schedule",
+      "The design check-in is on Thursday afternoon. Leave Fridays clear for focused work.",
+      "Which weekday is reserved for uninterrupted design time?",
+      "Does the design check-in include free lunch?"
+    ],
+    [
+      "Field guide",
+      "Put the safety checklist before the illustrated examples in our trail booklet.",
+      "What comes before the diagrams in our trail booklet?",
+      "How many copies of the trail booklet were ordered?"
+    ],
+    [
+      "翻译里程碑",
+      "城市导览的待办是核对三种语言的地名拼写。",
+      "城市导览的译文还有哪项工作没完成？",
+      "城市导览的音频在哪里下载？"
+    ]
+  ],
+  "holdout-b": [
+    [
+      "离线发布检查",
+      "离线包交付前对照清单核对内置字体，不下载远程资源。",
+      "离线包交付前怎么检查字体？",
+      "离线包交付前是否通过了主管审核？"
+    ],
+    [
+      "索引切换流程",
+      "在新目录创建搜索索引，用校验通过的快照一次替换旧目录。",
+      "更新搜索索引时如何防止读到半成品？",
+      "搜索索引采用哪一种中文分词工具？"
+    ],
+    [
+      "评测数据约束",
+      "统计准确率时必须按门店切分样本，避免同一顾客跨组。",
+      "同一个人的记录为什么不能出现在两个测试分组？",
+      "统计准确率时从哪些城市采集样本？"
+    ],
+    [
+      "缓存淘汰顺序",
+      "订单查询缓存按最近读取时间排序。容量不足先淘汰最久没用的数据。",
+      "订单查询缓存满了应该先移除哪些记录？",
+      "订单查询缓存的总内存上限是多少？"
+    ],
+    [
+      "样式边界",
+      "表格组件只继承色板变量，行高和列宽交给调用者控制。",
+      "表格组件的尺寸由哪一层决定？",
+      "表格组件支持拖动排序吗？"
+    ],
+    [
+      "合并策略",
+      "客户端变更只能用合并提交保留分支历史。禁止把多笔提交压平。",
+      "客户端变更能否把提交压成一条？",
+      "客户端变更可以由几个人批准？"
+    ],
+    [
+      "路由迁移",
+      "消息队列新旧地址已经双写。下一步观察消费者积压。",
+      "消息队列迁移现在要关注哪项指标？",
+      "消息队列的集群部署在什么地区？"
+    ],
+    [
+      "导入校验",
+      "账本文件首行要包含币种列，遇到重复单号时整批拒绝。",
+      "导入遇到重复单号时要跳过这一行吗？",
+      "账本文件字符编码有几种选择？"
+    ],
+    [
+      "Connection pooling",
+      "Database clients share one pool per process. Returning connections in a finally block prevents leaks.",
+      "When should we release a database connection?",
+      "What is the maximum number of database connections?"
+    ],
+    [
+      "Mobile exports",
+      "For mobile exports, downsample photos before encoding to avoid exhausting the heap.",
+      "How can our mobile export avoid running out of memory?",
+      "Which country are mobile exports sent to?"
+    ],
+    [
+      "Proofing checklist",
+      "Next step is to compare generated PDFs against the reference pages at 200 percent zoom.",
+      "At what magnification do we compare the pages?",
+      "What font was used on the reference pages?"
+    ],
+    [
+      "Session expiry",
+      "Team members sign in again after twelve hours of inactivity.",
+      "How long can a user stay idle before logging in again?",
+      "Which browser extensions are permitted for team members?"
+    ]
+  ],
+  "cross-lang": [
+    [
+      "站点图片输出",
+      "缩略图用 WebP，透明的大图保留 PNG。",
+      "Which format should preview thumbnails use?",
+      "How wide in pixels should preview thumbnails be?"
+    ],
+    [
+      "报表日期区间",
+      "客户的月报使用当地时区，月末当天也算入本期。",
+      "Should the monthly customer report include the last day of the month?",
+      "Who delivers the monthly customer report?"
+    ],
+    [
+      "队列重试次序",
+      "下游繁忙时按照指数退避重试，最多再尝试四次。",
+      "What is the retry limit when the downstream worker is busy?",
+      "How many queue consumers can run at once?"
+    ],
+    [
+      "文档术语",
+      "工程手册中第一次出现专业缩写时请注明全称。",
+      "Should acronyms be expanded on first use in the handbook?",
+      "Who approves changes to terms in the handbook?"
+    ],
+    [
+      "程序包版本",
+      "预览版本号必须带 preview 后缀，不会写入稳定通道。",
+      "Can a preview build be published to the stable channel?",
+      "What is the current preview build number?"
+    ],
+    [
+      "离线地图打包",
+      "断网模式下使用城市级瓦片包。下载失败时允许断点续传。",
+      "Does the offline map download support resuming an interrupted transfer?",
+      "How long is an offline map download valid?"
+    ],
+    [
+      "Log file rotation",
+      "Keep compressed application logs locally for fourteen days.",
+      "压缩后的应用日志要在本地留几天？",
+      "应用日志超过多大时触发切割？"
+    ],
+    [
+      "Invoice matching",
+      "Compare supplier reference and gross totals before marking an invoice paid.",
+      "发票标记为已付款之前要比对哪两项？",
+      "谁能修改已经付款的发票？"
+    ],
+    [
+      "Multilingual page routing",
+      "Spanish content must use /es/ and keep the original product slug.",
+      "西班牙语页面的地址前缀是什么？",
+      "西班牙语页面是否需要单独的站点地图？"
+    ],
+    [
+      "Support rota",
+      "Send high-priority incidents to the on-call engineer before opening a follow-up ticket.",
+      "遇到高优先级事故时先通知谁？",
+      "值班工程师如何申请换班？"
+    ],
+    [
+      "Design review cadence",
+      "Bring clickable wireframes to Thursday reviews and list unresolved decisions at the top.",
+      "周四设计评审前要准备哪种原型？",
+      "周四设计评审的会议室在哪里？"
+    ],
+    [
+      "Unit test clock",
+      "Inject a deterministic fake clock for all date-dependent tests to avoid month-end flakes.",
+      "日期相关的单元测试怎么避免月底偶发失败？",
+      "日期相关的单元测试在哪个系统上执行？"
+    ]
+  ],
+  "cross-extra": [
+    [
+      "英文摘要习惯",
+      "会议摘要只写一段，背景和结论各占一句。",
+      "How many paragraphs do I prefer in a conference abstract?",
+      "Should a conference abstract include a list of keywords?"
+    ],
+    [
+      "传感器采样间隔",
+      "正常状态每 15 秒取一次样，报警时每秒记录。",
+      "How frequently is the sensor sampled during an alarm?",
+      "What is the alarm threshold for the sensor?"
+    ],
+    [
+      "过期兑换券处理",
+      "已过期的礼品券不可再兑换，可以由客服手动延长一次。",
+      "Can support staff extend the expiry date of a gift voucher?",
+      "Can a gift voucher be used together with a discount code?"
+    ],
+    [
+      "内测版本保留",
+      "内部构建只保留最近七个成功版本，失败记录单独归档。",
+      "How many successful internal builds do we keep?",
+      "When is an internal build available to testers?"
+    ],
+    [
+      "视频字幕格式",
+      "导出独立的 SRT 字幕，禁止把文字合成到画面里。",
+      "Should I burn captions into the exported video?",
+      "What typeface should captions use on the exported video?"
+    ],
+    [
+      "书签迁移",
+      "导入后按网址去重，重名但地址不同的书签分开保留。",
+      "Do we merge imported bookmarks that share a name but point to different sites?",
+      "Which browser versions support importing bookmarks?"
+    ],
+    [
+      "Reference images",
+      "Include one side view and one front view for every product variant.",
+      "每个款式的商品图应提供哪些角度？",
+      "每种款式的商品图可以加水印吗？"
+    ],
+    [
+      "Keyboard navigation",
+      "Press Escape to dismiss the preview and return focus to the launch button.",
+      "用键盘退出预览后焦点回到哪里？",
+      "什么键能在两张预览图之间切换？"
+    ],
+    [
+      "Transport allowance",
+      "Claim rail fares using the purchase receipt and a copy of your itinerary.",
+      "报销火车票时要交哪些材料？",
+      "火车票报销的最晚提交日期是什么时候？"
+    ],
+    [
+      "Conference room bookings",
+      "Release the room automatically when nobody checks in within ten minutes.",
+      "会议室无人签到多久会被释放？",
+      "会议室最多可以提前几天预约？"
+    ],
+    [
+      "Search index refresh",
+      "Update the text index whenever a page is published or retired.",
+      "页面下线后是否要刷新全文索引？",
+      "全文索引支持哪些语言的分词？"
+    ],
+    [
+      "Accessibility testing",
+      "Test the new form using keyboard input alone before requesting design approval.",
+      "表单送设计验收前，怎样测试键盘无障碍？",
+      "验收表单时要测几种屏幕阅读器？"
+    ]
+  ],
+  "english": [
+    [
+      "New hire kit",
+      "Send the office map after the welcome message. Include a link to the team directory.",
+      "What should follow the greeting for a new employee?",
+      "Who pays for a new employee’s office equipment?"
+    ],
+    [
+      "Audio exports",
+      "Deliver interviews as mono wave files at a sampling frequency of 48 kHz.",
+      "Which sample rate should we use to deliver interview recordings?",
+      "How long should the interviews be?"
+    ],
+    [
+      "Release notes tone",
+      "Write for customers. Explain one visible change per paragraph and remove ticket numbers.",
+      "Should issue identifiers appear in public release announcements?",
+      "Are release announcements translated into Japanese?"
+    ],
+    [
+      "Lost parcel handling",
+      "Wait two business days after the last tracking update before filing a parcel claim.",
+      "How long to wait after a shipping scan before reporting a missing package?",
+      "What is the refund amount for a missing package?"
+    ],
+    [
+      "Cache storage limits",
+      "Remove the oldest local thumbnails when the image cache exceeds 256 MiB.",
+      "Which images do we evict first when local storage fills up?",
+      "Which process owns the disk cache directory?"
+    ],
+    [
+      "Schema history",
+      "Keep all applied database migrations immutable and add a corrective migration instead.",
+      "May I edit an already executed migration to fix a typo?",
+      "Which account runs the database migration?"
+    ],
+    [
+      "Trial account access",
+      "During evaluation, a workspace can have up to five editors and unlimited viewers.",
+      "How many people can edit documents during the trial period?",
+      "How long does the trial period last?"
+    ],
+    [
+      "Pricing display",
+      "Show prices inclusive of sales tax. Localize the symbol using the buyer's currency.",
+      "Are taxes already included in the displayed price?",
+      "Do we show historical prices to returning customers?"
+    ],
+    [
+      "Laptop returns",
+      "Return the charger and computer together. The carry bag may be kept.",
+      "Does the laptop charger need to go back with the device?",
+      "Where do I drop a laptop off for return?"
+    ],
+    [
+      "Survey closeout",
+      "Anonymize free text responses before circulating the report to managers.",
+      "What must be removed from comments before sharing the staff survey?",
+      "Which manager presents staff survey results?"
+    ],
+    [
+      "Mail preferences",
+      "Use plain text for incident updates, with the next checkpoint in the first line.",
+      "Do I prefer rich formatting for outage notices?",
+      "Which mailing list receives outage notices?"
+    ],
+    [
+      "Feature rollout",
+      "Start a new flag at five percent of active accounts, then wait for a full weekday.",
+      "What share of accounts should see an experimental feature initially?",
+      "Who can pause a feature rollout?"
+    ]
+  ]
+}
