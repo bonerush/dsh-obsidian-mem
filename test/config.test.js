@@ -51,6 +51,7 @@ const DEFAULTS = {
   distill: {
     provider: '',
     model: '',
+    reasoningEffort: 'auto',
     // The transport ships as `host`: the DSH host service, unchanged since 1.0.0.
     // `http` (an OpenAI-compatible endpoint this plugin calls itself) needs an
     // endpoint, so the shipped row cannot carry one.

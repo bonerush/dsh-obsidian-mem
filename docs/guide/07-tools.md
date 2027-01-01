@@ -165,6 +165,13 @@
 | `curation` | `operation` | 读取或运行整理 |
 | `hot` | `operation` | 查看或压缩热层 |
 | `diagnostics` | 无 | 读取本进程的决策环 |
+| `feedback` | `used` | 报告当前 Agent 实际采用的 1 至 8 个读取凭证 |
+
+当项目决策、约定或用户明确的偏好影响了本轮工作时，Agent 可以把 `mem_read` 返回的
+`useRef` 放进 `mem_admin(action="feedback", used=[useRef])`。读取 `_meta/user.md`
+时，`useRefs` 中的 `line` 对应正文行号，只选实际采用的项目。不要为了反馈额外读取。
+引用会过期，用户拒绝、没有凭证或没有实际采用时跳过。`result.recorded` 只统计本次
+新增的采用声明，不代表用户审批。
 
 `bind` 的 `mode`：
 
@@ -181,8 +188,8 @@
 整理提案的评审不在工具里。人在 **健康 → 待审阅** 面板里预览（抽屉会把候选渲染成
 Markdown），用 **批准…** / **拒绝…** 决定；未改动的评审命令
 `dsh-obsidian-mem-review --vault /绝对路径/vault <提案 id>` 是另一条路径，只读 finding
-只有 **忽略…**。顶层配置 `autoReview`（默认 `true`）打开插件内置的自动审阅器：需要
-`distill.provider` + `distill.model`，且由 DSH 宿主在自动整理回合之后触发（手动
+只有 **忽略…**。DSH 的 `autoReview` 默认开启，优先使用发起会话的模型。
+同时指定 `distill.provider` 和 `distill.model` 可覆盖默认选择。自动整理结束后才会触发（手动
 `operation="scan"` 不会触发），最多判断 3 条可执行提案，只有置信度 ≥ 0.8 的 `apply` /
 `reject` 生效，决定记录 `decidedBy: "auto"` 与模型 id。
 

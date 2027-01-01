@@ -63,6 +63,12 @@ export function hooksConfig() {
       UserPromptSubmit: [
         { hooks: hook('prompt-submit.mjs', 15, 'obsidian-mem: finding relevant project notes') },
       ],
+      PostToolUse: [
+        {
+          matcher: '^(Bash|apply_patch)$',
+          hooks: [{ type: 'command', command: command('post-tool-use.mjs'), timeout: 3 }],
+        },
+      ],
       Stop: [{ hooks: hook('stop.mjs', 10, 'obsidian-mem: capturing the finished turn') }],
     },
   }
@@ -77,7 +83,13 @@ export function problems(skillDir = join(PLUGIN, SKILL)) {
     else if (!existsSync(path)) found.push('missing skill: ' + path)
     else if (!readFileSync(source).equals(readFileSync(path))) found.push('stale skill: ' + path)
   }
-  for (const rel of ['server.mjs', 'session-start.mjs', 'prompt-submit.mjs', 'stop.mjs']) {
+  for (const rel of [
+    'server.mjs',
+    'session-start.mjs',
+    'prompt-submit.mjs',
+    'post-tool-use.mjs',
+    'stop.mjs',
+  ]) {
     if (!existsSync(join(HERE, rel))) found.push(`missing codex/${rel}`)
   }
   if (!existsSync(join(HERE, 'marketplace', '.agents', 'plugins', 'marketplace.json'))) {
@@ -114,7 +126,7 @@ export function main({
       }
     }
     if (stale) return 1
-    log('prepare --check: ok (6 tools, skill, .mcp.json and 3 hooks)')
+    log('prepare --check: ok (6 tools, skill, .mcp.json and 4 hooks)')
     return 0
   }
   for (const file of generated) {

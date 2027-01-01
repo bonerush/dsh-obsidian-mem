@@ -17,6 +17,7 @@ import { join, sep } from 'node:path'
 import { test } from 'node:test'
 
 import { createCapture, enqueueTurn } from '../lib/capture.js'
+import { requestIntent } from '../lib/recall-cues.js'
 import { registerHooks } from '../lib/hooks.js'
 import { readRememberedRoute, resolveReviewRoute } from '../lib/route-state.js'
 import {
@@ -1407,4 +1408,68 @@ test('confirmed workspace refusals stay out of the pending failure evidence', as
     ['bash'],
   )
   assert.doesNotMatch(job.safeInput, /mem_search|mem_write/u)
+})
+
+for (const refusal of [
+  '本次讨论不要保存到记忆库。',
+  '本轮不记录。',
+  '不要把刚才的内容写进长期记忆。',
+  '请别把这条存下来。',
+  'No memory for this turn.',
+  'Keep this out of memory.',
+  'Do not record this conversation.',
+  'Please don’t remember this.',
+]) {
+  test(
+    'a storage refusal excludes the entire turn even across coalescing: ' + refusal,
+    async (t) => {
+      const queueRoot = await queueIn(t)
+      const events = [
+        turnStart(0, 1),
+        userMessage(1, 'able to remember'),
+        turnEnd(2, COMPLETED, 1),
+        turnStart(3, 2),
+        userMessage(4, 'private input'),
+        userMessage(5, refusal),
+        assistantMessage(6, [text('private answer')], 2),
+        turnEnd(7, COMPLETED, 2),
+        turnStart(8, 3),
+        userMessage(9, 'new change'),
+        turnEnd(10, COMPLETED, 3),
+      ]
+      const session = sessionOf(events)
+      const enqueue = (event) =>
+        enqueueTurn({ session, event, binding: BINDING, queueRoot, config: CONFIG, now: 1000000 })
+      const first = await enqueue(events[2])
+      assert.equal(await enqueue(events[7]), null)
+      const job = await enqueue(events[10])
+      // A completed turn without a job is itself a hard idle-window boundary.
+      assert.notEqual(job.jobId, first.jobId)
+      assert.match(first.safeInput, /able to remember/)
+      assert.equal((await loadPending(queueRoot)).length, 2)
+      assert.match(job.safeInput, /new change/)
+      assert.doesNotMatch(job.safeInput, /private/)
+      assert.ok(!job.allowedEvents.some((e) => e.seq >= 3 && e.seq <= 7))
+    },
+  )
+}
+test('storage intent ignores unrelated file operations, code examples and quoted text', () => {
+  for (const text of [
+    '不要保存文件，先列出方案。',
+    '不要记录密码到应用日志。',
+    'Do not save the file. Just compare the two methods.',
+    'Do not log passwords in this function.',
+    '请翻译“本轮不要保存到记忆库”。',
+    'Example\n~~~\nDo not record the conversation.\n~~~',
+  ])
+    assert.equal(requestIntent(text).declinesStorage, false, text)
+})
+
+test('a blanket memory opt-out vetoes both directions for this turn', () => {
+  for (const text of ['No memory for this turn.', '本轮不要使用任何记忆。', '这次禁用记忆。']) {
+    const intent = requestIntent(text)
+    assert.equal(intent.refused, true, text)
+    assert.equal(intent.declinesStorage, true, text)
+  }
+  assert.equal(requestIntent('本次不要保存记忆。').refused, false)
 })

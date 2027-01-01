@@ -143,8 +143,20 @@ test('the panel saves hook choices separately, protects writes and each disabled
         },
         body: body && JSON.stringify(body),
       })
-    const on = { enabled: true, sessionStart: true, userPromptSubmit: true, stop: true }
-    const off = { enabled: true, sessionStart: false, userPromptSubmit: false, stop: false }
+    const on = {
+      enabled: true,
+      sessionStart: true,
+      userPromptSubmit: true,
+      postToolUse: true,
+      stop: true,
+    }
+    const off = {
+      enabled: true,
+      sessionStart: false,
+      userPromptSubmit: false,
+      postToolUse: false,
+      stop: false,
+    }
     assert.equal((await fetch(api)).status, 403)
     assert.deepEqual((await (await request()).json()).value, on)
     assert.equal((await request(off, { 'x-obsidian-mem-panel': '0' })).status, 403)

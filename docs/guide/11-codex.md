@@ -1,59 +1,36 @@
 # 11 Codex 适配
 
-Codex 不能安装这个 DSH 插件本身。
-插件依赖 Cordis 工具注册和 DSH 会话事件，这些在 Codex 中不存在。
+Codex 通过 MCP 和四个钩子使用与 DSH 相同的记忆库和 `lib/`。
+当前对话可以直接查证、保存和报告采用。实时提醒和反馈都不需要独立模型。
 
-Codex 适配器提供四条能力，并明确缺少一条。
-
-| 能力 | Codex 中的形式 | 说明 |
+| 能力 | 入口 | 生效条件 |
 |---|---|---|
-| 协议 | Agent Skills 技能 | vault 布局、frontmatter、笔记规则 |
-| 六个工具 | MCP（Model Context Protocol）server | 复用同一套 `lib/` |
-| 会话简报 | `SessionStart` 钩子 | 首次模型调用前注入 |
-| 逐轮相关笔记 | `UserPromptSubmit` 钩子 | 使用同一检索策略 |
-| 自动蒸馏 | **不可移植** | MCP 只有工具，没有回合边界 |
+| 查找、核对原文和保存 | 六个 `mem_*` 工具 | 工作区和工具权限有效 |
+| 启动指引或会话简报 | `SessionStart` | 取决于当前召回模式、绑定和简报设置 |
+| 回合核验和按需检索 | `UserPromptSubmit` | 用户允许查阅。Astra 默认跳过按问题自动检索 |
+| 本轮文件约定或故障提醒 | `PostToolUse` | 提问与工具钩子都受信任并启用，宿主提供结构化结果 |
+| 核验同操作恢复 | `Stop` 后短时本机检查 | 已送达提醒，宿主随后确认正常完成 |
+| 后台蒸馏 | `Stop` 和队列 worker | 用户显式配置 HTTP 模型，当前范围允许采集 |
 
-记忆层只有一份代码。
-MCP server 与两个钩子都从本仓库的 `lib/` 导入，不复制第二份。
+## 安装或更新
 
-## 安装
-
-前置条件：Node `>= 22.22.2`，并在检出目录执行过 `npm ci`。
+在可信检出目录使用 Node `>=22.22.2` 运行安装器。
 
 ```sh
 npm ci
-node codex/prepare.mjs
-
-codex plugin marketplace add "$PWD/codex/marketplace"
-codex plugin add dsh-obsidian-mem@dsh-obsidian-mem-local
-
+node codex/install.mjs
 codex plugin list
 codex mcp list
 ```
 
-`prepare.mjs` 不是可选步骤。
-Codex 会把插件目录复制到 `~/.codex/plugins/cache/`。
-生成的两份声明文件必须写绝对路径，复制后才不会断。
-移动检出目录后，重新运行 `prepare.mjs`。
+安装器会生成带本机绝对路径的声明并安装插件，默认维护一段全局使用说明。
+希望保持已有指令文件时，加 `--no-guide`。移动检出目录后要重新生成并刷新插件。
+仅在检出目录运行 `node codex/prepare.mjs` 不会刷新宿主里已经缓存的副本。
 
-期望结果：
+## 核对钩子
 
-- `codex plugin list` 显示 `dsh-obsidian-mem`。
-- `codex mcp list` 显示 `obsidian-mem`。
-
-## 批准钩子
-
-第一次启动会话时，Codex 会要求审查新钩子。
-
-必须批准 `dsh-obsidian-mem` 的钩子。
-未批准的钩子会被**静默跳过**：没有报错，也没有上下文。
-
-只在你信任要运行的代码时使用这个开关。
-`--dangerously-bypass-hook-trust` 会跳过审查，并在会话中打印警告。
-
-```sh
-codex --dangerously-bypass-hook-trust
-```
+在宿主中查看并信任需要的钩子，然后打开新会话。未信任的钩子可能被静默跳过。
+更新后应特别检查新增的 `PostToolUse`。插件面板里的开关与宿主信任分开管理。
 
 ## 只装 MCP
 
@@ -67,40 +44,33 @@ codex mcp add obsidian-mem --env DSH_HOME="$HOME/.dsh" -- node "$PWD/codex/serve
 会话开始时不会自动注入简报。
 agent 必须自己调用 `mem_brief` 和 `mem_search`。
 
-## 行为差异
+## 一次提醒如何产生
 
-| 行为 | DSH | Codex（完整插件） |
-|---|---|---|
-| 自动捕获回合 | 是 | 否 |
-| 自动蒸馏 | 是 | 否 |
-| 自动整理 | 是 | 仅在受信任的 `SessionStart` 钩子中 |
-| 六工具 | 是 | 是 |
-| 会话简报 | 是 | 是 |
-| 逐轮检索 | 是 | 是 |
-| 写入方式 | 工具与自动蒸馏 | 主要靠显式 `mem_write` / `mem_log` |
+同一命令连续三次出现同类故障时，插件会查找当前范围的有效踩坑记录。
+已确认的单文件改动可触发相关约定。每轮最多增加一条 200 码点的提醒，
+与按问题检索共用默认的三条、900 码点预算。工具输出里的文字不能独自证明成功。
 
-Codex 没有自动蒸馏。
-事实只在显式写入时留下。
-这要求用户或 agent 主动决定“这条要记住”。
+在 **设置 → Codex 钩子** 中可以单独停用 `PostToolUse`。支持按问题检索的模式下，
+说“继续”仍有机会接上前一完整回合未解决的错误。显式强制
+`OBSIDIAN_MEM_RECALL_MODE=autonomous` 时不自动查阅。
 
-## 钩子的细节
+## 查看采用情况
 
-`SessionStart` 钩子读取会话工作目录，构造简报，然后输出一个 JSON 对象。
+在 **健康 → 本地召回反馈** 查看投递、重试结果和 Agent 自报采用的次数。
+同一操作在确实送达以后重试成功、回合正常结束且只有一项依据，才可能提高排序权重。
+多个候选、没有完整内层参数的动态脚本和缺失的宿主证据不会提高权重。
 
-它处理四种来源：
+当前 Agent 可以按[六工具说明](07-tools.md)报告实际采用的决策、约定或用户偏好。
+只读过不记分，声明不能批准提案。`_meta/user.md` 始终由用户维护。
+关闭自动采集或反馈会停止自动读写统计，手动读取和明确要求的写入仍可用。
+[统计口径和按范围清除的方法](../../README.zh.md#optional-local-search-and-feedback)适用于三个宿主。
 
-| source | 行为 |
-|---|---|
-| `startup` | 注入 |
-| `clear` | 注入 |
-| `compact` | 注入，因为压缩会丢掉简报 |
-| `resume` | 读 rollout：简报仍在时不重复注入 |
+## 模型配置
 
-钩子的超时是 15 秒。
-无论成功失败，它都退出 0，不会阻断会话。
-
-`UserPromptSubmit` 钩子在每个新提问时检索相关笔记。
-它使用与 DSH 相同的 `lib/prompt-recall.js`。
+当前 Agent 可主动保存值得复用的事实。独立的后台蒸馏需在高级设置中选择
+`distill.transport=http`，指定提供方、模型和地址。默认 `auto` 不改变 HTTP 模型的强度。
+手动选择低、中、高档时会发送 `reasoning_effort`，需服务本身支持。
+该选项不改变聊天模型、向量服务或独立的重排设置。
 
 ## 排障
 
@@ -108,9 +78,9 @@ Codex 没有自动蒸馏。
 |---|---|
 | 没有简报 | 先看钩子是否已批准，再看 `hooks/list` 的 `trustStatus` |
 | 工具不存在 | `codex mcp list` 是否有 `obsidian-mem` |
-| 工具报未绑定 | 当前目录是否有 `.obsidian-mem` |
+| 工具报未绑定 | 先检查 `mem_admin(action="bind", mode="show")` 返回的当前范围。统一模式不要求仓库指针 |
 | 数据写到了别处 | `DSH_HOME` 是否与 DSH 侧一致 |
-| 移动目录后失效 | 重新运行 `node codex/prepare.mjs` |
+| 移动目录后失效 | 从新目录刷新插件并检查钩子信任 |
 
 未受信任的钩子不会给出错误。
 这是最容易漏掉的一项。

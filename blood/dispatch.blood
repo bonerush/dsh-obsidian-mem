@@ -31,6 +31,7 @@ priv fn maintenance(action: str) -> Call {
             plan.default_key = "mode"
             plan.default_value = "show"
         }
+        "feedback" => { plan.optional = ["used"] }
         "promote" => { plan.optional = ["path"] }
         "jobs" => {
             plan.optional = ["jobId"]
@@ -49,7 +50,7 @@ priv fn maintenance(action: str) -> Call {
 
 priv fn admin_parameters() -> Map<str, Vec<str>> {
     let actions = Map.new<str, Vec<str>>()
-    for action in ["lint", "index", "bind", "projects", "promote", "jobs", "diagnostics", "curation", "hot", "appraise", "digest"] {
+    for action in ["lint", "index", "bind", "projects", "promote", "jobs", "diagnostics", "curation", "hot", "appraise", "digest", "feedback"] {
         let plan = maintenance(action)
         let keys = plan.optional.clone()
         for flag in plan.flags { keys.push(flag.clone()) }

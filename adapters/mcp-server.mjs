@@ -16,14 +16,14 @@ export const TOOL_DESCRIPTIONS = Object.freeze({
   mem_search:
     'Search project memory and return ranked notes with their vault-relative paths. Omit scope for normal recall (project by default, context in unified mode). Use "global" for Methods/ and _meta/user.md. Use "all" only for an explicit request across projects. References never set local rules.',
   mem_read:
-    'Read one note by its vault-relative path, preferring view="excerpt" (with section or fromLine/maxLines) for targeted low-token reads and view="full" when full body verification is needed.',
+    'Read one note by its vault-relative path, preferring view="excerpt" (with section or fromLine/maxLines) for targeted low-token reads and view="full" when full body verification is needed. Only if you apply the note, optionally report its useRef via mem_admin(action="feedback", used=[useRef]).',
   mem_write: WRITE_GUIDANCE,
   mem_log:
     'Append one entry to the project day log under Daily/. With section "hot" it edits the controlled hot zone instead.',
   mem_brief:
     'Recall current constraints, progress, conventions and recent notes. In unified mode request section "workspace" only when asked about progress in known child folders.',
   mem_admin:
-    'Vault maintenance: lint, index status/rebuild, bind (show/local/fork/retain), the project list, promote a note into Methods/, the pending job queue, curation (operation "status" reads the private cursor and review queue, "scan" runs one bounded pass), and diagnostics (a bounded, content-free ring of this process\'s decisions; it empties on restart). Unified mode supports only bind (show), projects, promote and hot. Never change sharing or capture for the user.',
+    'Vault maintenance: lint, index status/rebuild, bind (show/local/fork/retain), the project list, promote a note into Methods/, the pending job queue, curation (operation "status" reads the private cursor and review queue, "scan" runs one bounded pass), and diagnostics (a bounded, content-free ring of this process\'s decisions; it empties on restart). Unified mode supports only bind (show), projects, promote, hot and feedback. Feedback reports actual agent use, never user approval. Never change sharing or capture for the user.',
 })
 
 const SCHEMA_KEYS = ['items', 'enum', 'default', 'description']
@@ -56,7 +56,7 @@ export function listTools() {
  * @param {{ services: Record<string, any>, cwd?: string, conversationId?: string|null, flushActivity?: () => Promise<void> }} memory
  * @param {string} name
  * @param {Record<string, any>} [args]
- * @param {{ writeGuard?: Function, conversationId?: string|null, defaultSessionId?: string|null, signal?: AbortSignal, abortSignal?: AbortSignal, onAdminJobsRetry?: (memory: any, args: Record<string, any>, result: any) => Promise<void>|void }} [execOptions]
+ * @param {{ usage?: {id: string, current: Function}|null, writeGuard?: Function, storageGuard?: Function, conversationId?: string|null, defaultSessionId?: string|null, signal?: AbortSignal, abortSignal?: AbortSignal, onAdminJobsRetry?: (memory: any, args: Record<string, any>, result: any) => Promise<void>|void }} [execOptions]
  * @returns {Promise<any>}
  */
 export async function callMemoryTool(memory, name, args = {}, execOptions = {}) {
@@ -65,10 +65,22 @@ export async function callMemoryTool(memory, name, args = {}, execOptions = {}) 
     execOptions.conversationId ?? memory?.conversationId ?? execOptions.defaultSessionId ?? null
   const hasConv = typeof conversationId === 'string' && conversationId !== ''
   const exec =
-    hasConv || signal !== undefined || execOptions.writeGuard
+    hasConv ||
+    signal !== undefined ||
+    execOptions.writeGuard ||
+    execOptions.usage ||
+    execOptions.storageGuard
       ? {
+          // Activity tracking may use a fallback ID. An explicit null always
+          // disables learning, including on a reused Antigravity handle.
+          usage: execOptions.usage
+            ? { ...execOptions.usage, cwd: memory.cwd }
+            : execOptions.usage === null || !execOptions.conversationId
+              ? null
+              : undefined,
           ...(signal !== undefined ? { signal } : {}),
           ...(execOptions.writeGuard ? { writeGuard: execOptions.writeGuard } : {}),
+          ...(execOptions.storageGuard ? { storageGuard: execOptions.storageGuard } : {}),
           ...(hasConv
             ? { agent: { session: { header: { id: conversationId, cwd: memory?.cwd } } } }
             : {}),

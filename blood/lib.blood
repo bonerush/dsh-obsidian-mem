@@ -75,6 +75,7 @@ priv fn run(name: str, bytes: [u8]) -> str fails { std.json.Bad } {
         "handbook" => std.json.encode(handbook_lines(input.as_str()?))
         "outline" => std.json.encode(handbook_outline(input.as_str()?))
         "preferences" => std.json.encode(handbook_preferences(input.as_str()?))
+        "preference_lines" => std.json.encode(preference_rows(input.as_str()?).lines)
         "links" => std.json.encode(balanced_links(input.as_str()?))
         "sections" => std.json.encode(markdown(input.as_str()?))
         "chunks" => std.json.encode(chunks(input.decode<ChunkRequest>()?))

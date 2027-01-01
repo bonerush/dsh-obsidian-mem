@@ -30,6 +30,7 @@ export function describeRecall(facts) {
   }
   const startup = state('sessionStart'),
     prompt = state('userPromptSubmit'),
+    postToolUse = state('postToolUse'),
     stop = state('stop')
   const tools = ['mem_read', 'mem_search'].every((k) => facts.tools.includes(k))
   const base = {
@@ -52,12 +53,13 @@ export function describeRecall(facts) {
   }
   if (!tools) warnings.push('reader-unavailable')
   if (!facts.guide) warnings.push('project-rule-unconfirmed')
-  if ([startup, prompt, stop].some((s) => s === 'untrusted' || s === 'modified'))
+  if ([startup, prompt, postToolUse, stop].some((s) => s === 'untrusted' || s === 'modified'))
     warnings.push('review-hooks')
   if (tools && facts.approvalPolicy === 'never') warnings.push('approval-unverified')
   if (facts.override && !['autonomous', 'assisted', 'automatic', 'auto'].includes(facts.override))
     warnings.push('invalid-override')
   if (!active(stop)) warnings.push('capture-hook-inactive')
+  if (!active(postToolUse) || !active(prompt)) warnings.push('live-reminders-inactive')
   return {
     model: facts.model ?? null,
     tools,
@@ -65,6 +67,7 @@ export function describeRecall(facts) {
     skill: Boolean(facts.skill),
     startup,
     prompt,
+    postToolUse,
     stop,
     execution: 'unverified',
     expected,

@@ -18,6 +18,9 @@ const REQUIRED_STOP_KEYS = [
 async function snapshotOf(input) {
   const turn = (await readRootTurns(input))?.current
   if (turn == null) return null
+  // Avoid creating a capture binding or waking unrelated pending work.
+  const { requestIntent } = await import('../lib/recall-cues.js')
+  if (requestIntent(turn.user).declinesStorage) return null
   const seq = turn.seq * 4
   const event = { seq: seq + 3, type: 'turn/end', data: { turn: seq, reason: 'completed' } }
   return {
@@ -115,7 +118,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (size > 2 * 1024 * 1024) throw new RangeError('Stop payload too large')
       chunks.push(chunk)
     }
-    await captureStop(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+    const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    // Feedback never requires a distillation endpoint or a second model.
+    if (input?.hook_event_name === 'Stop' && (await hookEnabled('stop'))) {
+      const { activeTurn } = await import('./prompt-state.mjs')
+      if ((await activeTurn(input, true).catch(() => null))?.live.receipt)
+        await import('./turn-feedback.mjs').then((m) => m.scheduleFeedback(input)).catch(() => {})
+    }
+    await captureStop(input)
   } catch (error) {
     process.stderr.write(
       `obsidian-mem(stop): capture skipped (${error?.code ?? error?.name ?? 'unknown'})\n`,

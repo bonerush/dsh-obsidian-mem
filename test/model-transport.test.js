@@ -146,6 +146,23 @@ function routeTo(url, overrides = {}) {
   return createHttpLlmRoute({ endpoint: url, timeoutMs: 2000, ...overrides })
 }
 
+test('HTTP sends reasoning_effort only for explicit levels', async (t) => {
+  const server = await listen((_, response) => {
+    frame(response, '[DONE]')
+    response.end()
+  })
+  t.after(server.close)
+  const llm = routeTo(server.url)
+  for (const reasoningEffort of [undefined, 'auto', 'inherit', 'low', 'medium', 'high']) {
+    await collect(llm.stream(request({ reasoningEffort })))
+    const body = JSON.parse(server.requests.at(-1).body)
+    if (['low', 'medium', 'high'].includes(reasoningEffort))
+      assert.equal(body.reasoning_effort, reasoningEffort)
+    else assert.equal(Object.hasOwn(body, 'reasoning_effort'), false)
+  }
+  assert.equal(server.requests.length, 6)
+})
+
 test('loopback embeddings and chat bypass an ambient HTTP proxy', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'model-proxy-'))
   t.after(() => rm(home, { recursive: true, force: true }))

@@ -285,6 +285,29 @@ Check the receipt before saying a fact was saved. If a write is refused,
 continue independent work and never retry it with a different key or by
 editing a file. If a user-requested save failed, explain what remains unsaved.
 
+### 3.3 Reporting use
+
+The current agent can report a choice it actually made. For example, if
+a verified decision led you to keep a local cache and a stated preference
+led you to put test results first, report those two references together.
+If the cache was required by this prompt alone, leave its reference out.
+Retrieval, matching words, approval of a tool and a suggestion appearing in a
+brief are insufficient. Never submit a reason, user identity or note text.
+
+- Use only the optional `useRef` attached to a fresh `mem_read` result. A read
+  of the user-maintained `_meta/user.md` may instead have `useRefs`. Each
+  `{line, useRef}` identifies one complete visible bullet by body line number,
+  starting at 1. Ignore unrelated lines. No reference means skip reporting.
+- If the user allows recording, call `mem_admin` once with `action="feedback"`
+  and `used` containing one to eight unmodified reference strings. Do this
+  in the same turn, before switching workspaces. Do not quote, copy to a
+  note, save or reuse the references. Never ask the user to approve a fact
+  merely for attribution.
+- `result.recorded` is a count of new declarations. A lower count can mean
+  expiry, duplicate evidence, a changed source or a withdrawn permission.
+  Do not retry. The report neither confirms a preference on the user's
+  behalf nor approves a proposal. The plugin handles retry evidence itself.
+
 ## 4. Note frontmatter (closed vocabulary)
 
 ```yaml
@@ -497,9 +520,10 @@ for you:
   the unchanged command shipped with the package:
   `dsh-obsidian-mem-review --vault <absolute-path> <proposal-id>`, which needs a
   real terminal and a byte-for-byte typed `apply <id>` or `reject <id>`. The
-  third route is the built-in automatic reviewer: with `autoReview: true` (the
-  default), `distill.provider` + `distill.model` configured and the DSH host
-  running an automatic curation pass, the plugin may ask the model to judge up to
+  built-in automatic reviewer runs after an automatic DSH curation pass when
+  `autoReview` is enabled (the default) and a valid route is available. DSH
+  prefers the originating session. An explicit `distill.provider` and
+  `distill.model` pair overrides this choice. The model may judge up to
   three pending executable proposals, acting only on a `confidence ≥ 0.8` `apply`
   or `reject` after re-checking every source hash; anything else stays pending.
   An explicit `operation="scan"` and the Codex adapter's pass never start it. It

@@ -103,7 +103,7 @@ mem_admin(action="index", rebuild=true)
 | 自动捕获是否关闭 | 配置中的 `autoCapture` |
 | 回合是否完成 | 只有 `completed` 回合会进入队列 |
 | 是否试运行 | 配置中的 `distill.dryRun` |
-| 是否有模型路由 | `distill.provider` 与 `distill.model` |
+| 是否有模型路由 | DSH 查看发起回合的模型或成对覆盖值。Codex、Antigravity 后台蒸馏需指定 HTTP 路由 |
 | job 是否失败 | `mem_admin(action="jobs")` |
 | job 是否延迟 | 看 `deferredReason` |
 
@@ -111,7 +111,7 @@ mem_admin(action="index", rebuild=true)
 
 | 错误 | 含义 | 做法 |
 |---|---|---|
-| `no-route` | 没有模型路由 | 设置 `distill.provider` 与 `model` |
+| `no-route` | 回合没有可用模型 | 检查来源会话。需要覆盖时同时设置 `distill.provider` 与 `distill.model` |
 | `too-many-items` | 候选数超过 `maxItems` | 调大 `maxItems` 后重试 |
 | `truncated` | 模型输出被截断 | 调大 `maxOutputTokens` |
 | `failed` | 达到最大尝试次数 | 看 `lastError`，修复后重试 |
@@ -125,7 +125,7 @@ mem_admin(action="jobs", jobId="<id>", retry=true)
 ## 第七步：确认整理
 
 提案停在 `pending`、没有笔记被改动，这是正常状态：整理本身不应用提案。开启
-`autoReview`、配置了模型路由、且 DSH 宿主跑完自动整理回合时，插件只对置信度 ≥ 0.8 的
+`autoReview`、存在可用会话或显式模型路由、且 DSH 宿主跑完自动整理回合时，插件只对置信度 ≥ 0.8 的
 可执行提案自动 apply / reject；手动扫描不触发自动审阅，其余等待人决定。
 
 | 现象 | 做法 |

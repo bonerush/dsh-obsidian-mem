@@ -26,6 +26,7 @@ const defaults = Object.freeze({
   enabled: true,
   sessionStart: true,
   userPromptSubmit: true,
+  postToolUse: true,
   stop: true,
 })
 const switchPath = (root) => join(root, 'codex', 'hooks.json')
@@ -39,6 +40,10 @@ const valid = (s) =>
 export async function hookSettings(root = resolveDataRoot()) {
   const flags = await readPrivateJson(switchPath(root), { root, maxBytes: 512 })
   if (flags === null && !lstatSync(switchPath(root), { throwIfNoEntry: false })) return defaults
+  // An older profile could decline all automatic lookups through the
+  // prompt switch. Carry that choice forward when the tool switch is absent.
+  if (flags && !Object.hasOwn(flags, 'postToolUse') && typeof flags.userPromptSubmit === 'boolean')
+    flags.postToolUse = flags.userPromptSubmit
   if (!valid(flags)) throw new Error('Invalid hook settings')
   return flags
 }
@@ -55,7 +60,15 @@ export async function hookEnabled(name) {
 
 /** Save the main and event switches after the panel has authenticated the request. */
 export async function saveHooks(root, flags) {
-  if (!valid(flags)) throw new RangeError('Expected four boolean switches')
+  if (
+    flags &&
+    !Object.hasOwn(flags, 'postToolUse') &&
+    typeof flags.userPromptSubmit === 'boolean'
+  ) {
+    const current = await hookSettings(root)
+    flags = { ...flags, postToolUse: current.postToolUse && flags.userPromptSubmit }
+  }
+  if (!valid(flags)) throw new RangeError('Expected five boolean switches')
   await writePrivateJsonAtomic(switchPath(root), flags, { root, maxBytes: 512 })
   return flags
 }

@@ -17,6 +17,7 @@ const git = (...args) =>
 const ui = [
   'lib/memory-*.js',
   ':(exclude)lib/memory-style.js',
+  ':(exclude)lib/memory-panel.js',
   'lib/graph-renderer.js',
   'lib/graph-worker.js',
   'lib/graph-palette.js',
@@ -32,12 +33,26 @@ const ui = [
   'assets/memory-graph-en.png',
   'assets/memory-graph-zh.png',
 ]
-// These files also contain settings. Pin the reviewed blob AND verify
-// every byte outside the named settings regions against the immutable panel.
-const settingsFiles = [
+// Pin each reviewed blob AND verify every byte outside the settings
+// sections and the two Health insertions against the immutable panel.
+const reviewedUi = [
+  [
+    'lib/memory-panel.js',
+    'b69a89f13ecb603b0e4282f1f657b2bf4ee8d015',
+    [
+      [
+        "          span('mem-bar-value', formatCount(r.n)),\n        ),\n      ),\n    )\n  }\n",
+        '  function healthSummary(data) {',
+      ],
+      [
+        '      data === null && poll.error === null && poll.loading ? h(Loading, null) : null,\n      body,\n',
+        '      sheetEl,',
+      ],
+    ],
+  ],
   [
     'lib/client.js',
-    'e8af5bd14c26454eaccd0633b5c6e45f9787c567',
+    '1f56c3f01d41855c6be91f58ba74d2618a795543',
     [['    const SETTINGS_GROUPS =', "      inject: ['betterSidebar']"]],
   ],
   [
@@ -60,7 +75,7 @@ const settingsFiles = [
   ],
   [
     'codex/panel-browser.mjs',
-    '6583af886578c6622fccc34dab6f255fee54a7af',
+    '161f97315d81be5828ec96a3ffcbd0086d9c0c1b',
     [
       ['      const h = React.createElement', '      function App()'],
       ['          showSettings\n', '      window.ReactDOM.createRoot'],
@@ -68,34 +83,43 @@ const settingsFiles = [
   ],
 ]
 
-function checkSettings() {
-  for (const [file, hash, regions] of settingsFiles) {
+function checkReviewedUi() {
+  for (const [file, hash, regions] of reviewedUi) {
     assert.equal(git('diff', '--summary', panelBase, '--', file).length, 0)
     assert.equal(
       git('hash-object', '--no-filters', file).toString().trim(),
       hash,
       'Unreviewed change to ' + file,
     )
-    const outside = (text) => {
+    const outside = (text, reference = false) => {
       let from = 0
       const blocks = []
       for (const [start, end] of regions) {
         const left = text.indexOf(start, from)
         const right = text.indexOf(end, left + start.length)
-        assert.ok(left >= from && right > left, 'Missing settings boundary in ' + file)
+        assert.ok(left >= from && right > left, 'Missing reviewed boundary in ' + file)
+        if (file === 'lib/memory-panel.js' && reference)
+          assert.equal(right, left + start.length, 'Health must be a pure insertion')
         blocks.push(text.slice(from, left + start.length))
         from = right
       }
       return blocks.concat(text.slice(from))
     }
     const current = outside(readFileSync(join(root, file), 'utf8'))
-    assert.deepEqual(current, outside(git('show', panelBase + ':' + file).toString('utf8')), file)
+    assert.deepEqual(
+      current,
+      outside(git('show', panelBase + ':' + file).toString('utf8'), true),
+      file,
+    )
     if (file !== 'lib/client.js')
-      assert.deepEqual(current, outside(git('show', base + ':' + file).toString('utf8')), file)
+      assert.deepEqual(
+        current,
+        outside(git('show', base + ':' + file).toString('utf8'), true),
+        file,
+      )
   }
 }
 const originalPanel = [
-  'lib/memory-panel.js',
   'lib/memory-charts.js',
   'lib/memory-explore.js',
   'lib/panel-copy.js',
@@ -146,7 +170,25 @@ async function load(directory) {
   return result
 }
 
-let count = 0
+// Use V4's independent section parser to establish which bullets in the
+// generated fixture are visible. A synthetic heading preserves each line
+// number while letting that parser decide comment and fence membership.
+// V4's original list formatter still supplies the required labels and text.
+function visibleProfile(original, body) {
+  const lines = body.split(/\r?\n/u)
+  const marked = lines.map((line) => (/^[-+*]\s/u.test(line) ? '# Candidate' : line))
+  return original
+    .extractMarkdownSections(marked.join('\n'))
+    .filter((part) => part.heading !== null)
+    .map(({ fromLine, level, heading }) => {
+      const line = lines[fromLine - 1]
+      return /^[-+*]\s/u.test(line) ? line : '#'.repeat(level) + ' ' + heading
+    })
+    .join('\n')
+}
+
+let count = 0,
+  visibilityChanges = 0
 function suite(original, trial) {
   let seed = 617919
   const sample = () => {
@@ -311,7 +353,10 @@ function suite(original, trial) {
     compare('chunkNoteText', body, 1 + integer(65))
     compare('extractMarkdownSections', body)
     compare('chunkNoteSections', { title: query, body, tags: ['test', 'test', 'project/a'] })
-    compare('preferenceUnits', body)
+    const profile = compare('preferenceUnits', visibleProfile(original, body))
+    assert.deepEqual(trial.preferenceUnits(body), profile, 'profile visibility at ' + n)
+    if (JSON.stringify(original.preferenceUnits(body)) !== JSON.stringify(profile))
+      visibilityChanges++
     compare('outlineUnits', body)
     compare('proseLines', body)
     const title = n % 3 === 0 ? 'NUL' : query.repeat(8) + '.v2.md'
@@ -469,7 +514,7 @@ try {
   git('diff', '--exit-code', '--name-only', panelBase, '--', ...ui)
   git('diff', '--exit-code', '--name-only', base, '--', ...originalPanel)
   const client = readFileSync(join(root, 'lib/client.js'), 'utf8')
-  checkSettings()
+  checkReviewedUi()
   assert.equal(
     dashboardCss(client),
     dashboardCss(git('show', base + ':lib/client.js').toString('utf8')),
@@ -496,7 +541,9 @@ try {
       count +
       ' matching results and inputs · panel matches V4 ' +
       panelBase.slice(0, 7) +
-      ' outside verified settings sections · original dashboard styles',
+      ' outside verified settings sections and Health additions · original dashboard styles · ' +
+      visibilityChanges +
+      ' profile fixtures differ from the old formatter on hidden text',
   )
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3 })

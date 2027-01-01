@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
+import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -23,6 +24,7 @@ import { captureDirectory, isInside } from '../lib/paths.js'
 import { readCurationView } from '../lib/curation-view.js'
 import { requestIntent } from '../lib/recall-cues.js'
 import { hookRecall } from '../lib/recall-policy.js'
+import { learningHooks } from '../lib/recall-learning.js'
 import { looksInjected } from '../lib/user-source.js'
 import { readDeliveryState } from '../lib/delivery-state.js'
 import { noteTouchFromToolCall } from '../lib/graph-activity.js'
@@ -130,12 +132,13 @@ async function resolveTargetCwd(input, dataRoot) {
   return (cid ? await findSessionCwd(dataRoot, cid) : null) ?? process.cwd()
 }
 
-const patchState = async ({ dataRoot, conversationId, state }, patch) => {
+const patchState = async ({ dataRoot, conversationId, state }, patch, prepare = undefined) => {
+  let applied = false
   if (conversationId && Object.keys(patch).length > 0)
     await updateConversationState({
       dataRoot,
       conversationId,
-      update: (cur) => {
+      update: async (cur) => {
         if (cur.recallScope !== state.recallScope) return null
         if (
           patch.recallOptOut !== true &&
@@ -145,9 +148,12 @@ const patchState = async ({ dataRoot, conversationId, state }, patch) => {
           return null
         if (patch.userPositionFloor != null && cur.userPositionFloor > patch.userPositionFloor)
           return null
+        if (prepare && !(await prepare(cur))) return null
+        applied = true
         return { ...cur, ...patch }
       },
     })
+  return applied
 }
 
 async function recordGraphSearch(dataRoot, conversationId, paths, seenBase, patch) {
@@ -280,6 +286,41 @@ async function witnessTurn(ctx, steps, path, request) {
   })
 }
 
+// Only a fresh hook request can grant usage. A panel or tool continuation
+// can touch the activity index but cannot create or renew a grant.
+function beginUsage(ctx, cur) {
+  const { config, input, cwd, fingerprint, sharing } = ctx
+  const roots = input.workspacePaths ?? []
+  if (
+    cur.captureOptOut ||
+    !config.injectBrief ||
+    !config.autoCapture ||
+    !config.recallLearning ||
+    !Array.isArray(roots) ||
+    roots.length > 1 ||
+    (roots.length &&
+      (!isAbsolute(roots[0]) ||
+        !isInside(resolveMaybeSymlink(cwd), resolveMaybeSymlink(roots[0])))) ||
+    !(input.cwd === cwd || (!input.cwd && roots[0] === cwd))
+  )
+    return null
+  const directory = captureDirectory(cwd)
+  if (!directory) return null
+  const prompt = extractUserRequest(input.lastUserInput)
+  if (input.continuationActive === true)
+    return !prompt || cur.usageProof?.request === sha256Hex(prompt) ? cur.usageProof : null
+  if (!requestIntent(prompt).hasRequest || looksInjected(prompt)) return null
+  return {
+    nonce: randomUUID(),
+    at: Date.now(),
+    directory,
+    generation: sharing.generation,
+    settings: sha256Hex(fingerprint),
+    request: sha256Hex(prompt),
+    ready: false,
+  }
+}
+
 async function handlePreInvocation(ctx) {
   const { input, bindingResolution, state, conversationId, cwd, policy } = ctx
   const rawPrompt = typeof input.lastUserInput === 'string' ? input.lastUserInput : '',
@@ -296,9 +337,52 @@ async function handlePreInvocation(ctx) {
       : []
   const last = steps.findLast((s) => s?.type === 'USER_INPUT' && s.source !== 'SYSTEM')
   const recorded = extractUserRequest(last?.content)
-  if (requestIntent(recorded).refused) {
-    await revokeConversationRecall(ctx.dataRoot, conversationId, true)
-    return {}
+  const transcriptIntent = requestIntent(recorded)
+  if (transcriptIntent.refused || transcriptIntent.declinesStorage) {
+    await revokeConversationRecall(
+      ctx.dataRoot,
+      conversationId,
+      transcriptIntent.refused,
+      transcriptIntent.declinesStorage,
+    )
+    if (transcriptIntent.refused) return {}
+  }
+  if (intent.declinesStorage || transcriptIntent.declinesStorage || state.captureOptOut) {
+    // A one-off lookup must not persist the prompt, graph activity or a
+    // future capture grant. Avoid the normal session delivery path.
+    if (
+      !policy.search ||
+      !intent.hasRequest ||
+      input.continuationActive ||
+      (!ctx.selection && bindingResolution?.kind !== 'bound')
+    )
+      return {}
+    const { services, config, diagnostics } = await ctx.ensureOpen()
+    const result = await executePromptRecall({
+      prompt: cleanPrompt,
+      search: (a, s) => services.search(a, s, { agent: { session: { header: { cwd } } } }),
+      seenPaths: new Set(),
+      maxChars: recallMax(config),
+      diagnostics,
+    })
+    return result.ok && result.decision.text ? injectPayload([result.decision.text]) : {}
+  }
+  const proof = state.usageProof
+  if (proof && !proof.ready && !input.continuationActive) {
+    await updateConversationState({
+      dataRoot: ctx.dataRoot,
+      conversationId,
+      update(cur) {
+        if (
+          cur.usageProof?.nonce !== proof.nonce ||
+          cur.cwd !== cwd ||
+          cur.recallScope !== state.recallScope
+        )
+          return null
+        cur.usageProof.ready = true
+        return cur
+      },
+    })
   }
   if (observe) await witnessTurn(ctx, steps, path, cleanPrompt)
   if (!policy.search) {
@@ -391,12 +475,53 @@ async function handlePreInvocation(ctx) {
     hydrateRecallTracker(recallSeen, working.recallState)
     const res = await executePromptRecall({
       prompt: cleanPrompt,
+      rankPrompt:
+        conversationId && !state.recallOptOut
+          ? learningHooks({ config, dataRoot, home: ctx.home }).rankPrompt?.({
+              cwd,
+              selection: ctx.selection,
+              binding: bindingResolution,
+              live: () => hookRecall('antigravity', input.modelName).search,
+            })
+          : undefined,
       search: (a, s) => services.search(a, s, exec),
       seenPaths: recallSeen,
       maxChars: recallMax(config),
       context: prevPrompt,
       diagnostics,
     })
+    if (res.ok && res.decision.recheck) {
+      const { decision } = res
+      // A long-running close or a competing input can outlive the ranking
+      // decision. Only commit focus and cooldowns after the final recheck.
+      ctx.defer(async () => {
+        const published = await patchState(ctx, stateUpdate, async (cur) => {
+          if (
+            cur.turnCount !== state.turnCount ||
+            cur.recallOptOut ||
+            cur.cwd !== cwd ||
+            !(await currentSettings(ctx)) ||
+            !(await decision.recheck())
+          )
+            return false
+          decision.commit()
+          accountPrompt(stateUpdate.events, decision)
+          stateUpdate.recallState = serializeRecallTracker(recallSeen)
+          stateUpdate.seenPaths = [...new Set([...working.seenPaths, ...decision.paths])]
+          return true
+        })
+        if (!published) return {}
+        await appendGraphActivity({
+          dataRoot,
+          conversationId,
+          paths: decision.paths,
+          kind: 'search',
+        }).catch(() => {})
+        if (!(await decision.recheck()) || !(await currentSettings(ctx))) return {}
+        return injectPayload([...messages, decision.text])
+      })
+      return {}
+    }
     if (res.ok && res.decision.outcome !== 'aborted' && res.decision.outcome !== 'no-query')
       stateUpdate.recallState = serializeRecallTracker(recallSeen)
     if (res.ok && res.decision.text !== null) {
@@ -516,6 +641,18 @@ async function observePost(ctx, tc, error) {
   })
 }
 
+async function currentSettings(ctx) {
+  const live = await loadAntigravityConfig({
+    dataRoot: ctx.dataRoot,
+    home: ctx.home,
+    dshHome: ctx.dshHome,
+    profile: ctx.io.profile,
+  }).catch(() => null)
+  return (
+    live?.fingerprint === ctx.fingerprint && hookRecall('antigravity', ctx.input.modelName).search
+  )
+}
+
 // Claim under the conversation lock before search. Release it during I/O so
 // recovery, refusal and workspace changes can supersede an in-flight result.
 async function recallPending(ctx, state, services) {
@@ -568,16 +705,7 @@ async function recallPending(ctx, state, services) {
       async (cur) => {
         // The lock may have blocked on a concurrent settings or policy
         // update. Only the final proof is repeated here, never the search.
-        const live = await loadAntigravityConfig({
-          dataRoot,
-          home: ctx.home,
-          dshHome: ctx.dshHome,
-          profile: ctx.io.profile,
-        }).catch(() => null)
-        const permitted =
-          live?.fingerprint === ctx.fingerprint &&
-          hookRecall('antigravity', ctx.input.modelName).search
-        if (!permitted) return { ...cur, events: null }
+        if (!(await currentSettings(ctx))) return { ...cur, events: null }
         const e = cur.events
         delete e.claim
         e.attempts = events.attempts
@@ -601,6 +729,7 @@ async function recallPending(ctx, state, services) {
 
 async function handlePostToolUse(ctx) {
   const { input, config, dataRoot, bindingResolution, state, conversationId, cwd, ensureOpen } = ctx
+  if (state.captureOptOut || state.recallOptOut) return {}
   const bound = bindingResolution?.kind === 'bound',
     tc = input.toolCall
   const rawError = typeof input.error === 'string' ? input.error : '',
@@ -687,7 +816,12 @@ async function handleStop(ctx) {
     io,
   } = ctx
   if (state.events) await patchState(ctx, { events: null })
-  if (input.terminationReason !== 'NO_TOOL_CALL' || config.autoCapture === false) return {}
+  if (
+    input.terminationReason !== 'NO_TOOL_CALL' ||
+    config.autoCapture === false ||
+    state.captureOptOut
+  )
+    return {}
   const verified = ctx.sharing.generation > 0
   if (verified && (!conversationId || !state.captureWitness)) return {}
   const observedDirectory = captureDirectory(cwd)
@@ -696,10 +830,21 @@ async function handleStop(ctx) {
   const steps = await readAntigravityTranscript(tPath).catch(() => [])
   if (steps.length === 0) return {}
   if (verified && capturePosition(ctx, steps, tPath)?.witness !== state.captureWitness) return {}
+  // A later legacy Stop may replay several uncaptured turns. Keep the
+  // original step numbers when excluding a turn the user declined to save.
+  let denied = false
+  const permitted = []
+  for (const [i, step] of steps.entries()) {
+    if (step?.type === 'USER_INPUT' && step.source !== 'SYSTEM')
+      denied = requestIntent(extractUserRequest(step.content)).declinesStorage
+    if (!denied)
+      permitted.push(Number.isSafeInteger(step?.step_index) ? step : { ...step, step_index: i })
+  }
+  if (denied) return {}
   const { session, turnEnds, highestStepIndex } = toDshSession({
     conversationId: conversationId ?? 'antigravity-session',
     cwd,
-    steps,
+    steps: permitted,
     afterStepIndex: state.lastCapturedStepIndex,
     forceCompleteLastTurn: !verified,
     latestTurnOnly: verified,
@@ -787,13 +932,20 @@ export async function runHook(rawInput, io = {}) {
     const dataRoot = io.dataRoot ?? join(dshHome, 'data', 'obsidian-mem')
     const conversationId = nonEmpty(input.conversationId)
     invalidate = () => revokeConversationRecall(dataRoot, conversationId)
-    const refused =
-      input.hookEventName === 'PreInvocation' &&
-      requestIntent(extractUserRequest(input.lastUserInput)).refused
-    if (refused) {
-      await revokeConversationRecall(dataRoot, conversationId, true)
-      out.write('{}\n')
-      return {}
+    const pre = input.hookEventName === 'PreInvocation'
+    const prompt = pre ? extractUserRequest(input.lastUserInput) : ''
+    const intent = requestIntent(prompt)
+    if (intent.refused || intent.declinesStorage) {
+      await revokeConversationRecall(
+        dataRoot,
+        conversationId,
+        intent.refused,
+        intent.declinesStorage,
+      )
+      if (intent.refused) {
+        out.write('{}\n')
+        return {}
+      }
     }
     const { config, fingerprint } = await loadAntigravityConfig({
       home,
@@ -850,6 +1002,21 @@ export async function runHook(rawInput, io = {}) {
             cwd,
             recallScope,
             update: (cur) => {
+              if (pre) {
+                if (
+                  !intent.declinesStorage &&
+                  intent.hasRequest &&
+                  !looksInjected(prompt) &&
+                  !input.continuationActive
+                )
+                  cur.captureOptOut = false
+                cur.usageProof = beginUsage({ config, input, cwd, fingerprint, sharing }, cur)
+              } else if (
+                input.hookEventName !== 'PostToolUse' ||
+                !config.autoCapture ||
+                !config.recallLearning
+              )
+                cur.usageProof = null
               if (!config.injectBrief || !config.failureRecall || config.eventRecall) {
                 cur.pendingFailureHint = null
                 cur.failureStreak = serializeFailureStreak(null)

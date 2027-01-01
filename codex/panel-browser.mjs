@@ -41,7 +41,11 @@
         }, [])
         const busy = status === 'loading' || status === 'saving'
         const row = (name, label, desc) => {
-          const disabled = busy || !state || (name !== 'enabled' && !state.enabled)
+          const disabled =
+            busy ||
+            !state ||
+            (name !== 'enabled' && !state.enabled) ||
+            (name === 'postToolUse' && !state.userPromptSubmit)
           return h(
             'label',
             { className: 'codex-hook-row' },
@@ -104,16 +108,24 @@
                 ),
               ),
               row(
+                'postToolUse',
+                'PostToolUse',
+                copy(
+                  'Show a hint during this turn after repeated failures or a file edit. Requires UserPromptSubmit and local tool event recall.',
+                  '连续失败或修改文件后，在本轮提供提醒。需开启 UserPromptSubmit 和本机工具事件召回。',
+                ),
+              ),
+              row(
                 'stop',
                 'Stop',
                 ready
                   ? copy(
-                      'Queue completed turns for background distillation.',
-                      '完成回合后排队整理记忆。',
+                      'Check retry outcomes locally and queue completed turns for background distillation.',
+                      '在本机核对重试结果，并将完成的回合加入后台整理队列。',
                     )
                   : copy(
-                      'Automatic writes require capture and HTTP distillation with dry run off.',
-                      '自动写入还需开启采集、配置 HTTP 整理并关闭试运行。',
+                      'Check retry outcomes locally. Background writes require capture and HTTP distillation with dry run off.',
+                      '在本机核对重试结果。后台写入还需开启采集、配置 HTTP 整理并关闭试运行。',
                     ),
               ),
             ),

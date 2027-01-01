@@ -84,10 +84,20 @@ priv fn handbook_outline(body: str) -> Vec<str> {
     units
 }
 
-priv fn handbook_preferences(body: str) -> Vec<str> {
+priv struct PreferenceRows { units: Vec<str>, lines: Vec<u64> }
+
+// Keep the visible text and its body coordinates together. Group names
+// look like bullets in the brief but do not assert a user preference.
+priv fn preference_rows(body: str) -> PreferenceRows {
     let heading = ""
     let units = Vec.new<str>()
-    for line in handbook_lines(body) {
+    let targets = Vec.new<u64>()
+    let source = body.split("\n")
+    let state = Visibility {}
+    for i in 0..source.len() {
+        let raw = source[i]
+        let line = trimmed(visible(mut state, raw))
+        if raw.starts_with("    ") || raw.starts_with("\t") { continue }
         if parse_heading(line) is .Some(h) {
             if h.level >= 2 { heading = title_unit(h) }
         } else if bullet(line) {
@@ -99,7 +109,12 @@ priv fn handbook_preferences(body: str) -> Vec<str> {
                 heading = ""
             }
             units.push("- $item")
+            if line == trimmed(raw) { targets.push(i + 1) }
         }
     }
-    units
+    PreferenceRows { units: move units, lines: move targets }
+}
+
+priv fn handbook_preferences(body: str) -> Vec<str> {
+    preference_rows(body).units
 }

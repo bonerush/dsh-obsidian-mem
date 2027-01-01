@@ -228,7 +228,7 @@ flowchart TB
 
 1. **产品是 vault**，不是这个插件：`lib/` 只是把会话、模型与时序翻译成 Markdown 的适配器；索引和缓存都能重建，vault 是唯一权威。
 2. **两条可靠链路**：读链在会话开始与每一轮注入预算化导航与少量片段；写链把提交回合放进持久队列，用一次无工具调用的模型调用抽取决策/踩坑/约定，再经事务引擎落盘。
-3. **一套实现服务三个入口**：DSH 宿主插件（工具 + 钩子 + 可选 web 路由）、Codex（MCP server、`SessionStart` / `UserPromptSubmit` / `Stop` 钩子与本地回环面板）与 Antigravity（多工作区 MCP + 全生命周期钩子 + 原生 sidecar/应用面板 + 配置继承），没有第二套记忆实现。
+3. **一套实现服务三个入口**：DSH 宿主插件（工具 + 钩子 + 可选 web 路由）、Codex（MCP server、`SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop` 钩子与本地回环面板）与 Antigravity（多工作区 MCP + 全生命周期钩子 + 原生 sidecar/应用面板 + 配置继承），没有第二套记忆实现。
 
 ### 一次会话里的三次读、一条写链
 
@@ -296,15 +296,15 @@ sequenceDiagram
 
 | | DSH 宿主插件 | Codex CLI 适配器 | Antigravity 适配器 |
 |---|---|---|---|
-| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server 与 `SessionStart`、`UserPromptSubmit`、`Stop` 钩子 | 多工作区 MCP server + `hooks.json`（`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`）+ 原生 UI sidecar |
-| 读 | 会话开始/每轮注入简报与召回 | Astra 默认按需查询 MCP，保留钩子用于兼容 | 同一 brief、`bindHint`、hot 增量/续页、`weeklyLintHint`、`promptRecall`、`FailureStreak` 与压缩后恢复 |
-| 写 | turn/end 后自动蒸馏 | 配置 HTTP 模型后由 `Stop` 自动采集，也可通过工具写入 | `Stop`（`NO_TOOL_CALL`）投影转录进 `$DSH_HOME/data/obsidian-mem/pending/`；sidecar `createQueueWorker` 经 HTTP 路由蒸馏 |
+| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server 与 `SessionStart`、`UserPromptSubmit`、`PostToolUse`、`Stop` 钩子 | 多工作区 MCP server + `hooks.json`（`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`）+ 原生 UI sidecar |
+| 读 | 会话开始/每轮注入简报与召回 | Astra 默认按需查询 MCP，可在工具返回时收到同轮提醒 | 同一 brief、`bindHint`、hot 增量/续页、`weeklyLintHint`、`promptRecall`、`FailureStreak` 与压缩后恢复 |
+| 写 | 当前 Agent 主动保存，`turn/end` 后可由会话模型蒸馏 | 当前 Agent 可写入，配置 HTTP 后 `Stop` 可另行采集 | 当前 Agent 可写入，`Stop`（`NO_TOOL_CALL`）可把回合交给已配置的 HTTP 模型 |
 | 面板 | 概览 / 图谱 / 健康 / 设置页 | 共用页面组件，通过本地浏览器打开 | Antigravity 面板承载概览 / 图谱 / 检索 / 健康 / 整理审阅与设置（写 `<dataRoot>/antigravity-config.json`，只读继承 DSH YAML） |
 | 共享 | vault 协议、事务与锁、检索策略、六个工具 schema、数据根、skill、frontmatter 词表 | 同左 | 同左 |
 
 新装或更新 Codex 插件时，在源码目录依次运行 `npm ci` 和 `node codex/install.mjs`。安装成功后默认在全局 `$CODEX_HOME/AGENTS.md`（通常为 `~/.codex/AGENTS.md`）中维护一段规程。传入 `--no-guide` 可跳过此次写入，`--remove-guide` 可移除未经编辑的规程块。直接执行 `codex plugin add` 只安装插件。新建会话后，`gpt-6.3-astra` 按需使用 MCP。已绑定项目缺少规程时，受信任的启动钩子可补充一次提示。
 
-运行 `node codex/panel.mjs`，在 **设置 → Codex 钩子** 中可暂停全部处理程序，或分别控制 SessionStart、UserPromptSubmit 和 Stop。开关不影响 MCP、全局指令和 Codex 信任。自动写入还需要信任并启用 Stop、开启采集和配置 HTTP 模型。
+运行 `node codex/panel.mjs`，在 **设置 → Codex 钩子** 中暂停全部处理程序，或分别控制 SessionStart、UserPromptSubmit、PostToolUse 和 Stop。更新插件后需在宿主中信任新增钩子。开关不影响 MCP、全局指令或宿主信任。后台蒸馏需要启用并信任 Stop、开启采集和配置 HTTP 模型。主动保存与使用反馈无需额外模型。
 
 通过宿主环境变量 `OBSIDIAN_MEM_RECALL_MODE` 可选择 `auto`（默认）、`autonomous`（不自动提供历史）、`assisted`（按宿主支持情况提供提示或失败辅助，无启动简报）或 `automatic`（完整兼容）。其他模型与宿主默认保留原有行为。智能体仍可调用获准的工具。切换这些模式不会修改写入权限和模型配置。独立的固定读取版本和可选的 Codex 预检见源码仓库的[适配器说明](codex/README.md)。
 
@@ -420,7 +420,7 @@ Agent 可以自行判断哪些已确认的决策、验证过的踩坑和你明�
 |---|---|
 | 记忆库路径 | 想把笔记放到其他本机文件夹时修改。 |
 | 自动召回 | 只想手动查阅时关闭。三个宿主都会停止自动提供简报、按问题查找和工具事件提醒。 |
-| 自动采集 | 不希望新增自动记录时关闭。DSH 也会停止使用本机恢复统计。手动写入仍可用。 |
+| 自动采集 | 关闭后，三个宿主都停止主动保存、新的后台采集和使用反馈，仍可明确要求手动写入。 |
 
 修改后点**保存**。模型、检索、预算和单项开关在**高级设置**里。恢复默认会重置整份草稿，保存前不会生效。Codex 的**记忆范围**和 **Codex 钩子**分别管理授权与宿主事件，单独保存。历史跨项目联想、新区域的采集许可和钩子信任都不会自动开启。
 
@@ -444,7 +444,7 @@ DSH 插件详情页保存到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，�
 | `failureRecall` | `true` | 允许工具持续失败后查找踩坑经验 |
 | `contextSemantic` | `true` | 统一模式下使用已启用的本机向量服务 |
 | `eventRecall` | `true` | 用有界的本机事件检索提示文件约定和持续故障 |
-| `recallLearning` | `true` | DSH 经采集许可后可记录恢复关联，仅用于自动提示同分排序 |
+| `recallLearning` | `true` | 在有采集许可的当前范围中，记录恢复关联和 Agent 采用声明，排序仅用于打破自动召回的平局 |
 | `briefConventionMode` | `summary` | `summary` 给可寻址预览；`flat` 列全部名字（更贵） |
 | `hotCapacityChars` / `hotArchiveRatio` | `9000` / `0.67` | hot 层存储上限；超限折叠 `已完成` 为指针行 |
 | `autoCapture` / `autoCurate` / `autoReview` | `true` | `autoCurate` 只控制自动整理触发；面板/CLI 仍可用 |
@@ -453,6 +453,8 @@ DSH 插件详情页保存到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，�
 | `retrievalProvider` | `enabled:false`、`egress:loopback` | `enabled` 后按 `egress`（loopback / remote）、`apiStyle`（embed / openai）、`endpoint`、`model`、`dimensions`、`timeoutMs`、`rerank` 配置 |
 | `retrievalProvider.apiKeyEnv` | `""` | **环境变量名**，不是密钥；请求前才读取，缺失 → `provider-credential` 且不打开 socket |
 | `distill.transport` | `host` | `host` 用宿主 llm（endpoint 必须为空）；`http` 由插件直接调 OpenAI 兼容 `/chat/completions`（Codex / Antigravity / TUI / CLI 也能蒸馏） |
+| `distill.provider` / `distill.model` | 均留空 | DSH 优先沿用发起任务的当前会话模型。成对指定可覆盖默认选择，HTTP 必须指定两项 |
+| `distill.reasoningEffort` | `auto` | DSH 确认模型支持后使用 `low`，能力未知时沿用服务默认值。`inherit` 不传参数。可手动指定 `low`、`medium` 或 `high`，HTTP 仅对手动档发送 `reasoning_effort` |
 | `distill.egress` / `endpoint` / `apiStyle` / `apiKeyEnv` | `loopback` / `""` / `openai-chat` / `""` | 与检索同一套 egress 规则；`http` 必须给 endpoint，`host` 禁止给 |
 | `distill.maxItems` / `minConfidence` | `12` / `0.75` | 超过上限整批拒绝；低于置信度进 Inbox |
 | `distill.maxInputChars` / `maxOutputTokens` / `timeoutMs` / `maxRetries` | `24000` / `4000` / `60000` / `3` | 失败是终态并保留原始输出，可显式重试 |
@@ -468,7 +470,7 @@ DSH 插件详情页保存到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，�
 
 ### 自动检索与反馈
 
-事件提醒、本机语义检索和 DSH 恢复统计在条件满足时自动生效。已有配置写明的 `false` 会保留，包括旧版曾保存的默认值。可以在**高级设置 → 召回与上下文**或**检索**中单独调整。没有向量或蒸馏服务时，关键词检索、事件提醒和获准的恢复统计仍能工作。
+事件提醒、本机语义检索和 使用反馈在条件满足时自动生效。已有配置写明的 `false` 会保留，包括旧版曾保存的默认值。可以在**高级设置 → 召回与上下文**或**检索**中单独调整。没有向量或蒸馏服务时，关键词检索、事件提醒和获准的反馈仍能工作。
 
 **升级提示。** 如果已经启用了本机向量服务并使用混合检索，统一模式也会开始使用该服务，可能发送当前区域的私密片段。若只想在普通项目中使用向量，请将 `contextSemantic` 设为 `false`。没有启用服务时，插件不会探测或启动模型。
 
@@ -476,15 +478,18 @@ DSH 插件详情页保存到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，�
 
 先核对当前 Markdown，再复用相符的整篇和分段向量。升级后的首次完整扫描会刷新派生链接和标签。旧章节向量若无法确认输入来源，会按需重算，有效的整篇向量仍可复用。统一模式每次检索最多准备 16 个不同的缺失片段，超时拆批可能重试。首次使用大库时可能需要多次查询。在可见范围内的对照还不完整或服务不可用时，只返回同范围的词法结果。进程内每个检索实例可短暂复用最多 32 个查询向量，60 秒过期，不把查询缓存写入磁盘。
 
-**什么时候提醒。** `eventRecall` 需要开启插件和 `injectBrief`，且宿主允许自动查找。确认单文件改动后，可以按有辨识度的文件名寻找本地约定。不会从 shell 文本猜测修改。故障提示还需要 `failureRecall`，限同一工具、目标和已识别故障连续失败三次。普通读取不查询。每个用户回合的事件最多查三次，空结果也计入。最多追加一条 200 个 Unicode 码点以内的提醒，与用户问题共用三条和默认 900 码点的预算。简报另计。用户拒绝、证据不足或采用自主读取时保持安静。关闭 `eventRecall` 恢复原有的失败提示路径。
+**什么时候提醒。** `eventRecall` 需要开启插件和 `injectBrief`，且宿主允许自动查找。确认单文件改动后，可以按有辨识度的文件名寻找本地约定。不会从 shell 文本猜测修改。故障提示还需要 `failureRecall`，限同一工具、目标和已识别故障连续失败三次。普通读取不查询。每个用户回合的事件最多查三次，空结果也计入。最多追加一条 200 个 Unicode 码点以内的提醒，与用户问题共用三条和默认 900 码点的预算。简报另计。用户禁查、证据不足或显式强制 `autonomous` 时不提醒。关闭 `eventRecall` 恢复原有的失败提示路径。
 
 - DSH 在下一个允许的步骤投递。恢复会话时，最多在最近 256 个事件内检查上一完整回合里本插件的同文提醒。快照缺失或已压缩时仍可能重复。
 - Antigravity 在 `PostToolUse` 仅保留短期线索，已校验的文件名可能暂存在其中。`PreInvocation` 再核对范围和来源。
-- Codex 需要已启用且受信任的 `UserPromptSubmit`。明确说“继续”时，可接续同一目录里上一完整根回合仍未解决的命令错误。证据不足时跳过，无需增加逐工具钩子。
+- Codex 需要启用并信任 `UserPromptSubmit` 和 `PostToolUse`。在已核实的根回合里，Bash 或单文件 `apply_patch` 可在当前回合追加提醒。Astra 默认按需查阅，仍支持这条事件路径。在允许按问题自动检索的模式下，明确说“继续”也可接续同一目录上一完整回合的未解决故障。
 
-**怎样理解关联。** 目前只有 DSH 支持 `recallLearning`。还需 `autoCapture` 和当前范围的采集许可。新记录另需开启事件和失败提示。只有唯一的本地有效踩坑正文已提交、同一操作随后重试成功、回合正常结束，才可能让该版本在同分的自动提示中靠前。仅检索、查阅、看到路径、出现多项可能来源、改换操作或证据缺失均不加分。这个顺序不能证明 Agent 依靠提示才成功，也不能证明某项用户偏好。
+**两种证据分开统计。** 开启插件、自动召回、`autoCapture` 和 `recallLearning`，且当前范围允许采集时，健康页可显示本地反馈。只检索、读到或看到路径不会提高权重。反馈无需再调用模型。
 
-同一会话对同一版本最多加一次。加成最高 3，每 30 天减半，180 天后失效。修订后的内容不继承旧加成。显式搜索顺序和原文不变。每个范围最多保留 256 个版本的私有摘要。防重记录大小固定，碰撞或写锁繁忙可能漏计。只关闭事件提示时，已有的同分加成仍可用。关闭学习或采集即停止自动读写。
+- **故障恢复。** DSH 和 Codex 需要事件与故障提醒。唯一适用的本地踩坑摘录已送达，之后同一操作重试成功，回合正常结束，才有机会计入关联。Codex 还需要可信的 `Stop` 和宿主完成记录。缺少完整内层参数的嵌套命令、可能有多项来源的恢复只记入歧义统计，不参与排序。Antigravity 暂无等价的完成证据。时间先后不能证明提醒导致了成功。
+- **实际采用。** 当前 Agent 可在本轮用 `mem_admin(action="feedback", used=[useRef])` 一次报告 1 到 8 个确实影响执行的依据。`mem_read` 可为有效本地决策、约定或用户明确自述的习惯返回 `useRef`。手写 `_meta/user.md` 的 `useRefs` 按正文行号对应完整可见列表项，只计数，不改变顺序。关闭 `distill.learnHabits` 后不学习偏好。声明只代表 Agent 自述，不能替用户审批或确认。宿主身份不明、凭证超时、原文变更或权限撤回均跳过。
+
+恢复关联的权重为 1，采用声明为 0.5。只有当前范围内、同类型、状态和证据分数相同的自动候选可以调整顺序。同一会话对同一版本最多加一次。加成最高 3，每 30 天减半，180 天后失效。修订后的内容不继承旧加成。显式搜索顺序和原文不变。每个范围最多保留 256 个版本的私有摘要。防重记录大小固定，碰撞或写锁繁忙可能漏计。只关闭事件提示时，已有的同分加成仍可用。关闭学习或采集即停止自动读写。
 
 在插件目录使用相同的本地账户和 `DSH_HOME` 查看统计。第二条命令清除指定范围的统计，不删除笔记。两个路径均用绝对路径，省略工作目录时默认使用当前目录。
 
@@ -493,9 +498,9 @@ node lib/recall-learning-cli.js status "/记忆库路径" "/工作目录"
 node lib/recall-learning-cli.js clear "/记忆库路径" "/工作目录"
 ```
 
-`authorized` 表示命令能否核验当前范围和采集许可。`exposures` 是符合条件的投递数，`ambiguousRecoveries` 是来源不明的恢复数，`associations` 是已计入的单篇关联数，`versions` 是未到期的版本记录数。清除后保留空记录来阻止旧结果补写。
+`authorized` 表示命令能否核验当前范围和采集许可。`exposures` 统计符合条件的投递，`ambiguousRecoveries` 统计有歧义的恢复，`associations` 统计已计入的恢复关联。`declarations` 是 `decisions`、`conventions`、`preferences` 三项采用次数之和。`versions` 统计未过期的排序记录。清除保留空记录，防止旧结果补写。
 
-源代码检出目录中可运行 `node scripts/bench-memory-feedback.mjs` 做离线合成验证。详见[方案](docs/superpowers/specs/2027-01-01-unified-memory-feedback-design.md)、[实施计划](docs/superpowers/plans/2027-01-01-unified-memory-feedback-implementation.md)和[验证记录](docs/unified-memory-feedback-validation.md)。
+源码检出目录中可运行 `node scripts/bench-memory-feedback.mjs` 做离线合成验证。安装 Codex CLI 后，`node scripts/check-codex-feedback.mjs` 可在临时配置中用本机脚本响应核验实际事件和 MCP 反馈。详见[方案](docs/superpowers/specs/2027-01-01-realtime-memory-feedback-design.md)、[实施计划](docs/superpowers/plans/2027-01-01-realtime-memory-feedback-implementation.md)和[验证记录](docs/realtime-feedback-validation.md)。
 
 ---
 
@@ -506,7 +511,7 @@ node lib/recall-learning-cli.js clear "/记忆库路径" "/工作目录"
 - **发送前先落盘**：whitelist 投影（真实用户消息、最终回复、工具名 + 成败、有界文件路径）先在 `$DSH_HOME/data/obsidian-mem/pending/` 以 0700/0600 落盘，再调用模型；原始会话记录不进 vault。
 - **不发送**：插件注入、推理块、原始工具输出、工具参数、子 agent 转录、凭证文件、环境变量。
 - **凭证擦洗**：确定性扫描会**整条跳过**看起来像凭证的消息并记录；不是穷举，未识别的秘密仍可能到达模型。
-- **目的地**：只有配置的模型路由或会话上一次记录的路由；没有路由就 deferred，不默认调用；无遥测。
+- **模型选择**。DSH 记录发起回合的模型，供后台蒸馏使用。整理与复查优先用当前会话，仅在没有会话时才可能使用同项目保存的有效路由。显式配置始终优先。缺少可用路由时推迟处理。Codex 和 Antigravity 默认由当前 Agent 通过工具保存和反馈，后台蒸馏需单独配置 HTTP。不会用模型名称冒充对话权限。向量和可选重排仍按独立检索配置运行。
 - **出网**：`egress: loopback` 只接受字面 `127.0.0.1` / `::1`；`remote` 是显式决定，会在检索诊断里记录。端点拒绝内嵌凭证、query、fragment；从不跟随重定向；非 2xx 只报状态码，不回显上游正文；密钥经 `redactSecret` 从错误/诊断/日志中清除。
 - **面板**：只读基线；只有五个 preview → confirm 写操作能写；loopback / same-origin 栅栏（含 `dsh-app://` 代理）。
 

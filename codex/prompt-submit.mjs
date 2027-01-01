@@ -1,20 +1,16 @@
 #!/usr/bin/env node
 // @ts-check
 
-import { hookEnabled, readSettings } from './settings.mjs'
+import { hookEnabled } from './settings.mjs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 
-import {
-  acquirePrivateLock,
-  readPrivateJson,
-  writePrivateJsonAtomic,
-} from '../lib/private-state.js'
+import { writePrivateJsonAtomic } from '../lib/private-state.js'
 import { requestIntent } from '../lib/recall-cues.js'
 import {
-  hydrateRecallTracker,
+  beginRecallTurn,
   serializeRecallTracker,
   recordEventDelivery,
 } from '../lib/recall-state.js'
@@ -22,9 +18,16 @@ import { containsCredential, looksInjected } from '../lib/user-source.js'
 import { eventWitness, readRootTurns } from './rollout.mjs'
 import { hookRecall } from '../lib/recall-policy.js'
 
-const CONTINUE = Object.freeze({ continue: true }),
-  MAX_SEEN = 64,
-  MAX_STATE_BYTES = 32768
+import {
+  MAX_SEEN,
+  statePath,
+  readSeen,
+  publish,
+  recallSettings,
+  liveBudget,
+} from './prompt-state.mjs'
+
+const CONTINUE = Object.freeze({ continue: true })
 const DEBUG = process.env.OBSIDIAN_MEM_HOOK_DEBUG === '1'
 const nonEmpty = (v) => typeof v === 'string' && v.trim() !== ''
 const canRecall = (text) =>
@@ -32,69 +35,6 @@ const canRecall = (text) =>
   !containsCredential(text) &&
   !looksInjected(text) &&
   !requestIntent(text).refused
-const statePath = (root, id) =>
-  join(root, 'prompt-recall', `${createHash('sha256').update(id).digest('hex')}.json`)
-
-function recallSettings(root) {
-  const { enabled, eventRecall, injectBrief, failureRecall, vaultPath, recallBudgetChars } =
-    readSettings(root)
-  return JSON.stringify([
-    enabled,
-    eventRecall,
-    injectBrief,
-    failureRecall,
-    vaultPath,
-    recallBudgetChars,
-  ])
-}
-
-const revision = (row) => JSON.stringify([row?.scope, row?.witness, row?.claim])
-
-// A one-use claim coordinates independent processes. The lock covers only
-// the final authority check and private state update. Retrieval runs outside.
-async function publish(path, root, expected, update) {
-  const release = await acquirePrivateLock({ path, root }, { timeoutMs: 120 })
-  try {
-    const row = await readPrivateJson(path, { root, maxBytes: MAX_STATE_BYTES })
-    if (revision(row) !== expected) return null
-    const next = await update(row)
-    if (!next) return null
-    await writePrivateJsonAtomic(path, next, {
-      root,
-      pretty: false,
-      durable: false,
-      chmodDir: true,
-      maxBytes: MAX_STATE_BYTES,
-    })
-    return revision(next)
-  } finally {
-    await release()
-  }
-}
-
-async function readSeen(path, scope) {
-  try {
-    const val = await readPrivateJson(path, { maxBytes: MAX_STATE_BYTES })
-    const stamp = revision(val)
-    if (scope && val?.scope !== scope) return { seen: new Set(), existed: false, stamp }
-    const paths = Array.isArray(val?.paths)
-      ? val.paths
-          .filter(
-            (p) =>
-              typeof p === 'string' &&
-              p.length <= 512 &&
-              /^(?:Projects|Methods|Library\/Notes)\//u.test(p),
-          )
-          .slice(-MAX_SEEN)
-      : []
-    const seen = new Set(paths)
-    if (val?.recall) hydrateRecallTracker(seen, val.recall)
-    return { seen, existed: val !== null, witness: val?.witness, claim: val?.claim, stamp }
-  } catch {
-    return { seen: new Set(), existed: false }
-  }
-}
-
 /**
  * @param {string} raw
  * @param {{out?: {write: Function}, err?: {write: Function}, open?: Function, onTurn?: Function}} [io]
@@ -110,16 +50,31 @@ export async function runHook(raw, io = {}) {
   let deliver
   try {
     const input = JSON.parse(raw)
-    const enabledTurn =
+    const eligible =
       input?.hook_event_name === 'UserPromptSubmit' &&
       nonEmpty(input.cwd) &&
       nonEmpty(input.session_id) &&
-      canRecall(input.prompt) &&
       (await hookEnabled('userPromptSubmit'))
+    const enabledTurn = eligible && canRecall(input.prompt)
+    if (eligible && io.onTurn && !enabledTurn)
+      await (await import('./turn-workspace.mjs')).revokeUsage(input).catch(() => {})
     if (enabledTurn && io.onTurn) await io.onTurn(input).catch(() => {})
-    if (enabledTurn && hookRecall('codex', input.model).search) {
-      const open = io.open ?? (await import('./runtime.mjs')).openMemory
-      memory = open({ cwd: input.cwd })
+    const route = enabledTurn && hookRecall('codex', input.model)
+    // Automatic agent-led lookup skips the prompt search. A trusted tool
+    // hook can still assist after a verified incident. A forced opt-out wins.
+    const realtime = !!(
+      route &&
+      input.turn_id &&
+      input.transcript_path &&
+      (route.search || route.reason === 'codex-astra') &&
+      (await hookEnabled('postToolUse'))
+    )
+    if (route && (route.search || realtime)) {
+      const open = route.search
+        ? (io.open ?? (await import('./runtime.mjs')).openMemory)
+        : (await import('./runtime-settings.mjs')).eventContext
+      memory = await open({ cwd: input.cwd })
+      const initialSettings = memory.dataRoot ? recallSettings(memory.dataRoot) : null
       const enabled = memory.config.enabled !== false && memory.config.injectBrief !== false
       const selection = enabled ? await memory.services.selectionFor?.(input.cwd) : null
       check = selection?.check
@@ -130,15 +85,43 @@ export async function runHook(raw, io = {}) {
         const key = selection ? 'context\0' + input.session_id : input.session_id
         const scope = selection ? createHash('sha256').update(selection.key).digest('hex') : null
         const path = statePath(memory.dataRoot, key)
-        const { seen, existed, witness, claim, stamp } = await readSeen(path, scope)
+        const {
+          seen,
+          existed,
+          witness,
+          claim,
+          stamp,
+          generation: priorGeneration,
+        } = await readSeen(path, scope)
         const events =
-          memory.config.eventRecall && memory.config.failureRecall && memory.config.injectBrief
+          memory.config.eventRecall &&
+          (realtime || memory.config.failureRecall) &&
+          memory.config.injectBrief
             ? await import('../lib/event-recall.js')
             : null
         const area = events?.eventRequest(input.prompt)
           ? events.eventScope(input.cwd, selection, binding)
           : null
         const nextWitness = eventWitness(input, area)
+        const location = {
+          home: memory.home,
+          dataRoot: memory.dataRoot,
+          vaultRoot: memory.config.vaultPath,
+        }
+        const readPolicy = async () =>
+          (await import('../lib/context-policy.js')).readMemoryPolicy(location)
+        const generation = nextWitness
+          ? (selection?.policy.generation ?? (await readPolicy()).generation)
+          : null
+        const permitted = async () => {
+          if (!(await hookEnabled('userPromptSubmit')) || !active()) return false
+          if (selection) await selection.check()
+          else if (nextWitness) {
+            const policy = await readPolicy()
+            if (policy.enabled || policy.generation !== generation) return false
+          }
+          return true
+        }
         if (nextWitness && (claim === nextWitness || witness === nextWitness))
           throw new Error('Repeated event turn')
         const continuing =
@@ -146,7 +129,12 @@ export async function runHook(raw, io = {}) {
             input.prompt.trim(),
           )
         const watch =
-          nextWitness && continuing && witness
+          route.search &&
+          memory.config.failureRecall &&
+          nextWitness &&
+          continuing &&
+          witness &&
+          priorGeneration === generation
             ? {
                 scope: area,
                 cwd: input.cwd,
@@ -155,9 +143,10 @@ export async function runHook(raw, io = {}) {
                 witness,
               }
             : null
-        const initialSettings = watch ? recallSettings(memory.dataRoot) : null
         const history =
-          selection && !existed ? null : await readRootTurns(input, watch).catch(() => null)
+          !route.search || (selection && !existed)
+            ? null
+            : await readRootTurns(input, watch).catch(() => null)
         let expected = stamp
         if (history?.previousEvent) {
           expected = await publish(path, memory.dataRoot, stamp, (row) => ({
@@ -168,14 +157,43 @@ export async function runHook(raw, io = {}) {
         }
         const prev = history?.previousUser
         const context = canRecall(prev) ? [...prev].slice(0, 800).join('') : null
-        const { promptRecall } = await import('../lib/prompt-recall.js')
-        const map = await promptRecall({
-          prompt: input.prompt,
-          search: memory.services.search,
-          seenPaths: seen,
-          maxChars: memory.config.recallBudgetChars,
-          context,
-        })
+
+        const active = () =>
+          memory.config.enabled !== false &&
+          memory.config.injectBrief !== false &&
+          initialSettings === recallSettings(memory.dataRoot)
+        const learning =
+          route.search && memory.config.recallLearning && memory.config.autoCapture
+            ? (await import('../lib/recall-learning.js')).learningHooks(memory)
+            : null
+        const map = route.search
+          ? await (
+              await import('../lib/prompt-recall.js')
+            ).promptRecall({
+              rankPrompt: learning?.rankPrompt?.({
+                cwd: input.cwd,
+                binding,
+                selection,
+                live: active,
+              }),
+              prompt: input.prompt,
+              search: memory.services.search,
+              seenPaths: seen,
+              maxChars: memory.config.recallBudgetChars,
+              context,
+            })
+          : {
+              text: null,
+              chars: 0,
+              injected: 0,
+              paths: [],
+              outcome: 'no-query',
+              commit: undefined,
+              recheck: undefined,
+            }
+        if (!route.search && nextWitness) beginRecallTurn(seen, [])
+        const live =
+          realtime && nextWitness ? liveBudget(input, memory.dataRoot, area, generation, map) : null
         const previous = history?.previousEvent
         let extra = null
         if (previous && events.eventRequest(prev)) {
@@ -195,11 +213,14 @@ export async function runHook(raw, io = {}) {
         }
         await selection?.check()
         if (map.text !== null) {
-          answer = {
-            hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: map.text },
-          }
+          if (!nextWitness && !map.recheck)
+            answer = {
+              hookSpecificOutput: {
+                hookEventName: 'UserPromptSubmit',
+                additionalContext: map.text,
+              },
+            }
           for (const s of map.paths) seen.add(s)
-          memory.activity?.record(map.paths, 'recall')
         }
         if (
           nextWitness ||
@@ -210,39 +231,48 @@ export async function runHook(raw, io = {}) {
           deliver = async () => {
             const payload = () => ({
               ...(scope ? { version: 3, scope } : { version: 2 }),
-              ...(nextWitness ? { witness: nextWitness } : {}),
+              ...(nextWitness ? { witness: nextWitness, generation } : {}),
+              ...(live && !extra ? { live } : {}),
               paths: [...seen].slice(-MAX_SEEN),
               recall: serializeRecallTracker(seen),
             })
-            if (nextWitness) {
+            if (nextWitness || map.recheck) {
               // A competing writer can outlive our earlier checks. Validate
               // after acquiring the lease, then publish the receipt and
               // return exactly the response accepted by that transaction.
-              if (extra) answer = CONTINUE
               const published = await publish(path, memory.dataRoot, expected, async () => {
+                if (!(await permitted())) return null
+                if (map.recheck) {
+                  if (!(await map.recheck())) return null
+                  map.commit()
+                }
                 if (extra) {
-                  if (
-                    !(await extra.recheck()) ||
-                    !(await hookEnabled('userPromptSubmit')) ||
-                    !hookRecall('codex', input.model).search ||
-                    initialSettings !== recallSettings(memory.dataRoot) ||
-                    !(await history.unchanged()) ||
-                    !extra.valid()
-                  )
+                  if (!(await extra.recheck()) || !(await history.unchanged()) || !extra.valid())
                     return null
                   recordEventDelivery(seen, extra.item)
                 }
-                return payload()
+                return active() ? payload() : null
               })
-              if (published && extra)
-                answer = {
-                  hookSpecificOutput: {
-                    hookEventName: 'UserPromptSubmit',
-                    additionalContext: [map.text, extra.text].filter(Boolean).join('\n'),
-                  },
-                }
+              if (!published || !(map.text || extra)) return
+              if (map.text && !requestIntent(input.prompt).declinesStorage)
+                memory.activity?.record(map.paths, 'recall')
+              if (
+                !(await permitted()) ||
+                (map.recheck && !(await map.recheck())) ||
+                (extra && (!(await history.unchanged()) || !(await extra.recheck()))) ||
+                !active()
+              )
+                return
+              answer = {
+                hookSpecificOutput: {
+                  hookEventName: 'UserPromptSubmit',
+                  additionalContext: [map.text, extra?.text].filter(Boolean).join('\n'),
+                },
+              }
               return
             }
+            if (map.text && !requestIntent(input.prompt).declinesStorage)
+              memory.activity?.record(map.paths, 'recall')
             await writePrivateJsonAtomic(path, payload(), {
               root: join(memory.dataRoot, 'prompt-recall'),
               pretty: false,

@@ -31,6 +31,7 @@ const STRING_FIELDS = [
 ]
 const BOOL_FIELDS = [
   'recallOptOut',
+  'captureOptOut',
   'briefInjected',
   'bindHintShown',
   'lintHintSent',
@@ -99,6 +100,8 @@ export function emptyConversationState(conversationId, now = Date.now()) {
     pendingUserTurns: 0,
     lastUserPrompt: null,
     recallOptOut: false,
+    captureOptOut: false,
+    usageProof: null,
     lastCapturedStepIndex: -1,
     lastCompactionStepIndex: -1,
     briefInjected: false,
@@ -144,6 +147,7 @@ function normalizeConversationState(raw, conversationId) {
       : -1,
     briefEpoch: Number.isSafeInteger(raw.briefEpoch) && raw.briefEpoch >= 1 ? raw.briefEpoch : 1,
     turnCount: Number.isSafeInteger(raw.turnCount) && raw.turnCount >= 0 ? raw.turnCount : 0,
+    usageProof: isObj(raw.usageProof) ? raw.usageProof : null,
     events: isObj(raw.events) ? raw.events : null,
     pendingFailureHint: isObj(raw.pendingFailureHint) ? raw.pendingFailureHint : null,
     failureStreak: isObj(raw.failureStreak) ? raw.failureStreak : base.failureStreak,
@@ -205,19 +209,29 @@ export async function readConversationState({ dataRoot = resolveDataRoot(), conv
 
 // A veto needs no workspace grant. In particular a missing cwd must not
 // promote the last active directory or touch the workspace routing index.
-export async function revokeConversationRecall(dataRoot, conversationId, refused = false) {
+export async function revokeConversationRecall(
+  dataRoot,
+  conversationId,
+  refused = false,
+  declinesStorage = false,
+) {
   if (!conversationId) return
   const root = antigravityRoot(dataRoot)
   const path = sessionFilePath(dataRoot, conversationId)
-  if (!refused && !(await readConversationState({ dataRoot, conversationId })).events) return
+  if (!refused && !declinesStorage) {
+    const state = await readConversationState({ dataRoot, conversationId })
+    if (!state.events && !state.usageProof && !state.captureWitness) return
+  }
   await withPrivateLock({ path, root }, async () => {
     const cur = await readConversationState({ dataRoot, conversationId })
-    if (!cur.events && !refused) return
+    cur.usageProof = null
+    cur.captureWitness = null
+    if (declinesStorage)
+      Object.assign(cur, { captureOptOut: true, pendingFailureHint: null, failureStreak: null })
     cur.events = null
     if (refused)
       Object.assign(cur, {
         recallOptOut: true,
-        captureWitness: null,
         lastUserPrompt: null,
         pendingFailureHint: null,
         failureStreak: null,
@@ -301,6 +315,7 @@ export async function updateConversationState({
       next = emptyConversationState(conversationId, now)
       next.recallScope = recallScope
       next.recallOptOut = previous.recallOptOut
+      next.captureOptOut = previous.captureOptOut
       next.lastCapturedStepIndex = previous.lastCapturedStepIndex
       // Remember a stale transcript position across a move, never its grant.
       next.captureSeen = previous.captureSeen
@@ -311,6 +326,7 @@ export async function updateConversationState({
       next.workspacePaths = normalizeStringList(workspacePaths, 32)
       if (!next.cwd && cwd == null) next.cwd = next.workspacePaths[0]
     }
+    if (nonBlank(cwd) && cwd !== next.cwd) next.usageProof = null
     for (const k of PATCH_TEXT_FIELDS) if (nonBlank(patches[k])) next[k] = patches[k]
     if (typeof update === 'function') {
       const transformed = await update(next)

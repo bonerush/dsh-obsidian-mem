@@ -1031,6 +1031,24 @@ test('Codex Stop and a fresh HTTP worker process ignore the wake-up directory', 
   const noLaunch = { launch() {} }
   assert.equal(await captureStop(input, noLaunch), null)
   await w.policy('enable-capture')
+  await writeFile(
+    input.transcript_path,
+    rows
+      .map((r) => JSON.stringify(r))
+      .join('\n')
+      .replace('Test the release.', 'Do not store this turn.') + '\n',
+  )
+  let launched = false
+  assert.equal(
+    await captureStop(input, {
+      launch() {
+        launched = true
+      },
+    }),
+    null,
+  )
+  assert.equal(launched, false, 'a refused turn does not wake the HTTP worker')
+  await writeFile(input.transcript_path, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
   const job = await captureStop(input, noLaunch)
   assert.equal(job?.areaId, (await w.context(cwd)).areaId)
   assert.equal(await captureStop(input, noLaunch), null)

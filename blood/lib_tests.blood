@@ -22,6 +22,8 @@ test "maintenance forwards only the keys of the requested operation" {
     assert plan.default_value == "show"
     assert !dispatch("mem_admin", "projects", false, false).optional.contains("retry")
     assert dispatch("mem_admin", "lint", false, false).flags == ["report", "prune"]
+    assert dispatch("mem_admin", "feedback", false, false).optional == ["used"]
+    assert !dispatch("mem_admin", "curation", false, false).optional.contains("used")
 }
 
 test "raw section input rejects invalid bytes and keeps JSON compatibility" {
