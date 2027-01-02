@@ -584,6 +584,4 @@ MIT。图谱 worker 内打包的 D3 模块（`d3-force` / `d3-quadtree` / `d3-di
 
 - [`docs/guide/`](docs/guide/README.md)：一小时项目指南（概念、架构、会话、存储、可靠性、排障、Codex）
 - [`antigravity/README.md`](antigravity/README.md)：Antigravity 适配器总览、DSH 配置继承与本地安装（`node antigravity/prepare.mjs --install`）
-- [`docs/p0-compatibility.md`](docs/p0-compatibility.md)：宿主事实测量（会话、事件、`ctx.llm`、注入时序）
 - [`CHANGELOG.md`](CHANGELOG.md)：每个版本的能力与未验证清单
-- [`docs/dogfood-results.md`](docs/dogfood-results.md)、[`docs/smoke-results.md`](docs/smoke-results.md)：端到端运行记录
