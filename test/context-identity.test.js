@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { ChildProcess, execFile } from 'node:child_process'
 import {
   chmod,
   link,
@@ -27,6 +27,7 @@ import {
   assertPrivateFile,
   createDirectoryLink,
   HAS_POSIX_MODES,
+  registerTreeCleanup,
   skipWithoutDirectorySymlink,
 } from './platform-capabilities.js'
 
@@ -55,7 +56,7 @@ async function locateInChild(options, cwd, request = {}) {
 
 async function fixture(t) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'context-identity-')))
-  t.after(() => rm(home, { recursive: true, force: true }))
+  registerTreeCleanup(t, home)
   const path = (...parts) => join(home, ...parts)
   const options = { home, vaultRoot: path('vault'), dataRoot: path('private') }
   const locate = (dir, forWrite = false, overrides = {}) =>
@@ -292,6 +293,30 @@ test('recreating a same-name repository or switching vaults grants no access to 
   await repo('repo')
   assert.equal((await locate('repo')).kind, 'new-project')
   assert.notEqual((await locate('repo', true)).binding.projectId, original.binding.projectId)
+})
+
+test('a refused worktree releases both Git processes before returning', async (t) => {
+  const { folder, path, locate } = await fixture(t)
+  await folder('broken')
+  await writeFile(path('broken/.git'), 'gitdir: missing')
+  let started = 0
+  let closed = 0
+  const spawn = ChildProcess.prototype.spawn
+  t.mock.method(ChildProcess.prototype, 'spawn', function (options) {
+    const result = spawn.call(this, options)
+    if (this.spawnargs.includes('worktree') || this.spawnargs.includes('--git-common-dir')) {
+      started++
+      this.once('close', () => {
+        closed++
+      })
+    }
+    return result
+  })
+  const refused = await locate('broken', true)
+  assert.equal(refused.kind, 'blocked')
+  assert.equal(started, 2)
+  assert.equal(closed, started)
+  await rename(path('broken'), path('released'))
 })
 
 test('no personal fallback for missing, unsafe or malformed locations', async (t) => {
