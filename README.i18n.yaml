@@ -13,8 +13,8 @@
 # has no documentation site: no `description`/`kind` frontmatter on either README (it
 # is docs-site metadata, and GitHub renders it as a table), and explicit
 # `<a id="…">` anchors only on the headings a link targets rather than on all of them.
-# Both anchors that exist are spelled with the English slug, so one anchor resolves
+# All shared anchors are spelled with the English slug, so one anchor resolves
 # from either language.
 
-README.md: 524d95a4dda6167d0b010f2704ccc4f45951e366
-README.zh.md: 6d6e1e8704b66682a880bd3d9e72e424786f1c2e
+README.md: f3f3a6f2e31839b5071093d3b76ce33e5e8d565f
+README.zh.md: 2dc15571bdf6a6ec56bdf0bd9b2118a993a7a4e3

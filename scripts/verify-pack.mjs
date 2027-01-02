@@ -90,7 +90,7 @@ const REQUIRED_ASSETS = [
   ['cordis.patch.yml', 'the bundle patch that mounts the row'],
   ['dsh.plugin.json', 'the marketplace manifest'],
   ['README.md', 'the install and honest-limits documentation'],
-  ['LICENSE', 'the declared MIT license'],
+  ['LICENSE', 'the MITNC-1.0 license and third-party notices'],
 ]
 
 /** The six registered tools; the design deliberately caps the surface at six. */

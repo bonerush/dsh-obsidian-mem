@@ -46,7 +46,7 @@ export const REQUIRED_ENTRIES = [
   ['package/README.zh.md', 'the Chinese half of the documentation pair'],
   ['package/README.i18n.yaml', 'the hash record that keeps the pair honest'],
   ['package/CHANGELOG.md', 'the honest-limits record'],
-  ['package/LICENSE', 'the declared MIT license'],
+  ['package/LICENSE', 'the MITNC-1.0 license and third-party notices'],
 ]
 
 /**
