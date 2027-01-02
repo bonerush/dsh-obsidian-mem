@@ -578,6 +578,4 @@ MIT. The D3 modules bundled into the graph worker (`d3-force` / `d3-quadtree` / 
 
 - [`docs/guide/`](docs/guide/README.md): the one-hour project guide (concepts, architecture, sessions, storage, reliability, troubleshooting, Codex)
 - [`antigravity/README.md`](antigravity/README.md): Antigravity adapter overview, DSH config inheritance, and installation (`node antigravity/prepare.mjs --install`)
-- [`docs/p0-compatibility.md`](docs/p0-compatibility.md): measured host facts (sessions, events, `ctx.llm`, injection timing)
 - [`CHANGELOG.md`](CHANGELOG.md): capabilities and unverified items for every version
-- [`docs/dogfood-results.md`](docs/dogfood-results.md) and [`docs/smoke-results.md`](docs/smoke-results.md): end-to-end run records

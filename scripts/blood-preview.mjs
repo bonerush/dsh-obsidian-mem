@@ -54,6 +54,23 @@ export function verifyPreviewRef(root, tag) {
 export function stampPreview(root, tag, commit) {
   const version = previewVersion(tag)
   const read = (file) => readFileSync(join(root, file), 'utf8')
+  // Release pages and the two downloads have no docs/ tree. Keep references
+  // tied to their evidence even after the preview branch advances.
+  const prefix = 'https://github.com/bonerush/dsh-obsidian-mem/blob/' + commit + '/'
+  const pair = ['README.md', 'README.zh.md']
+  for (const name of [...pair, 'CHANGELOG.md']) {
+    const linked = read(name).replace(
+      /\]\((?=(?:docs\/|(?:codex|antigravity)\/README\.md))/gu,
+      '](' + prefix,
+    )
+    writeFileSync(join(root, name), linked)
+  }
+  const hashes = git(root, 'hash-object', '--no-filters', ...pair).split(/\r?\n/u)
+  const record = read('README.i18n.yaml').replace(
+    /^(README(?:\.zh)?\.md): [0-9a-f]{40}$/gmu,
+    (_, name) => name + ': ' + hashes[pair.indexOf(name)],
+  )
+  writeFileSync(join(root, 'README.i18n.yaml'), record)
   const body = parseChangelog(read('CHANGELOG.md'))?.unreleased.join('\n').trim()
   if (!body) throw new Error('The Blood preview needs notes under ## Unreleased')
   const files = [

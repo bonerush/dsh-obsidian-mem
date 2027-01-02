@@ -72,7 +72,7 @@ function fixture(t) {
   git('update-ref', 'refs/remotes/origin/main', base)
   put(
     'CHANGELOG.md',
-    '# Log\n\n## Unreleased\n\n### Added\n\n- Preview tests.\n\n## 4.1.0\n\n- Stable only.\n',
+    '# Log\n\n## Unreleased\n\n### Added\n\n- Preview tests. [Evidence](docs/validation.md#results)\n\n## 4.1.0\n\n- Stable only.\n',
   )
   mkdirSync(join(root, 'lib'))
   put('lib/blood.wasm', 'sample')
@@ -107,6 +107,15 @@ test('a staged preview has one version across DSH, the MCP manifest, lock and An
   const { stampPreview } = await release()
   const { root, put } = fixture(t)
   const version = '4.1.0'
+  for (const name of ['README.md', 'README.zh.md'])
+    put(
+      name,
+      '[说明](docs/guide/README.md) [local](CHANGELOG.md) [web](https://example.org/docs/a)',
+    )
+  put(
+    'README.i18n.yaml',
+    ['README.md', 'README.zh.md'].map((name) => name + ': ' + 'a'.repeat(40)).join('\n') + '\n',
+  )
   mkdirSync(join(root, 'antigravity/plugin/sidecars/memory-panel'), { recursive: true })
   const manifests = [
     'package.json',
@@ -127,6 +136,24 @@ test('a staged preview has one version across DSH, the MCP manifest, lock and An
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json')))
   assert.equal(lock.packages[''].version, tag.slice(1))
   assert.equal(lock.packages['node_modules/example'].version, version)
+  const base = 'https://github.com/bonerush/dsh-obsidian-mem/blob/' + commit + '/'
+  for (const body of [notes, readFileSync(join(root, 'CHANGELOG.md'), 'utf8')])
+    assert.ok(body.includes('[Evidence](' + base + 'docs/validation.md#results)'))
+  const hashes = parse(readFileSync(join(root, 'README.i18n.yaml'), 'utf8'))
+  for (const name of ['README.md', 'README.zh.md']) {
+    const file = join(root, name)
+    const text = readFileSync(file, 'utf8')
+    assert.equal(
+      text,
+      '[说明](' +
+        base +
+        'docs/guide/README.md) [local](CHANGELOG.md) [web](https://example.org/docs/a)',
+    )
+    assert.equal(
+      hashes[name],
+      execFileSync('git', ['hash-object', '--no-filters', file], { encoding: 'utf8' }).trim(),
+    )
+  }
   assert.match(notes, /Preview tests\./u)
   assert.doesNotMatch(notes, /Stable only/u)
   assert.ok(notes.includes(tag) && notes.includes(commit))
