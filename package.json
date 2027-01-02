@@ -33,7 +33,7 @@
     "dsh-obsidian-mem-diagnose": "./lib/diagnose-cli.js",
     "dsh-obsidian-mem-review": "./lib/curation-cli.js"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=22.22.2",
     "dsh": ">=0.1.5-rc.2"

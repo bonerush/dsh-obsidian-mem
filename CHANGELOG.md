@@ -11,6 +11,10 @@ release artifact. The versioning policy is in the README, under Development.
 
 ## Unreleased
 
+### Changed
+
+- This revision adopts [MITNC-1.0 (MIT + No Claude)](LICENSE) for the project’s own work. Third-party components retain their licenses. Earlier releases retain the terms distributed with them.
+
 ## 4.2.0 — 2026-12-30
 
 **An Obsidian-style graph with fewer redraws.** Hover over a note to highlight its direct connections. Use the color groups panel to restore the five memory colors. The overview reuses charts as you move between dates and notes. Windows session updates now retry a brief lock conflict without repeating the write.
