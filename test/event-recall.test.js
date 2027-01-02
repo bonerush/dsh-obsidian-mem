@@ -112,7 +112,7 @@ async function setup(t, options = {}, legacy = false) {
     search: async (a, s, e) => {
       calls.push(a)
       const hits = await m.services.search(a, s, e)
-      await control.afterSearch?.(a, hits)
+      await control.afterSearch?.(a, hits, s)
       return hits
     },
     onEventExposure: (p) => exposures.push(p),
@@ -837,21 +837,34 @@ test('a verified project can finish a slow lookup and still recheck authority be
   assert.ok(checked > 0)
 })
 
+test('plain workspace hints allow for Windows file latency and keep the short deadline elsewhere', async (t) => {
+  const f = await setup(t)
+  await f.save(failure)
+  await f.start()
+  f.control.afterSearch = () => delay(560)
+  f.fail()
+  const delivered = (await f.step()).includes('RETRYMARK')
+  assert.equal(delivered, process.platform === 'win32')
+})
+
 test('event deadline also covers a search implementation which ignores cancellation', async (t) => {
   const { start, save, tool, step, control } = await setup(t)
   await save(file, 'convention', 'COLOURMARK')
   await start()
-  let late = false
-  control.afterSearch = () =>
-    new Promise((resolve) =>
-      setTimeout(() => {
-        late = true
-        resolve()
-      }, 850),
-    )
+  let guard
+  let timer
+  control.afterSearch = (_args, _hits, signal) => {
+    guard = signal
+    // The fallback bounds a broken implementation as well. Only the real
+    // deadline may cancel the lookup. Resolve late so a leaked result fails.
+    return new Promise((resolve) => {
+      timer = setTimeout(resolve, process.platform === 'win32' ? 2800 : 850)
+    })
+  }
+  t.after(() => clearTimeout(timer))
   tool()
   assert.equal(await step(), '')
-  assert.equal(late, false)
+  assert.equal(guard?.aborted, true)
   control.afterSearch = null
   assert.match(await step(file), /COLOURMARK/u)
 })
