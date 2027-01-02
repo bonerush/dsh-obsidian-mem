@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { promises as fs } from 'node:fs'
 import {
   appendFile,
   chmod,
@@ -821,6 +822,21 @@ test('a single event needs an exact basename, valid direct local source and matc
   assert.equal(await step(), '')
 })
 
+test('a verified project can finish a slow lookup and still recheck authority before delivery', async (t) => {
+  const f = await setup(t)
+  execFileSync('git', ['init', '-q'], { cwd: f.cwd })
+  await f.save(failure)
+  await f.start()
+  let checked = 0
+  f.control.afterCheck = () => {
+    checked++
+  }
+  f.control.afterSearch = () => delay(560)
+  f.fail()
+  assert.match(await f.step(), /RETRYMARK/u)
+  assert.ok(checked > 0)
+})
+
 test('event deadline also covers a search implementation which ignores cancellation', async (t) => {
   const { start, save, tool, step, control } = await setup(t)
   await save(file, 'convention', 'COLOURMARK')
@@ -1572,14 +1588,26 @@ for (const [legacy, change] of [
       const dir = join(f.dataRoot, 'recall-learning')
       const [file] = await readdir(dir)
       const release = await acquirePrivateLock({ root: f.dataRoot, path: join(dir, file) })
+      // Observe an actual collision. A temporary filename is neither a
+      // guarantee that the writer is waiting nor part of the lock contract.
+      const collision = Promise.withResolvers()
+      const lock = join(dir, file) + '.lock'
+      let acquired = false
+      t.mock.method(fs, 'mkdir', async (path, ...args) => {
+        if (path !== lock) return mkdir(path, ...args)
+        try {
+          const result = await mkdir(path, ...args)
+          acquired = true
+          return result
+        } catch (error) {
+          collision.resolve(true)
+          throw error
+        }
+      })
       f.tool('read', 'private/log.txt')
       const pending = f.finish()
       try {
-        for (let n = 0; n < 100; n++) {
-          if ((await readdir(dir)).some((name) => name.startsWith('.lock-'))) break
-          await delay(10)
-        }
-        assert.ok((await readdir(dir)).some((name) => name.startsWith('.lock-')))
+        assert.ok(await Promise.race([collision.promise, pending.then(() => false)]))
         if (change.startsWith('local map')) {
           const base = join(f.dataRoot, 'contexts')
           const [vault] = await readdir(base)
@@ -1598,6 +1626,7 @@ for (const [legacy, change] of [
         await release()
       }
       await pending
+      assert.ok(acquired)
       assert.equal(JSON.parse(await readFile(join(dir, file), 'utf8')).associations, 0)
     },
   )

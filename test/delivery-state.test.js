@@ -888,6 +888,50 @@ function sha256ForTest(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
+test('a replacement-capable rename must never consume a live legacy lock', async (t) => {
+  const { root } = await fixture(t)
+  const target = { root, path: join(root, 'windows.json') }
+  const lock = target.path + '.lock'
+  await writeFile(lock, 'busy')
+  const rename = fs.rename
+  t.mock.method(fs, 'rename', async (from, to) => {
+    if (to === lock) await fs.unlink(lock)
+    return rename(from, to)
+  })
+  await assert.rejects(acquirePrivateLock(target, { timeoutMs: 0 }), { code: 'state-lock-timeout' })
+  assert.equal(await readFile(lock, 'utf8'), 'busy')
+})
+
+test('a publisher paused before marking a lease cannot join a successor', async (t) => {
+  const { root } = await fixture(t)
+  const target = { root, path: join(root, 'paused.json') }
+  const lock = target.path + '.lock'
+  const mkdir = fs.mkdir
+  let paused = false
+  let release
+  t.mock.method(fs, 'mkdir', async (path, ...options) => {
+    const result = await mkdir(path, ...options)
+    if (path === lock && !paused) {
+      paused = true
+      const old = new Date(Date.now() - 120_000)
+      await fs.utimes(lock, old, old)
+      release = await acquirePrivateLock(target)
+    }
+    return result
+  })
+  try {
+    await assert.rejects(acquirePrivateLock(target), { code: 'state-lock-timeout' })
+    assert.ok(release)
+    assert.equal((await fs.readdir(lock)).length, 1)
+    await assert.rejects(acquirePrivateLock(target, { timeoutMs: 0 }), {
+      code: 'state-lock-timeout',
+    })
+  } finally {
+    await release?.()
+  }
+  await assert.rejects(fs.lstat(lock), { code: 'ENOENT' })
+})
+
 test('an aged live lock survives sleep and retains the delivery timeout contract', async (t) => {
   const { root } = await fixture(t)
   const target = { root, path: join(root, 'x.json') }
