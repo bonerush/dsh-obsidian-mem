@@ -44,6 +44,7 @@ release artifact. The versioning policy is in the README, under Development.
 
 ### Fixed
 
+- Failed Git workspace checks wait for both Git processes to release the working directory. The regression test observes both close events before renaming a malformed worktree. Invalid worktrees remain blocked.
 - Private writers now acquire directories exclusively, preserving active file locks on Windows. Event hints allow up to 2.2 seconds for lookup and revalidation on Windows or in unified projects. Other event lookups retain the 500 ms limit. Regression tests cover replacement of an existing lock, interrupted publication, slow lookups and cancellation. Heavy I/O can still suppress a hint.
 - Blood release notes and packaged documentation link to the exact commit containing the validation records. The archive check verified all 18 references in the notes, changelog and two READMEs.
 - A live session with an unavailable model cannot borrow a previous provider for review or queued habit extraction. Proactive saves and graph activity respect storage refusals even with automatic recall off. A later grant cannot authorize a write from the previously refused Codex turn. Credited retries require the same actual shell and a host sampling order consistent with delivery.
