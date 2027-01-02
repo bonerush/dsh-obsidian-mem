@@ -1,7 +1,7 @@
 // Shared, synthetic workspaces for the optional Codex and DSH CLI probes.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, realpath, rm, readdir } from 'node:fs/promises'
+import { appendFile, mkdtemp, mkdir, realpath, rm, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { callMemoryTool, openMemory } from '../codex/server.mjs'
@@ -54,13 +54,49 @@ export function checkCase(i, rows, phase) {
     : { ...result, search: rows[2][i] }
 }
 
-/** Give both applications identical private, disposable, marker-only input. */
-export async function runIsolatedHost(setup, runCase) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'memory-probe-')))
+/** A project decision, a stated project habit and a hand-written global preference. */
+export async function feedbackSources(services, vaultRoot) {
+  const paths = []
+  for (const note of [
+    {
+      type: 'decision',
+      title: 'Archive protocol',
+      body: 'Use local files for this project.',
+      status: 'accepted',
+    },
+    {
+      type: 'convention',
+      title: '习惯：先说结论',
+      body: '用户要求今后先提供结论。',
+      status: 'active',
+    },
+  ])
+    paths.push((await services.write({ ...note, assertion: 'stated' })).path)
+  await appendFile(join(vaultRoot, '_meta/user.md'), '\n- Summarize the test results.\n')
+  return [...paths, '_meta/user.md']
+}
+
+/** Read through the host's actual tool output. No fixture invents a use reference. */
+export function nextUsageCall({ paths, refs, enabled = true }, index, value) {
+  const text = Array.isArray(value) ? value.map((i) => i.text ?? '').join('\n') : String(value)
+  if (index > 0 && index <= paths.length) {
+    const ref = text.match(/"useRef"\s*:\s*"([\w-]{22})"/u)?.[1]
+    assert.equal(!!ref, enabled, 'expected reference availability on read ' + index)
+    assert.ok(text.includes(paths[index - 1]), 'the actual read must still succeed')
+    if (ref) refs.push(ref)
+  }
+  if (index < paths.length) return ['mem_read', { path: paths[index], view: 'excerpt' }]
+  if (enabled && index === paths.length) return ['mem_admin', { action: 'feedback', used: refs }]
+  if (enabled) assert.match(text, /"recorded"\s*:\s*3\b/u)
+  return null
+}
+
+/** Isolate profiles and reject network routes outside the loopback fixture. */
+export function isolatedEnv(home) {
   const codexHome = join(home, 'codex'),
     dshHome = join(home, 'dsh'),
     vaultPath = join(home, 'vault')
-  const env = {
+  return {
     HOME: home,
     USERPROFILE: home,
     CODEX_HOME: codexHome,
@@ -75,6 +111,15 @@ export async function runIsolatedHost(setup, runCase) {
     HTTPS_PROXY: 'http://127.0.0.1:1',
     NO_PROXY: 'localhost,127.0.0.1',
   }
+}
+
+/** Give both applications identical private, disposable, marker-only input. */
+export async function runIsolatedHost(setup, runCase) {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'memory-probe-')))
+  const codexHome = join(home, 'codex'),
+    dshHome = join(home, 'dsh'),
+    vaultPath = join(home, 'vault')
+  const env = isolatedEnv(home)
   const work = join(home, 'subjects')
   try {
     for (const path of [

@@ -201,20 +201,43 @@ export function workspaceDispatcher({ fixed, settings, invoke, close, turnFor })
       return result
     }
 
-    let writeGuard
+    let writeGuard, turn
+    const feedback = name === 'mem_admin' && args?.action === 'feedback'
+    const explicit = fixed !== null || roots !== null
+    // The feedback store rechecks this under its write lock. Post-delivery
+    // checks alone cannot revoke an already committed observation.
+    const current = async () => {
+      if (roots?.reason || (!policy.enabled && roots && roots.paths.length !== 1)) return false
+      if (turn && ((!explicit && turn.rootSelected === false) || !(await turn.current())))
+        return false
+      if (JSON.stringify(await settings()) !== JSON.stringify({ raw, location })) return false
+      return !rootsSignal.aborted
+    }
     const execute = (cwd, signal) =>
-      invoke({ name, args, abortSignal: signal, cwd, raw, policy, roots, location, writeGuard })
+      invoke({
+        name,
+        args,
+        abortSignal: signal,
+        cwd,
+        raw,
+        policy,
+        roots,
+        location,
+        writeGuard,
+        usage:
+          ['mem_read', 'mem_write', 'mem_search'].includes(name) || feedback
+            ? { clientName, metadata, turn, current }
+            : null,
+      })
     if (!policy.enabled)
       return deliver(await execute(fixed ?? roots?.paths[0] ?? process.cwd(), abortSignal))
     if (refreshed !== null) await close()
-    let turn
     try {
       turn = await turnFor?.(location, clientName, metadata)
     } catch {
       return unavailable(name, 'turn-mismatch')
     }
-    const explicit = fixed !== null || roots !== null
-    const boundWrite = !explicit && (name === 'mem_write' || name === 'mem_log')
+    const boundWrite = !explicit && (name === 'mem_write' || name === 'mem_log' || feedback)
     const recover = turnFor && metadata && (explicit || boundWrite || inspection(name, args))
     if (
       launchRefusal &&

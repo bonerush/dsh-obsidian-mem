@@ -36,6 +36,13 @@ const note = {
   title: 'Atlas',
   body: 'PRIVATE_ATLAS_SENTINEL',
 }
+const proactiveNote = {
+  ...note,
+  title: 'Any releases need tests',
+  body: 'Run the checks before releasing.',
+  assertion: 'stated',
+  idempotencyKey: 'agent:v1:scoped-veto',
+}
 const roots = (...paths) => ({ roots: paths.map((p) => ({ uri: pathToFileURL(p).href })) })
 
 async function world(t, { seed = true, enabled = true } = {}) {
@@ -1467,3 +1474,161 @@ test('losing the selected Desktop root under the write lock leaves no note or lo
     [],
   )
 })
+
+for (const enabled of [false, true]) {
+  test(`Codex feedback requires consistent native metadata in the same session (unified=${enabled})`, async (t) => {
+    const f = await world(t, { enabled })
+    const { saveSettings } = await import('../codex/runtime.mjs')
+    saveSettings(f.policy.dataRoot, { enabled: true, autoCapture: true, vaultPath: f.vault })
+    const client = await connect(f, { clientInfo: nativeClient })
+    await client.respond(roots(f.child))
+    const blocked = submit(f, f.child, randomUUID(), '不要查询记忆。')
+    assert.match(
+      (await client.call('mem_write', proactiveNote, blocked)).content[0].text,
+      /agent-memory-skipped/u,
+    )
+    const meta = submit(f, f.child)
+    const later = submit(f, f.child)
+    const read = async (metadata) =>
+      value(await client.call('mem_read', { path: f.path }, metadata))
+    assert.equal((await read()).useRef, undefined)
+    assert.equal(
+      (await client.call('mem_read', { path: f.path, sessionId: meta.sessionId })).isError,
+      true,
+    )
+    const { useRef } = await read(meta)
+    assert.ok(useRef)
+    const report = async (metadata) =>
+      value(await client.call('mem_admin', { action: 'feedback', used: [useRef] }, metadata)).result
+        .recorded
+    assert.equal(await report(later), 0)
+    assert.equal(await report(meta), 1)
+    assert.equal(await report(meta), 0)
+    const fresh = submit(f, f.child)
+    const next = await read(fresh)
+    assert.ok(next.useRef)
+    const optedOut = submit(f, f.child, fresh.sessionId, '不要保存这次记忆。')
+    assert.equal((await read(optedOut)).useRef, undefined)
+    assert.match(
+      (await client.call('mem_write', proactiveNote, optedOut)).content[0].text,
+      /agent-memory-skipped/u,
+    )
+    const stale = await client.call('mem_admin', { action: 'feedback', used: [next.useRef] }, fresh)
+    if (enabled) assert.match(stale.content[0].text, /turn-mismatch/u)
+    else assert.equal(value(stale).result.recorded, 0)
+    assert.equal(
+      value(await client.call('mem_admin', { action: 'feedback', used: [next.useRef] }, optedOut))
+        .result.recorded,
+      0,
+    )
+    const allowed = submit(f, f.child, fresh.sessionId)
+    assert.ok((await read(allowed)).useRef)
+    const oldSave = await client.call('mem_write', proactiveNote, optedOut)
+    assert.match(oldSave.content[0].text, enabled ? /turn-mismatch/u : /agent-memory-skipped/u)
+    assert.ok(value(await client.call('mem_write', proactiveNote, allowed)).id)
+    assert.equal(
+      value(await client.call('mem_admin', { action: 'feedback', used: [next.useRef] }, allowed))
+        .result.recorded,
+      0,
+    )
+    const refused = submit(f, f.child, fresh.sessionId, '禁止查记忆。')
+    assert.equal((await read(allowed)).useRef, undefined)
+    const denied = await client.call('mem_read', { path: f.path }, refused)
+    // A refusal supplies no workspace proof. Unified mode also withholds
+    // the underlying note on a stale turn, before it could issue a receipt.
+    if (enabled) assert.match(denied.content[0].text, /turn-mismatch/u)
+    else assert.equal(value(denied).useRef, undefined)
+  })
+
+  test(`Antigravity feedback requires a live conversation for this exact workspace (unified=${enabled})`, async (t) => {
+    const f = await world(t, { enabled })
+    const { saveAntigravityConfig } = await import('../antigravity/config-store.mjs')
+    const { updateConversationState } = await import('../antigravity/session-store.mjs')
+    const { dataRoot } = f.policy
+    await saveAntigravityConfig({
+      dataRoot,
+      config: { enabled: true, autoCapture: true, vaultPath: f.vault },
+    })
+    const entry = fileURLToPath(new URL('../antigravity/server.mjs', import.meta.url))
+    const client = await connect(f, { entry, clientInfo: { name: 'Antigravity' } })
+    await client.respond(roots(f.child))
+    const owner = { conversationId: 'owner' }
+    const other = { conversationId: 'other' }
+    const panel = (meta, cwd = f.child, update = undefined) =>
+      updateConversationState({ ...meta, dataRoot, cwd, update })
+    const pre = (meta, lastUserInput = 'Check the Atlas decision', extra = {}) =>
+      execFileSync(process.execPath, [join(entry, '..', 'hooks.mjs')], {
+        env: { ...f.env, OBSIDIAN_MEM_RECALL_MODE: 'automatic' },
+        input: JSON.stringify({
+          hookEventName: 'PreInvocation',
+          ...meta,
+          cwd: f.child,
+          lastUserInput,
+          ...extra,
+        }),
+      })
+    const read = async (meta) => {
+      const result = value(await client.call('mem_read', { path: f.path }, meta))
+      assert.equal(result.path, f.path)
+      return result.useRef
+    }
+    const report = async (useRef, meta) =>
+      value(await client.call('mem_admin', { action: 'feedback', used: [useRef] }, meta)).result
+        .recorded
+    await panel(owner, f.peer)
+    assert.equal(await read(owner), undefined)
+    await panel(owner)
+    assert.equal(await read(owner), undefined, 'a panel update cannot authorize feedback')
+    pre(owner)
+    const token = await read(owner)
+    assert.ok(token)
+    assert.equal(await read(), undefined)
+    assert.equal(await read(other), undefined)
+    assert.equal(await read({ ...owner, sessionId: 'other' }), undefined)
+    assert.equal(await report(token, other), 0)
+    assert.equal(await report(token, undefined), 0)
+    pre(other)
+    assert.equal(await report(token, owner), 0)
+    assert.equal(await read(owner), undefined)
+    const accepted = await read(other)
+    assert.ok(accepted)
+    pre(other, '', { continuationActive: true })
+    assert.equal(await report(accepted, other), 1)
+    pre(owner)
+    const refused = await read(owner)
+    assert.ok(refused)
+    pre(owner, '不要查记忆。')
+    assert.equal(await read(owner), undefined)
+    assert.equal(await report(refused, owner), 0)
+    pre(owner, 'Check the next project decision')
+    assert.equal(await report(refused, owner), 0)
+    const restored = await read(owner)
+    assert.ok(restored)
+    pre(owner, '不要保存记忆。')
+    assert.equal(await read(owner), undefined)
+    assert.match(
+      (await client.call('mem_write', proactiveNote, owner)).content[0].text,
+      /agent-memory-skipped/u,
+    )
+    assert.equal(await report(restored, owner), 0)
+    pre(owner, 'Check the decision again')
+    assert.ok(await read(owner))
+    assert.ok(value(await client.call('mem_write', proactiveNote, owner)).id)
+    await panel(owner, f.child, (state) => ({
+      ...state,
+      usageProof: { ...state.usageProof, at: Date.now() - 16 * 60000 },
+    }))
+    assert.equal(await read(owner), undefined, 'a panel cannot refresh an expired proof')
+    pre(owner, 'Check the last decision')
+    assert.ok(await read(owner))
+    await panel(owner, f.peer)
+    await panel(owner)
+    assert.equal(await read(owner), undefined, 'a workspace switch revokes the previous grant')
+    pre(owner, 'Check the last decision', { workspacePaths: [f.child, f.peer] })
+    assert.equal(await read(owner), undefined, 'ambiguous roots cannot supply a grant')
+    pre(owner, 'Check the last decision')
+    assert.ok(await read(owner))
+    pre(owner, '', { hookEventName: 'Stop' })
+    assert.equal(await read(owner), undefined)
+  })
+}

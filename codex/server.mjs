@@ -14,7 +14,7 @@ import { workspaceDispatcher } from '../adapters/context-mcp.mjs'
 import { resolveDataRoot } from '../lib/paths.js'
 import { openMemory, readSettings, runtimeSettings } from './runtime.mjs'
 import { wakeWorker } from './worker.mjs'
-import { codexTurn } from './turn-workspace.mjs'
+import { codexInvocation, codexTurn, permittedStorage, permittedUsage } from './turn-workspace.mjs'
 
 export { PROTOCOL_VERSION, SERVER_INFO, jsonSchemaFor, listTools, openMemory }
 
@@ -22,7 +22,7 @@ export { PROTOCOL_VERSION, SERVER_INFO, jsonSchemaFor, listTools, openMemory }
  * @param {object} memory
  * @param {string} name
  * @param {object} [args]
- * @param {{abortSignal?: AbortSignal, writeGuard?: Function}} [execOptions]
+ * @param {{abortSignal?: AbortSignal, conversationId?: string, writeGuard?: Function, storageGuard?: Function, usage?: {id: string, current: Function}|null}} [execOptions]
  * @returns {Promise<unknown>}
  */
 export async function callMemoryTool(memory, name, args = {}, execOptions = {}) {
@@ -35,6 +35,23 @@ export async function callMemoryTool(memory, name, args = {}, execOptions = {}) 
     },
     ...execOptions,
   })
+}
+
+// Workspace resolution and permission to report a memory use are separate.
+function usageIdentity(host, policy, memory) {
+  if (!host) return null
+  try {
+    const invocation = codexInvocation(host.clientName, host.metadata)
+    if (!invocation || (policy.enabled && host.turn?.session !== invocation.session)) return null
+    return {
+      id: 'codex:' + invocation.session,
+      epoch: invocation.turn,
+      current: async () =>
+        (await host.current()) && (await permittedUsage(memory, policy, invocation)),
+    }
+  } catch {
+    return null
+  }
 }
 
 const warn = (message) =>
@@ -86,9 +103,24 @@ export async function serve(io = {}) {
         const { config, dataRoot, home } = runtimeSettings({ raw, cwd: fixed ?? '' })
         return { raw, location: { vaultRoot: config.vaultPath, dataRoot, home } }
       },
-      async invoke({ name, args, cwd, raw, abortSignal, policy, writeGuard }) {
+      async invoke({ name, args, cwd, raw, abortSignal, policy, writeGuard, usage: host }) {
         const opened = await openOnce(cwd, raw, policy.generation)
-        return { value: await callMemoryTool(opened, name, args, { abortSignal, writeGuard }) }
+        const usage = usageIdentity(host, policy, opened)
+        const storageGuard = async () => {
+          const invocation = codexInvocation(host?.clientName, host?.metadata)
+          return (
+            !invocation ||
+            (await permittedStorage(opened.dataRoot, invocation, host.turn?.rootSelected === true))
+          )
+        }
+        return {
+          value: await callMemoryTool(opened, name, args, {
+            abortSignal,
+            writeGuard,
+            storageGuard,
+            usage,
+          }),
+        }
       },
     }),
     onClose: close,

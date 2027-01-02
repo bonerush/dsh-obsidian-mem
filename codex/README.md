@@ -12,12 +12,14 @@ installed there. Its layers travel unevenly:
 | **Adapter** — the six `mem_*` tools over the same `lib/` | ships as an MCP server in the same plugin | the plugin's `.mcp.json` |
 | **Recall injection** — the startup procedure or compatibility brief | ships as a `SessionStart` hook in the same plugin | the plugin's `hooks/hooks.json`, approved once — see *Install* |
 | **Relevant notes** | `UserPromptSubmit` can offer relevant titles, paths and short excerpts | the same approved `hooks/hooks.json` |
+| **Same-turn reminders** | `PostToolUse` can deliver a local convention or a pitfall excerpt | requires a trusted prompt hook and tool hook |
+| **Usage feedback** | `Stop` can initiate a completion check. The current agent can report applied guidance via MCP | local checks only, no separate model |
 | **Distillation** | `Stop` captures completed turns and wakes the shared queue worker | configure an HTTP model in Settings and approve the hook |
 | **Memory panel** | shared Overview, Graph, Search, Health and Settings components | `node codex/panel.mjs` |
 
 There is exactly **one copy of the memory layer**. The MCP server is
 `codex/server.mjs` and the hooks are `codex/session-start.mjs`,
-`codex/prompt-submit.mjs` and `codex/stop.mjs`. They import `lib/` from this
+`codex/prompt-submit.mjs`, `codex/post-tool-use.mjs` and `codex/stop.mjs`. They import `lib/` from this
 checkout. In automatic mode the first hook can inject `brief.text` from `lib/brief.js`.
 The second uses `lib/prompt-recall.js`, also used by DSH. A fix in `lib/` reaches
 both harnesses.
@@ -37,7 +39,7 @@ If a prompt hook was missed, Codex Desktop can confirm that the active turn, ses
 - If memory is unavailable right after updating the plugin, reconnect the memory server so it loads the new code. Continue independent work without memory. Leave the vault, index and pending writes in place.
 - If the initial request for host roots times out or fails during startup, the server can retry discovery once after initialization. It never replays a memory operation.
 
-In a temporary Codex CLI 0.177.4 run, the client launched MCP in the active folder without advertising roots. A plain folder in this configuration needs a trusted UserPromptSubmit hook or a fixed directory. The MCP-only variant cannot always verify a plain folder. Run `node scripts/check-context-codex.mjs` only in a trusted checkout on a test machine. This optional test uses a disposable Codex home, a loopback response fixture and the three commands from this checkout with per-invocation hook trust bypass. It never installs the plugin.
+In a temporary Codex CLI 0.177.4 run, the client launched MCP in the active folder without advertising roots. A plain folder in this configuration needs a trusted UserPromptSubmit hook or a fixed directory. The MCP-only variant cannot always verify a plain folder. Run `node scripts/check-context-codex.mjs` only in a trusted checkout on a test machine. This optional test uses a disposable Codex home, a loopback response fixture and the commands from this checkout with per-invocation hook trust bypass. It never installs the plugin.
 
 For ordinary queries, omit scope. To review known child folders, ask for `mem_brief(section="workspace")`. Cross-project examples never establish current rules. Turn off **Recall across projects** to stop suggestions while retaining exclusions and private-note checks. Legacy mode and older clients cannot enforce those checks.
 
@@ -47,7 +49,7 @@ The agent can call `mem_write` for a confirmed decision, a verified pitfall or a
 
 ## Choose the recall path
 
-The standard installation retains six MCP tools and three compatibility hooks. Codex supplies the model name to each read hook. Under `auto`, the exact name `gpt-6.3-astra` selects agent-initiated reads. An unrecognized or missing model name retains the existing automatic behavior. This policy does not infer abilities from a name containing “astra” or from the embedding or distillation model.
+The standard installation retains six MCP tools and four hooks. Codex supplies the model name to each read hook. Under `auto`, the exact name `gpt-6.3-astra` selects agent-initiated reads. It skips automatic prompt search while leaving trusted same-turn tool reminders available. An unrecognized or missing model name retains the existing automatic behavior. This policy does not infer abilities from a name containing “astra” or from the embedding or distillation model.
 
 The installer adds the short rule to the current Codex profile's global `AGENTS.md`. Preview it with `node codex/prepare.mjs --guide`. A trusted startup hook can supply the rule for a bound project when neither global nor project instructions contain it. Hooks never edit instructions. The check is a local duplicate filter, limited to 32 KiB of regular files on the working directory chain within the bound repository. An override file takes priority. Codex may omit or truncate an instruction despite its presence on disk. The first prompt hook cannot verify delivery through the transcript. A resume skips the short fallback. A new start, clear or compaction may restore it.
 
@@ -72,7 +74,7 @@ From the project directory run `node /path/to/checkout/scripts/check-codex-recal
 
 ### Fixed on-demand installation
 
-For a project already bound to a vault and a model that reliably calls tools, the following alternative skips both read-hook processes. Choose a fresh directory with an existing parent. Install one variant at a time because both use the same MCP server name.
+For a project already bound to a vault and a model that reliably calls tools, the following alternative omits the prompt, startup and live tool hooks. Without a prompt witness this variant cannot issue use references or attribute recovery. Choose a fresh directory with an existing parent. Install one variant at a time because both use the same MCP server name.
 
 ```sh
 node scripts/prepare-codex-on-demand.mjs "$HOME/project-recall-market"
@@ -131,7 +133,7 @@ and binds to local loopback for the lifetime of the command.
 
 **Settings** opens with the vault path, automatic recall and automatic capture. Turn off **Automatic recall** for manual search only. With trusted hooks and automatic retrieval, an explicit “continue” can now pick up an unresolved failure without extra configuration. Unified hybrid search uses an already enabled loopback provider unless disabled under **Advanced settings → Retrieval**. Read the [data boundaries](../README.md#optional-local-search-and-feedback) before using a model service.
 
-In **Settings → Codex hooks**, the main switch pauses all three handlers while retaining individual choices. Switch off SessionStart to skip startup guidance, brief and maintenance, UserPromptSubmit to skip automatic prompt lookup, or Stop to prevent new captures. Changes save immediately under `$DSH_HOME/data/obsidian-mem/codex/hooks.json` and apply from the next event. They do not cancel queued work, clear existing context, change host trust or prevent Codex from launching a registered hook process. MCP and global instructions stay available. The switches are shared by Codex profiles using the same DSH home.
+In **Settings → Codex hooks**, the main switch pauses all four handlers and keeps individual choices. SessionStart controls startup guidance, the brief and maintenance. UserPromptSubmit controls automatic prompt lookup, turn identity and eligibility for live reminders and reports. PostToolUse controls only same-turn tool reminders. Stop controls background capture and retry confirmation. Older settings inherit the previous prompt switch for PostToolUse. Review and trust new hook commands in the host after updating. Changes save immediately under `$DSH_HOME/data/obsidian-mem/codex/hooks.json` and apply from the next event. They do not cancel queued work, clear existing context, change host trust or prevent Codex from launching a registered hook process. MCP and global instructions stay available. The switches are shared by Codex profiles using the same DSH home.
 
 Other settings are stored in `$DSH_HOME/data/obsidian-mem/codex/settings.json`. The
 panel, MCP and hooks read that file, which uses the same fields as the DSH
@@ -139,7 +141,13 @@ settings. Environment overrides for the vault and binding hint still take
 precedence. Configure retrieval under **Settings → Advanced settings → Retrieval**. An authenticated
 MCP embedding route can use `OBSIDIAN_MEM_EMBED_API_KEY` as its `apiKeyEnv`.
 
-For automatic memory, set `distill.transport` to `http` and set the provider,
+By default the current agent uses `mem_write` for durable facts and the
+feedback action for applied guidance. No HTTP service is needed for either.
+Codex hook metadata identifies the model but provides no callable session model.
+The tested CLI did not advertise [MCP sampling](https://modelcontextprotocol.io/specification/2025-11-25/client/sampling).
+The adapter never relaunches Codex to impersonate the conversation.
+
+For optional background distillation, set `distill.transport` to `http` and set the provider,
 model and base URL. Choose `egress: remote` for a remote endpoint. Set
 `apiKeyEnv` to the environment variable name if the service requires a key.
 With the approved `Stop` hook, finished root turns are projected to user text
@@ -214,16 +222,51 @@ to stderr, where they belong, and only when something actually went wrong; set
 
 ## The `UserPromptSubmit` hook
 
-On the autonomous path the hook returns before opening memory. In assisted or automatic mode, `codex/prompt-submit.mjs` searches
+With on-demand reading the hook skips prompt searches. A trusted hook can still verify the active workspace and turn. In assisted or automatic mode, `codex/prompt-submit.mjs` searches
 that project's current notes. It uses the shared recall budget and offers up
 to three relevant paths with titles and bounded excerpts. Use `mem_read` for
 the full note. Paths already offered in this session are skipped.
 
 Codex runs the hook in a new process for each prompt. A private, bounded file
-under `$DSH_HOME/data/obsidian-mem/prompt-recall/` remembers only paths already
-offered for that session; the filename hashes the session id. The full prompt
-and note bodies are not stored there. This adapter does not write notes to the
-vault.
+under `$DSH_HOME/data/obsidian-mem/prompt-recall/` tracks delivered paths,
+cooldowns, the turn budget and digests of the evidence. A separate
+`codex-usage/` record holds a reporting grant or veto. It cannot select a
+workspace. These records contain no prompt, command output or note body.
+
+## Live reminders and reporting
+
+The trusted `PostToolUse` handler accepts only Bash and `apply_patch`. It
+checks the current root, the host's structured command or file result and
+the original prompt permission. Three matching failures or a verified
+single-file change can trigger one local excerpt, up to 200 code points
+inside the normal three-item, 900-code-point default limit. Explicit
+`OBSIDIAN_MEM_RECALL_MODE=autonomous` turns these reminders off. When prompt
+search is enabled, “continue” can recover an unresolved failure from the
+last completed turn. A delivered reminder suppresses its immediate duplicate.
+
+Only a delivered pitfall excerpt can earn a recovery association. The host
+must record the hook message, a later matching successful retry and normal
+completion. `Stop` can arrive before completion. A short-lived local process
+checks for the completion record, with about two seconds of scheduled delays.
+No resident service runs. Missing records, unsupported output, changes to
+the note or permission and stale turns can all cause a missed observation.
+Code Mode can also show reminders. A single literal shell invocation can
+earn credit when the complete cell matches the host arguments and the
+sampling order proves the retry followed delivery. Dynamic invocations
+remain ambiguous. A closed multi-command cell interrupts the failure run
+without suppressing all later reminders.
+
+For decisions and preferences, the agent can report `useRef` or a specific
+profile line from `useRefs` via `mem_admin(action="feedback", used=[useRef])`.
+A read alone earns no credit. The plugin checks native turn metadata and the
+prompt witness independently of workspace access. A desktop workspace fallback
+by itself is insufficient. See [the shared protocol](../skills/obsidian-mem/references/protocol.md#33-reporting-use)
+and [scoped counts and clearing](../README.md#optional-local-search-and-feedback).
+
+Run `node scripts/check-codex-feedback.mjs` in a trusted development checkout
+for scripted CLI cases. The command uses temporary profiles, a loopback
+Responses fixture and a per-invocation trust bypass for this checkout only.
+Set `CODEX_BIN` to test another CLI. The test does not evaluate model judgment.
 
 The payload fields and `hookSpecificOutput.additionalContext` follow the
 [Codex hook contract](https://developers.openai.com/codex/hooks). This checkout

@@ -40,6 +40,7 @@ import {
   snapshotProposalSources,
 } from '../lib/curation-proposals.js'
 import { createDiagnostics } from '../lib/debug.js'
+import { createAutoCurationRunner } from '../lib/curation-runner.js'
 import { rememberSessionRoute } from '../lib/route-state.js'
 import { resolveBinding } from '../lib/vault.js'
 import { makeCurationWorld } from './curation-world.js'
@@ -577,6 +578,98 @@ test('maxPerPass bounds one pass and takes the oldest candidates first', async (
   )
   // The default cap is 3: one pass never inspects more than the measured bound.
   assert.equal(AUTO_REVIEW_DEFAULTS.maxPerPass, 3)
+})
+
+test('a session review uses its live model and effort through the service boundary', async (t) => {
+  const made = await world(t)
+  await parkSupersede(made)
+  await rememberSessionRoute({
+    dataRoot: made.dataRoot,
+    projectId: made.binding.projectId,
+    route: ROUTE,
+    now: NOW,
+  })
+  const route = { provider: 'active', model: 'current' }
+  const llm = fakeLlm(textAndFinish(ANSWER('defer')))
+  llm.resolveModelInfo = async (provider, id) => ({
+    provider,
+    id,
+    reasoning: { efforts: [{ id: 'low' }] },
+  })
+  const summary = await made.services.autoReviewQueue(made.binding, { llm, route, now: NOW })
+  assert.equal(summary.model, 'active/current')
+  assert.equal(llm.calls[0].reasoningEffort, 'low')
+  await autoReviewPendingProposals({
+    binding: made.binding,
+    dataRoot: made.dataRoot,
+    home: made.home,
+    llm,
+    route,
+    now: NOW,
+    config: { ...made.config, distill: { ...ROUTE, reasoningEffort: 'high' } },
+  })
+  assert.equal(llm.calls[1].provider, ROUTE.provider)
+  assert.equal(llm.calls[1].model, ROUTE.model)
+  assert.equal(llm.calls[1].reasoningEffort, 'high')
+})
+
+for (const stage of ['lookup', 'decision']) {
+  test('disposing the review runner during ' + stage + ' leaves proposals pending', async (t) => {
+    const made = await world(t)
+    const { proposal } = await parkSupersede(made)
+    const llm = fakeLlm([
+      () => {
+        runner.dispose()
+        return { type: 'text-delta', text: ANSWER('reject') }
+      },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ])
+    const runner = createAutoCurationRunner({
+      dataRoot: made.dataRoot,
+      config: made.config,
+      services: made.services,
+      awaitReview: true,
+      getLlm: () => llm,
+    })
+    llm.resolveModelInfo = async () => {
+      if (stage === 'lookup') runner.dispose()
+      return null
+    }
+    await runner.maybeAutoReview(made.binding, { route: ROUTE })
+    assert.equal(llm.calls.length, stage === 'lookup' ? 0 : 1)
+    assert.equal(
+      (
+        await readCurationProposal({
+          dataRoot: made.dataRoot,
+          projectId: made.binding.projectId,
+          proposalId: proposal.proposalId,
+        })
+      ).state,
+      'pending',
+    )
+  })
+}
+
+test('review does not dispatch if the project loses permission while resolving the model', async (t) => {
+  const made = await world(t)
+  const { proposal } = await parkSupersede(made)
+  let allowed = true
+  const llm = fakeLlm(textAndFinish(ANSWER('apply')))
+  llm.resolveModelInfo = async () => {
+    allowed = false
+    return null
+  }
+  const summary = await autoReviewPendingProposals({
+    binding: made.binding,
+    dataRoot: made.dataRoot,
+    home: made.home,
+    llm,
+    route: ROUTE,
+    now: NOW,
+    allowCuration: () => allowed,
+  })
+  assert.deepEqual(summary.deferred, [proposal.proposalId])
+  assert.equal(llm.calls.length, 0)
 })
 
 test('a remembered session route lets the pass run without a configured pair', async (t) => {

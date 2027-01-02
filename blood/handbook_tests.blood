@@ -1,5 +1,11 @@
 namespace obsidian
 
+test "preference evidence has body line numbers, excluding comments, examples and headings" {
+    let body = "# File\n## Output\n- First\n<!--\n- Hidden\n-->\n~~~md\n- Code\n~~~\n%%\n- Also hidden\n%%\n* Second\n- [[broken"
+    assert handbook_preferences(body) == ["- Output", "- First", "- Second"]
+    assert preference_rows(body).lines == [3, 13]
+}
+
 test "a handbook hides inline comments and excludes fenced instructions" {
     let body = "  # Index\n ## 目录\n- [[Docs/index|文档]]\n- [[Notes/index|笔记]]\n~~~text\n## Hidden\n~~~\n## 公开<!-- internal -->信息\n## 条目"
     assert handbook_outline(body) == ["- 目录：文档 · 笔记", "- 公开信息"]

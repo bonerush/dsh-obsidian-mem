@@ -219,6 +219,8 @@ function bed(t, options = {}) {
     ...(options.search === undefined ? {} : { search: options.search }),
     ...(options.onRecall === undefined ? {} : { onRecall: options.onRecall }),
     ...(options.onToolCall === undefined ? {} : { onToolCall: options.onToolCall }),
+    onCurationDue: options.onCurationDue,
+    selectionFor: options.selectionFor,
     ...(options.diagnostics === undefined ? {} : { diagnostics: options.diagnostics }),
     ...(options.dataRoot === undefined ? {} : { dataRoot: options.dataRoot }),
     ...(options.home === undefined ? {} : { home: options.home }),
@@ -323,6 +325,40 @@ test('a missing systemPrompt service only removes the static line — registrati
 // ---------------------------------------------------------------------------
 // The one-shot injection
 // ---------------------------------------------------------------------------
+
+test('legacy due scan resolves the directory that owns the session route', async (t) => {
+  const calls = []
+  const h = bed(t, {
+    selectionFor: async () => null,
+    resolveBinding: async (cwd) => ({ ...BINDING, cwd }),
+    onCurationDue: (binding, context) => calls.push([binding.cwd, context.route?.model]),
+  })
+  const agent = h.start()
+  agent.session.header.cwd = '/project-b'
+  agent.session.requestContext = () => ({ provider: 'native', model: 'model-b' })
+  await h.preStep(agent)
+  assert.deepEqual(calls, [['/project-b', 'model-b']])
+})
+
+test('due scans only get a root session route when capture and the host transport permit it', async (t) => {
+  const route = { provider: 'native', model: 'session' }
+  for (const [config, expected] of [
+    [{}, route],
+    [{ autoCapture: false }, null],
+    [{ distill: { transport: 'http' } }, null],
+  ]) {
+    const passes = []
+    const h = bed(t, { config, onCurationDue: (_binding, context) => passes.push(context.route) })
+    const agent = h.start()
+    agent.session.requestContext = () => ({
+      ...route,
+      reasoningEffort: 'high',
+      unrelated: 'omitted',
+    })
+    await h.preStep(agent)
+    assert.deepEqual(passes, [expected])
+  }
+})
 
 test('the first pre-step injects exactly one recall message, the second none', async (t) => {
   const h = bed(t)

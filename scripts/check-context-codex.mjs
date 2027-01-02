@@ -1,5 +1,5 @@
 // Optional Codex CLI integration probe. Run only with a vetted checkout and
-// CLI. All three hook commands come from this checkout. No installation,
+// CLI. All hook commands come from this checkout. No installation,
 // model credentials, persistent user settings or real workspaces are used.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -11,13 +11,20 @@ import { hooksConfig, mcpConfig } from '../codex/prepare.mjs'
 import { isBenchmarkMain } from './bench-identity.mjs'
 import { markers, modes, checkCase, runIsolatedHost } from './context-host-fixture.mjs'
 
-function isolatedConfig(url, workspace) {
+/** Local-only provider and an explicit allowlist for scripted MCP calls. */
+export function isolatedConfig(
+  url,
+  workspace,
+  tools = ['mem_brief', 'mem_search'],
+  { model = 'test-memory-model', catalog = null, patch = false } = {},
+) {
   const mcp = mcpConfig().mcpServers['obsidian-mem']
   return [
-    'model = "test-memory-model"',
+    'model = ' + JSON.stringify(model),
+    ...(catalog ? ['model_catalog_json = ' + JSON.stringify(catalog)] : []),
     'model_provider = "local_stub"',
     'approval_policy = "never"',
-    'sandbox_mode = "read-only"',
+    patch ? 'sandbox_mode = "workspace-write"' : 'sandbox_mode = "read-only"',
     'check_for_update_on_startup = false',
     '[analytics]',
     'enabled = false',
@@ -33,14 +40,36 @@ function isolatedConfig(url, workspace) {
     'args = ' + JSON.stringify(mcp.args),
     'env_vars = ' + JSON.stringify(mcp.env_vars),
     'required = true',
-    'enabled_tools = ["mem_brief", "mem_search"]',
-    '[mcp_servers.memory.tools.mem_brief]',
-    'approval_mode = "approve"',
-    '[mcp_servers.memory.tools.mem_search]',
-    'approval_mode = "approve"',
+    'enabled_tools = ' + JSON.stringify(tools),
+    ...tools.flatMap((name) => [
+      '[mcp_servers.memory.tools.' + name + ']',
+      'approval_mode = "approve"',
+    ]),
     '[projects.' + JSON.stringify(workspace) + ']',
     'trust_level = "trusted"',
   ].join('\n')
+}
+
+/** Return one deterministic item using the real Responses streaming shape. */
+export function respondWithItem(res, n, item) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+  const send = (type, detail) =>
+    res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...detail }) + '\n\n')
+  const id = 'resp_' + (n + 1)
+  send('response.created', {
+    response: { id, object: 'response', status: 'in_progress', output: [] },
+  })
+  send('response.output_item.done', { output_index: 0, item })
+  send('response.completed', {
+    response: {
+      id,
+      object: 'response',
+      status: 'completed',
+      output: [item],
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+    },
+  })
+  res.end('data: [DONE]\n\n')
 }
 
 // A deterministic Responses endpoint emits exactly two read calls and a
@@ -63,10 +92,6 @@ function responder(results, query) {
         n === 0 ? data.input : data.input.findLast((x) => x.type === 'function_call_output')?.output
       assert(value)
       results.push(markers(value))
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
-      const send = (type, detail) =>
-        res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...detail }) + '\n\n')
-      const id = 'resp_' + (n + 1)
       const item = name
         ? {
             type: 'function_call',
@@ -84,20 +109,7 @@ function responder(results, query) {
             status: 'completed',
             content: [{ type: 'output_text', text: 'OK', annotations: [] }],
           }
-      send('response.created', {
-        response: { id, object: 'response', status: 'in_progress', output: [] },
-      })
-      send('response.output_item.done', { output_index: 0, item })
-      send('response.completed', {
-        response: {
-          id,
-          object: 'response',
-          status: 'completed',
-          output: [item],
-          usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-        },
-      })
-      res.end('data: [DONE]\n\n')
+      respondWithItem(res, n, item)
     } catch {
       res.writeHead(400).end()
     }

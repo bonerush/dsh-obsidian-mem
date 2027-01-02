@@ -147,8 +147,9 @@
    ```
 
    命令要求真实终端，并要求逐字输入 `apply <id>` 或 `reject <id>`。
-3. **自动审阅**：`autoReview: true`（默认）、`distill.provider` + `distill.model` 已
-   配置、且 DSH 宿主跑完自动整理回合时，插件最多判断 3 条待决定的可执行提案，判断前
+3. 开启**自动审阅**（`autoReview` 默认开启）后，DSH 在自动整理回合结束时优先
+   沿用当前对话的模型。成对设置 `distill.provider` 与 `distill.model` 可指定其他路由。
+   没有当前会话时可用同项目已核验的路由。每轮最多判断 3 条可执行提案，判断前
    先复核来源哈希；只有置信度 ≥ 0.8 的 `apply` / `reject` 生效，其余保持 pending。
    手动扫描不触发这条路径；决定记录 `decidedBy: "auto"` 与模型 id，证据已变化的提案
    会被 retire，而不是被应用。

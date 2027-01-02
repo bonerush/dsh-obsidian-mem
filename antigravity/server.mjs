@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { workspaceDispatcher } from '../adapters/context-mcp.mjs'
 
@@ -15,6 +16,8 @@ import { isMainEntry } from '../adapters/panel-shell.mjs'
 import { createDiagnostics } from '../lib/debug.js'
 import { openSafeDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { createMemoryServices } from '../lib/tools.js'
+import { captureDirectory } from '../lib/paths.js'
+import { sha256Hex } from '../lib/routing.js'
 
 import { loadAntigravityConfig, loadEffectiveConfig, resolveRuntimeEnv } from './config-store.mjs'
 import { applyRetrievalCredentialEnv } from './credentials.mjs'
@@ -25,7 +28,7 @@ import {
   listUiTools,
   readPanelResourceHtml,
 } from './mcp-app.mjs'
-import { appendGraphActivity, readActiveSession } from './session-store.mjs'
+import { appendGraphActivity, readActiveSession, readConversationState } from './session-store.mjs'
 import { wakeQueueWorker } from './worker.mjs'
 
 export { PROTOCOL_VERSION, SERVER_INFO, callMemoryTool, jsonSchemaFor, listTools }
@@ -125,6 +128,68 @@ export function createMemoryPool(defaults = {}, open = openMemory) {
       await Promise.all(closing.map((entry) => entry.services?.close?.().catch(() => {})))
     },
   }
+}
+
+// The activity index can be refreshed by a panel or a different chat in
+// this same folder. It can corroborate a host identity but cannot supply it.
+async function usageIdentity(
+  dataRoot,
+  { cwd, conversationId: selected },
+  host,
+  generation,
+  fingerprint,
+) {
+  const meta = host?.metadata
+  const conversationId = meta?.conversationId
+  if (
+    typeof host?.clientName !== 'string' ||
+    !/^antigravity$/iu.test(host.clientName) ||
+    typeof conversationId !== 'string' ||
+    !conversationId.trim() ||
+    conversationId.trim() !== conversationId ||
+    [
+      selected ?? undefined,
+      meta.threadId,
+      meta.sessionId,
+      meta.conversation_id,
+      meta.session_id,
+    ].some((id) => id !== undefined && id !== conversationId)
+  )
+    return null
+  const state = await readConversationState({ dataRoot, conversationId })
+  const proof = state.usageProof
+  if (
+    !proof ||
+    proof.ready !== true ||
+    typeof proof.nonce !== 'string' ||
+    !proof.nonce ||
+    proof.generation !== generation ||
+    proof.settings !== sha256Hex(fingerprint) ||
+    !Number.isSafeInteger(proof.at) ||
+    !proof.directory ||
+    !isAbsolute(state.cwd)
+  )
+    return null
+  const current = async () => {
+    const latest = await readActiveSession({ dataRoot })
+    if (latest?.conversationId !== conversationId || latest.cwd !== state.cwd) return false
+    const live = await readConversationState({ dataRoot, conversationId })
+    const age = Date.now() - proof.at
+    return (
+      age >= 0 &&
+      age < 15 * 60_000 &&
+      !live.recallOptOut &&
+      !live.captureOptOut &&
+      live.usageProof?.nonce === proof.nonce &&
+      live.usageProof.ready === true &&
+      live.cwd === latest.cwd &&
+      live.updatedAt === latest.updatedAt &&
+      captureDirectory(live.cwd) === proof.directory &&
+      (await realpath(live.cwd)) === (await realpath(cwd)) &&
+      (await host.current())
+    )
+  }
+  return { id: 'antigravity:' + conversationId, epoch: proof.nonce, current }
 }
 
 function sameOrNested(child, root) {
@@ -237,7 +302,7 @@ export async function serve(io = {}) {
         const { config, fingerprint } = await loadAntigravityConfig({ dshHome, dataRoot, home })
         return { raw: fingerprint, location: { vaultRoot: config.vaultPath, dataRoot, home } }
       },
-      async invoke({ name, args, cwd, roots, policy, location, abortSignal }) {
+      async invoke({ name, args, cwd, roots, policy, location, raw, abortSignal, usage: host }) {
         const chosen = policy.enabled
           ? { cwd, conversationId: null }
           : await resolveContext(() => roots?.paths)
@@ -248,9 +313,31 @@ export async function serve(io = {}) {
           const app = await getMcpApp(workspace)
           return { raw: true, value: await app.callTool(name, args) }
         }
+        const usage =
+          name === 'mem_write' || name === 'mem_search'
+            ? null
+            : await usageIdentity(dataRoot, chosen, host, policy.generation, raw).catch(() => null)
+        // A refusal may veto a proactive save. It never selects a workspace.
+        const storageGuard = async () => {
+          const native = host?.metadata?.conversationId
+          const active = await readActiveSession({ dataRoot, workspacePath: chosen.cwd })
+          const owner =
+            /^antigravity$/iu.test(host?.clientName) && typeof native === 'string' && native.trim()
+              ? native
+              : null
+          const ids = owner ? [owner] : [chosen.conversationId, active?.conversationId]
+          for (const conversationId of new Set(ids)) {
+            if (typeof conversationId !== 'string' || !conversationId) continue
+            const state = await readConversationState({ dataRoot, conversationId })
+            if (state.captureOptOut || state.recallOptOut) return false
+          }
+          return true
+        }
         const opened = await pool.acquire(chosen)
         return {
           value: await callMemoryTool(opened, name, args, {
+            usage,
+            storageGuard,
             conversationId: chosen.conversationId,
             abortSignal,
           }),

@@ -5826,3 +5826,53 @@ test('transport failure keeps a stale overview and a later policy failure drops 
   assert.doesNotMatch(cleared, /Private overview|Export area|stale/iu)
   assert.match(cleared, /Policy invalid/u)
 })
+
+for (const locale of ['zh', 'en']) {
+  for (const unified of [false, true]) {
+    test(`health separates local recoveries and agent reports in ${locale}, unified=${unified}`, async (t) => {
+      const en = locale === 'en'
+      const project = unified ? { state: 'context', name: 'demo', key: 'area' } : PROJECT
+      let feedback = {
+        authorized: true,
+        exposures: 18,
+        associations: 5,
+        ambiguousRecoveries: 2,
+        versions: 9,
+        declarations: 7,
+        preferences: 1,
+        decisions: 2,
+        conventions: 4,
+      }
+      stubFetch(t, () => ok(healthValue({ project, feedback })))
+      const render = mount(t, 'HealthView', { locale })
+      const props = { sessionId: 'a', visible: true }
+      const read = async () => {
+        render(props)
+        await setImmediate()
+        return find(
+          render(props),
+          (node) => node?.props?.['aria-label'] === (en ? 'Local recall feedback' : '本地召回反馈'),
+        )
+      }
+      const section = await read()
+      assert.ok(section)
+      const copy = texts(section).join(' ')
+      assert.match(copy, en ? /Successful retries 5/u : /同一操作重试成功 5/u)
+      assert.match(copy, en ? /Agent-reported uses 7/u : /助手自报采用 7/u)
+      assert.match(copy, en ? /user confirmation/u : /用户确认/u)
+      assert.match(copy, en ? /cause/u : /因果/u)
+      assert.match(
+        copy,
+        en ? /Decisions 2.*Conventions 4.*Preferences 1/u : /决策 2.*约定 4.*偏好 1/u,
+      )
+      feedback = { authorized: false }
+      props.refreshKey = 1
+      const unavailable = texts(await read()).join(' ')
+      assert.match(unavailable, en ? /permission/u : /授权/u)
+      assert.doesNotMatch(unavailable, /\d/u)
+      feedback = null
+      props.refreshKey = 2
+      assert.equal(await read(), undefined)
+    })
+  }
+}

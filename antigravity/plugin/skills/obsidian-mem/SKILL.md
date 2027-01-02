@@ -39,6 +39,14 @@ evidence already in view.
   cite the alternatives and ask which governs. If evidence is missing, say
   what remains unknown. An unready index is not an empty history.
 
+## Report a decision you applied
+
+If a `mem_read` result changed your work, use the matching `useRef` once
+in `mem_admin(action="feedback", used=[useRef])`. For `_meta/user.md` use only
+the matching entries in `useRefs`. Batch up to eight in the same turn.
+Skip mere reads, uncertainty and opt-outs. Never read just to earn credit.
+See [§3.3](references/protocol.md#33-reporting-use).
+
 ## Decide whether to save
 
 Before finishing, ask what would change the next session’s work. If authorized,

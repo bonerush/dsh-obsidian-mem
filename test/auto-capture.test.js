@@ -903,6 +903,29 @@ test('a dry run of an empty result is visibly finished as no-memory', async (t) 
 // Deferral: no model call is worth making yet
 // ---------------------------------------------------------------------------
 
+test('disposal or revoked capture during model lookup defers without sending or consuming attempts', async (t) => {
+  for (const reason of ['unloaded', 'capture-policy-changed']) {
+    const f = await fixture(t)
+    await writeJobAtomic(f.queueRoot, jobFixture())
+    const llm = stubLlm('{"items":[]}')
+    let resolved = false
+    llm.resolveModelInfo = async () => {
+      resolved = true
+      return null
+    }
+    const result = await processQueue(
+      queueOptions(f, {
+        llm,
+        isStopped: () => resolved && reason === 'unloaded',
+        captureAllowed: async () => !(resolved && reason === 'capture-policy-changed'),
+      }),
+    )
+    assert.equal(llm.calls.length, 0)
+    assert.equal(result.results[0].reason, reason)
+    assert.equal((await jobOnDisk(f)).attempts, 0)
+  }
+})
+
 test('a missing llm defers the job with zero attempts and leaves it on disk', async (t) => {
   const f = await fixture(t)
   await writeJobAtomic(f.queueRoot, jobFixture())

@@ -1,5 +1,6 @@
 // @ts-check
-import { open, lstat } from 'node:fs/promises'
+import { constants, open, lstat } from 'node:fs/promises'
+import { isUtf8 } from 'node:buffer'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { isAbsolute, resolve } from 'node:path'
@@ -33,7 +34,8 @@ export function eventWitness(input, scope, turn = input.turn_id, text = input.pr
     .digest('hex')
 }
 
-function sameDirectory(path, cwd) {
+/** Codex also reports the local working directory as a file URL. */
+export function sameDirectory(path, cwd) {
   try {
     if (typeof path !== 'string') return false
     const name = path.startsWith('file:') ? fileURLToPath(path) : path
@@ -97,9 +99,28 @@ function recordCommand(t, row, seq, watch) {
   })
 }
 
-export async function readRootTurns(input, watch = null) {
-  if (typeof input.transcript_path !== 'string' || !isAbsolute(input.transcript_path)) return null
-  const file = await open(input.transcript_path, 'r')
+// A reader can outlive its root. Check the path again, including replacements.
+function snapshotGuard(path, stat) {
+  return async () => {
+    const latest = await lstat(path).catch(() => null)
+    return (
+      !!latest?.isFile() &&
+      latest.ino === stat.ino &&
+      latest.dev === stat.dev &&
+      latest.size === stat.size &&
+      latest.mtimeMs === stat.mtimeMs &&
+      latest.ctimeMs === stat.ctimeMs
+    )
+  }
+}
+
+/** Inspect a bounded header and suffix. Strict readers require intact UTF-8 JSONL. */
+export async function readRollout(input, inspect, strict = false) {
+  const path = input.transcript_path
+  if (typeof path !== 'string' || !isAbsolute(path)) return null
+  if (strict && !(await lstat(path)).isFile()) return null
+  const flags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
+  const file = await open(path, strict ? flags : 'r')
   try {
     const stat = await file.stat()
     if (!stat.isFile()) return null
@@ -110,7 +131,7 @@ export async function readRootTurns(input, watch = null) {
       0,
     )
     const headerEnd = header.subarray(0, headLength).indexOf(10)
-    if (headerEnd < 0) return null
+    if (headerEnd < 0 || (strict && !isUtf8(header.subarray(0, headerEnd)))) return null
     const { type, payload: meta } = JSON.parse(header.toString('utf8', 0, headerEnd))
     if (
       type !== 'session_meta' ||
@@ -126,7 +147,26 @@ export async function readRootTurns(input, watch = null) {
     const body = tail.subarray(0, bytesRead)
     const boundary = start === headerEnd + 1 ? -1 : body.indexOf(10)
     if (boundary < 0 && start !== headerEnd + 1) return null
-    let offset = boundary + 1
+    const offset = boundary + 1
+    const complete = bytesRead === size && body.at(-1) === 10
+    if (strict && (!complete || !isUtf8(body.subarray(offset)))) return null
+    return await inspect({
+      meta,
+      fileId: [stat.dev, stat.ino, stat.birthtimeMs],
+      body,
+      start,
+      offset,
+      complete,
+      unchanged: snapshotGuard(path, stat),
+    })
+  } finally {
+    await file.close()
+  }
+}
+
+/** Read current and previous user roots, optionally observing the previous failure. */
+export async function readRootTurns(input, watch = null) {
+  return readRollout(input, async ({ meta, body, start, offset, complete, unchanged: stable }) => {
     const cwd = resolve(input.cwd)
     const local = (t) => t?.cwd && resolve(t.cwd) === cwd && t.user?.trim()
     let turn = null
@@ -134,13 +174,7 @@ export async function readRootTurns(input, watch = null) {
     let previousEvent = null
     let active = null
     let currentStarted = false
-    if (
-      watch &&
-      (!sameDirectory(meta.cwd, cwd) ||
-        meta.thread_source !== 'user' ||
-        body.at(-1) !== 10 ||
-        bytesRead !== size)
-    )
+    if (watch && (!sameDirectory(meta.cwd, cwd) || meta.thread_source !== 'user' || !complete))
       watch = null
     while (offset < body.length) {
       const end = body.indexOf(10, offset)
@@ -265,27 +299,12 @@ export async function readRootTurns(input, watch = null) {
         previousUser = turn.user
       }
     }
-    // UserPromptSubmit can outlive its root. A later append (including
-    // turn_aborted) or replacement invalidates the prior evidence.
-    const unchanged = async () => {
-      const latest = await lstat(input.transcript_path)
-      return (
-        currentStarted &&
-        latest.isFile() &&
-        latest.ino === stat.ino &&
-        latest.dev === stat.dev &&
-        latest.size === stat.size &&
-        latest.mtimeMs === stat.mtimeMs &&
-        latest.ctimeMs === stat.ctimeMs
-      )
-    }
+    const unchanged = async () => currentStarted && stable()
     if (previousEvent && !(await unchanged())) previousEvent = null
     return {
       ...(watch ? { previousEvent, unchanged } : {}),
       current: turn?.id === input.turn_id && local(turn) ? turn : null,
       previousUser,
     }
-  } finally {
-    await file.close()
-  }
+  })
 }

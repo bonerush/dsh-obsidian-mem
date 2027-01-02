@@ -228,7 +228,7 @@ In three sentences:
 
 1. **The product is the vault**, not the plugin: `lib/` only translates sessions, models and timing into Markdown; the index and caches are rebuildable, and the vault is the only authority.
 2. **Two reliable chains**: the read chain injects budgeted navigation and a few snippets at session start and on every turn; the write chain stages a committed turn in a durable queue, makes one tool-free model call to extract decisions/pitfalls/conventions, and applies them through the transaction engine.
-3. **One implementation serves three entry points**: the DSH host plugin (tools + hooks + optional web routes), Codex (MCP server, `SessionStart`/`UserPromptSubmit`/`Stop` hooks, and loopback panel), and Antigravity (multi-workspace MCP + full lifecycle hooks + native sidecar/app panel + config inheritance); there is no second memory implementation.
+3. **One implementation serves three entry points**: the DSH host plugin (tools + hooks + optional web routes), Codex (MCP server, `SessionStart`/`UserPromptSubmit`/`PostToolUse`/`Stop` hooks, and loopback panel), and Antigravity (multi-workspace MCP + full lifecycle hooks + native sidecar/app panel + config inheritance); there is no second memory implementation.
 
 ### Three reads and one write chain per session
 
@@ -296,15 +296,15 @@ sequenceDiagram
 
 | | DSH host plugin | Codex CLI adapter | Antigravity adapter |
 |---|---|---|---|
-| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server and `SessionStart`, `UserPromptSubmit`, `Stop` hooks | Multi-workspace MCP server + `hooks.json` (`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`) + native UI sidecar |
-| Read | brief and recall injected at session start / each turn | Astra uses on-demand MCP reads by default, with the hooks available for compatibility | same brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, `promptRecall`, `FailureStreak`, compaction recovery |
-| Write | automatic distillation after `turn/end` | automatic capture through `Stop` with an HTTP model, plus explicit tool writes | `Stop` (`NO_TOOL_CALL`) projects transcript into `$DSH_HOME/data/obsidian-mem/pending/`; sidecar `createQueueWorker` distils via HTTP route |
+| Entry | Cordis `apply`: tools, session hooks, web routes, client bundle | MCP stdio server and `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` hooks | Multi-workspace MCP server + `hooks.json` (`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`) + native UI sidecar |
+| Read | brief and recall injected at session start / each turn | Astra uses on-demand MCP reads by default, with same-turn tool reminders available | same brief, `bindHint`, hot delta/continuation, `weeklyLintHint`, `promptRecall`, `FailureStreak`, compaction recovery |
+| Write | the current agent can save notes, with session-model distillation after `turn/end` | the current agent can save notes, with optional HTTP capture at `Stop` | the current agent can save notes, with optional HTTP processing at `Stop` (`NO_TOOL_CALL`) |
 | Panel | overview / graph / health / settings page | shared views served on loopback | Antigravity panel hosting overview / graph / search / health / curation review + settings (`antigravity-config.json`, inheriting DSH YAML read-only) |
 | Shared | vault protocol, transaction and locks, retrieval policy, six-tool schema, data root, skill, frontmatter vocabulary | same | same |
 
 For a new or updated Codex installation, run `npm ci` and `node codex/install.mjs` from this checkout. After installation it adds one managed rule to the global `$CODEX_HOME/AGENTS.md` (default `~/.codex/AGENTS.md`). Pass `--no-guide` to skip this step or `--remove-guide` to remove the intact block. Raw `codex plugin add` only installs the plugin. Start a new session. With `gpt-6.3-astra`, the agent uses MCP on demand. A trusted startup hook can supply missing guidance in a bound project.
 
-Open `node codex/panel.mjs` and use **Settings → Codex hooks** to pause all handlers or switch SessionStart, UserPromptSubmit and Stop separately. The switches leave MCP, global instructions and Codex trust unchanged. Automatic capture requires a trusted, enabled Stop, capture enabled and an HTTP model.
+Open `node codex/panel.mjs` and use **Settings → Codex hooks** to pause all handlers or switch SessionStart, UserPromptSubmit, PostToolUse and Stop separately. Review and trust the new hook in Codex after updating. The switches leave MCP, global instructions and Codex trust unchanged. Background distillation requires a trusted, enabled Stop, capture enabled and an HTTP model. Agent saves and usage feedback need no additional model.
 
 The host environment variable `OBSIDIAN_MEM_RECALL_MODE` accepts `auto` (default), `autonomous` (no automatic history), `assisted` (prompt or failure assistance where supported, no startup brief), or `automatic` (full compatibility). Other models and other hosts keep their existing behavior by default. An agent can still use its tools. These modes leave write permissions and model configuration alone. For the separate fixed reader and the optional Codex preflight, see [the adapter guide](codex/README.md) in the checkout.
 
@@ -416,7 +416,7 @@ These are foreground `mem_write` calls. They use an `agent:v1:` idempotency key,
 |---|---|
 | Memory vault path | Choose a different local folder for your notes. |
 | Automatic recall | Turn off to use manual search only. All three hosts stop automatic briefs, prompt lookups and tool hints. |
-| Automatic capture | Turn off to stop new automatic records. DSH also stops using local recovery statistics. You can still write explicitly. |
+| Automatic capture | Turn off to stop proactive saves, new background capture and feedback in all three hosts. Explicit writes remain available. |
 
 After editing, select **Save**. Find models, retrieval, budgets and individual controls in **Advanced settings**. Reset affects the entire draft and takes effect only after saving. Codex saves **Memory scope** and **Codex hooks** separately. Cross-project history, capture permission for new areas and hook trust still require separate approval.
 
@@ -440,7 +440,7 @@ The DSH plugin page writes to `$DSH_HOME/profiles/<profile>/cordis.patch.yml` an
 | `failureRecall` | `true` | allow a pitfall lookup after persistent tool failures |
 | `contextSemantic` | `true` | use an enabled local embedding service in unified mode |
 | `eventRecall` | `true` | use bounded local searches for file conventions and persistent failures |
-| `recallLearning` | `true` | DSH can record recovery associations with capture permission and use them only to break automatic prompt ties |
+| `recallLearning` | `true` | Record recovery associations and agent declarations in the authorized area. Only automatic recall ties can change order |
 | `briefConventionMode` | `summary` | `summary` gives an addressable preview; `flat` lists every name (more expensive) |
 | `hotCapacityChars` / `hotArchiveRatio` | `9000` / `0.67` | hot-layer storage cap; over-capacity folds `已完成` items into pointer lines |
 | `autoCapture` / `autoCurate` / `autoReview` | `true` | `autoCurate` only controls automatic curation triggers; the panel and CLI keep working |
@@ -449,6 +449,8 @@ The DSH plugin page writes to `$DSH_HOME/profiles/<profile>/cordis.patch.yml` an
 | `retrievalProvider` | `enabled:false`, `egress:loopback` | once enabled: `egress` (loopback / remote), `apiStyle` (embed / openai), `endpoint`, `model`, `dimensions`, `timeoutMs`, `rerank` |
 | `retrievalProvider.apiKeyEnv` | `""` | the **environment-variable name**, not the secret; read immediately before the request; missing → `provider-credential` with no socket opened |
 | `distill.transport` | `host` | `host` uses the host llm (endpoint must be empty); `http` calls an OpenAI-compatible `/chat/completions` directly, so Codex / Antigravity / TUI / CLI can distil too |
+| `distill.provider` / `distill.model` | both empty | DSH prefers the model of the initiating session. Set both to override it. HTTP requires both |
+| `distill.reasoningEffort` | `auto` | Request `low` when DSH confirms support. Otherwise keep the service default. `inherit` omits the parameter. Manual `low`, `medium` and `high` also send `reasoning_effort` over HTTP |
 | `distill.egress` / `endpoint` / `apiStyle` / `apiKeyEnv` | `loopback` / `""` / `openai-chat` / `""` | same egress rules as retrieval; `http` requires an endpoint, `host` forbids one |
 | `distill.maxItems` / `minConfidence` | `12` / `0.75` | over-limit batches are refused whole; below min confidence goes to the Inbox |
 | `distill.maxInputChars` / `maxOutputTokens` / `timeoutMs` / `maxRetries` | `24000` / `4000` / `60000` / `3` | failure is terminal and keeps the raw output; retry is explicit |
@@ -464,7 +466,7 @@ Curation proposals can be approved from the panel (Health → pending review), f
 
 ### Automatic search and feedback
 
-Event hints, local semantic retrieval and DSH recovery statistics run when their prerequisites are met. An existing `false` is respected, including a default saved by an earlier version. Adjust individual preferences under **Advanced settings → Recall & context** or **Retrieval**. Keywords, event hints and permitted recovery statistics work without an embedding or distillation service.
+Event hints, local semantic retrieval and usage feedback run when their prerequisites are met. An existing `false` is respected, including a default saved by an earlier version. Adjust individual preferences under **Advanced settings → Recall & context** or **Retrieval**. Keywords, event hints and authorized feedback work without an embedding or distillation service.
 
 **On upgrade**, an already enabled local embedding service with hybrid retrieval can now receive unified queries and eligible passages, including private notes in the current area. Set `contextSemantic` to `false` to keep that service limited to ordinary projects. The plugin does not probe for or launch a model when no service is enabled.
 
@@ -472,15 +474,18 @@ Event hints, local semantic retrieval and DSH recovery statistics run when their
 
 The plugin checks current Markdown before reusing matching document and section vectors. The first full index scan after upgrade refreshes derived links and tags. Older section vectors without verified input provenance are prepared again as needed, while valid document vectors remain usable. Each unified search can prepare up to 16 distinct missing passages. Timeouts may trigger retries in smaller batches. A large collection can take several searches to warm. If the visible comparison set is incomplete or the service is unavailable, only lexical results from the same scope are returned. Each retrieval instance can reuse up to 32 query vectors in memory for 60 seconds. No query cache goes to disk.
 
-**When a hint appears.** `eventRecall` requires the plugin and `injectBrief` to be enabled and the host to allow automatic lookup. A confirmed single-file change can look up a local convention by a distinctive filename. Shell text cannot establish a change. Failure hints also require `failureRecall` and three confirmed failures on the same tool, target and recognized failure kind. Ordinary reads do not trigger a search. Each user turn allows up to three event searches, including misses. Events can add at most one hint of up to 200 Unicode code points. Prompts and events together can show three items within the recall budget, 900 code points by default. Briefs have a separate budget. A refusal, insufficient evidence or autonomous reading suppresses these hints. Turning `eventRecall` off restores the original failure path.
+**When a hint appears.** `eventRecall` requires the plugin and `injectBrief` to be enabled and the host to allow automatic lookup. A confirmed single-file change can look up a local convention by a distinctive filename. Shell text cannot establish a change. Failure hints also require `failureRecall` and three confirmed failures on the same tool, target and recognized failure kind. Ordinary reads do not trigger a search. Each user turn allows up to three event searches, including misses. Events can add at most one hint of up to 200 Unicode code points. Prompts and events together can show three items within the recall budget, 900 code points by default. Briefs have a separate budget. A lookup refusal, insufficient evidence or an explicit `autonomous` override suppresses these hints. Turning `eventRecall` off restores the original failure path.
 
 - DSH delivers at the next eligible step. On resume it can check up to 256 recent events for an identical reminder from this plugin in the preceding completed turn. Missing or compacted history may allow a repeat.
 - Antigravity keeps a short-lived cue at `PostToolUse`, which can contain a validated filename. It checks scope and source again at `PreInvocation`.
-- Codex requires an enabled, trusted `UserPromptSubmit` hook. An explicit “continue” can pick up an unresolved command failure from the preceding completed root turn in the same directory. Uncertain evidence is skipped. No new per-tool hook is required.
+- Codex requires enabled, trusted `UserPromptSubmit` and `PostToolUse` hooks. Bash and single-file `apply_patch` events can deliver a reminder in the verified root turn. Astra keeps these events available with on-demand reading by default. With automatic prompt lookup, an explicit “continue” can also pick up an unresolved command failure from the previous completed root turn in the same directory.
 
-**How to interpret an association.** Only DSH currently supports `recallLearning`. It also requires `autoCapture` and capture permission in the current scope. Recording new evidence requires both event and failure hints. A single verified local pitfall excerpt must be committed, an identical operation must then succeed on retry, and the turn must complete normally. That version can then move ahead in an automatic prompt tie. Search, reading, a path hint, multiple possible sources, a different operation or incomplete evidence cannot earn credit. This sequence cannot prove that the hint caused the recovery or that the user has a particular preference.
+**Two kinds of evidence.** Health shows local counts when the plugin, automatic recall, `autoCapture` and `recallLearning` are enabled and the current area allows capture. Searching, reading and seeing a path earn no credit on their own. Feedback needs no additional model call.
 
-Each session can contribute once per version. The bonus caps at 3, halves every 30 days and expires after 180 days. Revisions do not inherit a previous bonus. Manual search order and source notes are unchanged. Each scope retains up to 256 private version summaries. A collision in the fixed-size replay filter or a busy lock can skip credit. Disabling only event hints leaves prior eligible bonuses available. Disabling learning or capture stops automatic reads and writes of the statistics.
+- **Recovery.** DSH and Codex need event and failure hints. For credit, one applicable local pitfall excerpt must have been delivered, the same operation must succeed on a subsequent retry, and the turn must complete normally. Codex also requires trusted `Stop` and host completion evidence. Recoveries with competing sources or incomplete nested command parameters count as ambiguous and carry no weight. Antigravity lacks equivalent completion evidence. The sequence cannot establish causation.
+- **Applied guidance.** Within the same turn the agent can report one to eight references that influenced its work via `mem_admin(action="feedback", used=[useRef])`. `mem_read` can return `useRef` for an effective local decision, convention or explicitly stated habit. On the user-maintained `_meta/user.md`, `useRefs` identifies complete visible bullets by body line number. Those entries contribute counts only and keep their order. Disable `distill.learnHabits` to skip preference learning. A declaration describes agent use and grants no user approval. Missing host identity, expiry, revisions and revoked permissions suppress feedback.
+
+A recovery contributes 1 and a declaration 0.5. Only automatic candidates in the current area with equal type, status and evidence scores can change order. Each session can contribute once per version. The bonus caps at 3, halves every 30 days and expires after 180 days. Revisions do not inherit a previous bonus. Manual search order and source notes are unchanged. Each scope retains up to 256 private version summaries. A collision in the fixed-size replay filter or a busy lock can skip credit. Disabling only event hints leaves prior eligible bonuses available. Disabling learning or capture stops automatic reads and writes of the statistics.
 
 From the plugin directory, use the same local account and `DSH_HOME` to inspect the counts. The second command clears statistics in the selected scope and preserves notes. Use absolute paths. The workspace defaults to the current directory if omitted.
 
@@ -489,9 +494,9 @@ node lib/recall-learning-cli.js status "/vault/path" "/workspace/path"
 node lib/recall-learning-cli.js clear "/vault/path" "/workspace/path"
 ```
 
-`authorized` indicates whether the command can verify the scope and capture permission. `exposures` counts eligible deliveries, `ambiguousRecoveries` counts recoveries with uncertain attribution, `associations` counts individual credits, and `versions` counts unexpired version records. Clearing leaves an empty record so a pending retry cannot restore old statistics.
+`authorized` indicates whether the command can verify the scope and capture permission. `exposures` counts eligible deliveries, `ambiguousRecoveries` counts recoveries with uncertain attribution and `associations` counts credited recoveries. `declarations` combines `decisions`, `conventions` and `preferences`. `versions` counts unexpired ranking records. Clearing leaves an empty record so pending results cannot restore old statistics.
 
-From a source checkout, run `node scripts/bench-memory-feedback.mjs` for an offline synthetic check. See the [design](docs/superpowers/specs/2027-01-01-unified-memory-feedback-design.md), [implementation plan](docs/superpowers/plans/2027-01-01-unified-memory-feedback-implementation.md) and [validation record](docs/unified-memory-feedback-validation.md).
+From a source checkout, run `node scripts/bench-memory-feedback.mjs` for an offline synthetic check. With the Codex CLI installed, `node scripts/check-codex-feedback.mjs` verifies native events and MCP feedback using an isolated profile and local scripted responses. See the [design](docs/superpowers/specs/2027-01-01-realtime-memory-feedback-design.md), [implementation plan](docs/superpowers/plans/2027-01-01-realtime-memory-feedback-implementation.md) and [validation record](docs/realtime-feedback-validation.md).
 
 ---
 
@@ -502,7 +507,7 @@ The first four entries cover background capture and distillation. Hints the host
 - **Persist before send**: a whitelisted projection (real user messages, final assistant reply, tool names + success/failure, bounded file paths) is written under `$DSH_HOME/data/obsidian-mem/pending/` with 0700/0600 before any model call; raw session transcripts never enter the vault.
 - **Never sent**: plugin injections, reasoning blocks, raw tool output, tool arguments, subagent transcripts, credential files, environment variables.
 - **Credential scrub**: a deterministic scan **skips the whole message** when it looks like a credential and records it; it is not exhaustive, so unrecognised secrets may still reach the model.
-- **Destination**: only the configured model route or the session's last recorded route; without a route the job is deferred, never defaulted; no telemetry.
+- **Model selection.** DSH snapshots the originating turn’s model for queued distillation. Curation and review prefer the current session and can fall back to a valid saved route for the same project when no session is available. Explicit configuration takes priority. Without a usable route the job waits. Codex and Antigravity use the current agent for saves and feedback by default. Background distillation requires an explicit HTTP route. A model name alone grants no session access. Embeddings and optional reranking retain their separate retrieval settings.
 - **Egress**: `egress: loopback` accepts the literal `127.0.0.1` / `::1` only; `remote` is an explicit decision recorded on the search diagnostic. Endpoints reject embedded credentials, query strings and fragments; redirects are never followed; non-2xx responses report the status only and never echo the upstream body; secrets are removed from errors/diagnostics/logs via `redactSecret`.
 - **Panel**: read-only baseline; only the five preview → confirm actions can write; loopback / same-origin fences (including the `dsh-app://` proxy).
 

@@ -939,3 +939,75 @@ for (const kind of ['detached', 'panel']) {
     },
   )
 }
+
+test('storage refusal keeps a one-off lookup usable but cannot authorize feedback or Stop capture', async (t) => {
+  const env = await makeHooksEnv({ enabled: true, autoCurate: false })
+  t.after(env.cleanup)
+  const { home, dshHome, dataRoot, transcriptPath, boundProject: cwd } = env
+  const memory = await openMemory({ cwd, home, dshHome })
+  let path
+  try {
+    ;({ path } = await memory.services.write({
+      type: 'decision',
+      status: 'accepted',
+      title: 'Atlas deployment decision',
+      body: 'Run the canary first.',
+    }))
+  } finally {
+    await memory.services.close()
+  }
+  const conversationId = 'storage-refusal'
+  const ask = 'What is the Atlas deployment decision? Do not save this turn.'
+  const turn = (step_index, content) =>
+    [
+      { step_index, type: 'USER_INPUT', content, status: 'DONE', source: 'USER_EXPLICIT' },
+      {
+        step_index: step_index + 1,
+        type: 'PLANNER_RESPONSE',
+        content: 'Ready.',
+        status: 'DONE',
+        source: 'MODEL',
+      },
+    ]
+      .map((row) => JSON.stringify(row))
+      .join('\n') + '\n'
+  const hook = (hookEventName, extra = {}) =>
+    runHook(
+      { conversationId, cwd, transcriptPath, hookEventName, ...extra },
+      {
+        home,
+        dshHome,
+        dataRoot,
+        wakeWorker: false,
+        out: { write() {} },
+      },
+    )
+  const stop = () => hook('Stop', { terminationReason: 'NO_TOOL_CALL' })
+  const jobs = async () => (await readPendingJobs(queueRootFor(dataRoot))).jobs
+  await fs.writeFile(transcriptPath, turn(0, ask))
+  const result = await hook('PreInvocation', { lastUserInput: ask })
+  assert.match(JSON.stringify(result), /Atlas deployment decision/)
+  const state = await readConversationState({ dataRoot, conversationId })
+  assert.equal(state.usageProof, null)
+  assert.equal(state.captureWitness, null)
+  assert.equal(state.lastUserPrompt, null)
+  await hook('PostToolUse', {
+    toolCall: {
+      id: 'native-read',
+      name: 'view_file',
+      args: { AbsolutePath: join(env.vaultRoot, path) },
+    },
+  })
+  const activity = await readGraphActivitySince({ dataRoot, conversationId, after: 0 })
+  assert.equal(activity.events.length, 0)
+  await stop()
+  assert.equal((await jobs()).length, 0)
+  const next = 'Check project settings.'
+  await fs.appendFile(transcriptPath, turn(2, next))
+  await hook('PreInvocation', { lastUserInput: next })
+  await stop()
+  assert.deepEqual(
+    (await jobs()).map((j) => j.fromSeq),
+    [300],
+  )
+})

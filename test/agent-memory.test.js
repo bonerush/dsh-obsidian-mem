@@ -123,6 +123,15 @@ test('an agent can commit a decision, a verified gotcha and a stated preference 
   assert.ok(!user.includes(decisions[2].body))
 })
 
+test('a proactive stated preference is identifiable even without a localized title', async (t) => {
+  const { call } = await setup(t)
+  const item = { ...agent(2), title: 'Lead with the conclusion', tags: ['style'] }
+  const saved = await call('mem_write', item)
+  const repeated = await call('mem_write', item)
+  assert.equal(repeated.id, saved.id)
+  assert.deepEqual((await call('mem_read', { path: saved.path })).tags, ['style', 'user-habit'])
+})
+
 test('a proactive call cannot infer a preference, overwrite, supersede, publish or preserve unsafe evidence', async (t) => {
   const { call, vaultPath } = await setup(t)
   for (const overrides of [

@@ -102,3 +102,92 @@ test('an exposure snapshot disappearing before rename cannot be restored by reco
   await assert.rejects(update)
   assert.equal((await status(0)).associations, 0)
 })
+
+test('declared decisions and stated preferences never count as recovery or reward an old receipt after clear', async (t) => {
+  const { scope, scoreAt, status } = await store(t)
+  let now = 4
+  const save = (event) =>
+    updateFeedback(
+      scope,
+      event,
+      () => {},
+      () => now,
+    )
+  const use = {
+    usage: 'decision',
+    at: now,
+    session: sha256Hex('one'),
+    version: sha256Hex('test version 1'),
+  }
+  assert.ok(await save(use))
+  await save(use)
+  assert.equal((await status(now)).declarations, 1)
+  assert.equal((await status(now)).decisions, 1)
+  assert.equal((await status(now)).associations, 0)
+  assert.equal(await scoreAt(now / day), 0.5)
+  await save({ ...use, version: sha256Hex('test version 2'), usage: 'preference' })
+  assert.equal((await status(now)).preferences, 1)
+  assert.equal((await status(now)).declarations, 2)
+  now++
+  await save({ clear: true })
+  await save(use)
+  assert.equal((await status(now)).declarations, 0)
+  assert.equal((await status(now)).versions, 0)
+})
+
+test('completed transcript observations are atomic, idempotent and cannot cross a reset', async (t) => {
+  const { scope, status } = await store(t)
+  const save = (event) =>
+    updateFeedback(
+      scope,
+      event,
+      () => {},
+      () => 90,
+    )
+  const recovery = {
+    observation: sha256Hex('event receipt'),
+    at: 10,
+    version: sha256Hex('test version 1'),
+    session: sha256Hex('one'),
+    recovered: true,
+  }
+  await Promise.all([save(recovery), save(recovery)])
+  assert.equal((await status(0)).exposures, 2)
+  assert.equal((await status(0)).associations, 1)
+  await save({ ...recovery, observation: sha256Hex('another turn') })
+  assert.equal((await status(0)).exposures, 3)
+  assert.equal((await status(0)).associations, 1)
+  await save({ ...recovery, observation: sha256Hex('ambiguous'), ambiguous: true })
+  assert.equal((await status(0)).ambiguousRecoveries, 1)
+  await save({ clear: true })
+  await save(recovery)
+  assert.equal((await status(0)).exposures, 0)
+  assert.equal((await status(0)).associations, 0)
+})
+
+test('the panel receives only counters from its own authorized session directory', async (t) => {
+  const { makeCurationWorld } = await import('./curation-world.js')
+  const { services, repo, config } = await makeCurationWorld(t, {
+    config: { enabled: true, autoCapture: true },
+  })
+  const exec = { agent: { session: { header: { id: 'panel', cwd: repo } } } }
+  await services.write(
+    {
+      type: 'decision',
+      status: 'accepted',
+      title: 'Keep the local index',
+      body: 'One private source per project.',
+    },
+    undefined,
+    exec,
+  )
+  assert.equal((await services.feedbackStatus(exec)).authorized, true)
+  assert.equal(
+    (await services.feedbackStatus(exec, { binding: { projectId: 'changed' } })).authorized,
+    false,
+  )
+  assert.equal((await services.feedbackStatus(exec)).associations, 0)
+  assert.equal(await services.feedbackStatus({ agent: { session: { header: {} } } }), null)
+  config.autoCapture = false
+  assert.equal(await services.feedbackStatus(exec), null)
+})

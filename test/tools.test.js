@@ -479,6 +479,7 @@ test('the documented enums and defaults are exactly spec §9', async (t) => {
     // appraisal vocabulary, with hot/queue snapshots. The owned refresh writer
     // is a separate v0.4 slice.
     'digest',
+    'feedback',
   ])
   assert.deepEqual(params('mem_admin').operation.enum, [
     'status',
@@ -504,6 +505,7 @@ test('the documented enums and defaults are exactly spec §9', async (t) => {
     'rebuild',
     'report',
     'retry',
+    'used',
   ])
   assert.deepEqual(params('mem_write').assertion.enum, ['stated', 'inferred', 'observed'])
 
@@ -555,6 +557,7 @@ test('mem_admin branches its result with a per-action const instead of an uncons
     'curation',
     'diagnostics',
     'digest',
+    'feedback',
     'hot',
     'index',
     'jobs',
@@ -858,6 +861,32 @@ test('mem_search records one search event with counts and duration, never the qu
   assert.ok(Number.isInteger(events[0].hits) && events[0].hits > 0)
   assert.ok(Number.isInteger(events[0].ms) && events[0].ms >= 0)
   assert.equal(JSON.stringify(events).includes('记忆条'), false, 'the query never enters the ring')
+})
+
+test('the runtime accepts explicit use only as feedback and validates both read projections', async (t) => {
+  const world = await makeCurationWorld(t, { config: { enabled: true, autoCapture: true } })
+  const agent = { session: { header: { id: 'usage', cwd: world.repo } } }
+  const { path } = await world.services.write({
+    type: 'decision',
+    title: 'Local deployment',
+    body: 'Run tests first.',
+    assertion: 'stated',
+    status: 'accepted',
+  })
+  const ctx = await toolbed(t)
+  registerTools(ctx, world.services)
+  const used = []
+  for (const view of ['full', 'excerpt']) {
+    const note = await call(ctx, 'mem_read', { view, path }, { agent })
+    assert.equal(note.isError, false, note.error?.message)
+    assert.ok(note.value.useRef)
+    used.push(note.value.useRef)
+  }
+  const report = await call(ctx, 'mem_admin', { action: 'feedback', used }, { agent })
+  assert.equal(report.isError, false, report.error?.message)
+  assert.deepEqual(report.value, { action: 'feedback', result: { recorded: 1 } })
+  const refused = await call(ctx, 'mem_admin', { action: 'curation', used }, { agent })
+  assert.equal(refused.isError, true)
 })
 
 test('mem_admin(action="digest") validates through the real tool runtime', async (t) => {

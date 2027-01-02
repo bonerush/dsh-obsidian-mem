@@ -1,33 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-import { validateConfig } from '../lib/config.js'
 import { createDiagnostics } from '../lib/debug.js'
 import { openSafeDiagnosticJournal } from '../lib/diagnostic-journal.js'
 import { renameSyncWithRetry } from '../lib/fs-atomic.js'
 import { readDshCredential } from '../lib/model-egress.js'
 import { createHttpLlmRoute } from '../lib/model-transport.js'
-import { resolveDataRoot } from '../lib/paths.js'
 import { createMemoryServices } from '../lib/services.js'
 import { resolveBinding } from '../lib/vault.js'
 import { workspaceActivity } from './activity.mjs'
 
+import { runtimeSettings, validateSettings } from './runtime-settings.mjs'
+export { runtimeSettings, validateSettings }
 import { settingsPath, readSettings } from './settings.mjs'
 export { settingsPath, readSettings }
 const distillCredentialPath = (dataRoot) => join(dataRoot, 'codex', 'distill-credential.json')
-
-export function validateSettings(raw) {
-  const config = validateConfig(raw)
-  if (config.distill.transport === 'http') {
-    if (!config.distill.model || !config.distill.provider) {
-      throw new Error('HTTP distillation requires distill.provider and distill.model')
-    }
-    createHttpLlmRoute(config.distill)
-  }
-  return config
-}
 
 export function saveSettings(dataRoot, raw) {
   savePrivateJson(settingsPath(dataRoot), validateSettings(raw))
@@ -73,24 +61,6 @@ function savePrivateJson(target, value) {
   } finally {
     rmSync(temporary, { force: true })
   }
-}
-
-/** Resolve exactly the settings used by hooks and MCP, without opening a workspace. */
-export function runtimeSettings(options = {}) {
-  const home = options.home ?? homedir()
-  const cwd = options.cwd ?? process.env.OBSIDIAN_MEM_CWD ?? process.cwd()
-  const dataRoot = resolveDataRoot(options.dshHome ?? process.env.DSH_HOME ?? undefined)
-  const raw = options.raw ?? readSettings(dataRoot)
-  const vaultPath = options.vaultPath ?? process.env.OBSIDIAN_MEM_VAULT
-  const rawBindHint = options.bindHint ?? process.env.OBSIDIAN_MEM_BIND_HINT
-  const config = validateSettings({
-    ...raw,
-    ...(vaultPath === undefined ? {} : { vaultPath }),
-    ...(rawBindHint === undefined
-      ? {}
-      : { bindHint: !/^(?:0|false)$/i.test(String(rawBindHint).trim()) }),
-  })
-  return { config, dataRoot, home, cwd }
 }
 
 export function openMemory(options = {}) {

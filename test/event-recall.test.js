@@ -88,8 +88,10 @@ async function setup(t, options = {}, legacy = false) {
     },
   }
   const agent = { session }
-  const control = { afterSearch: null }
+  const control = { afterSearch: null, activity: [] }
   const deps = {
+    onToolCall: () => control.activity.push('tool'),
+    onRecall: () => control.activity.push('recall'),
     config: m.config,
     home,
     resolveBinding: m.bindingFor,
@@ -2116,4 +2118,72 @@ test('AG reconciles alternating prompts by user rows when tool steps leave spars
   for (const i of [46, 47, 48]) await post(i, 'ENOENT')
   assert.match(await request(task), /RETRYMARK/u)
   assert.equal((await snapshot()).turnCount, 6)
+})
+
+for (const injectBrief of [true, false])
+  test(
+    'DSH keeps storage opt-outs independent of automatic recall, injectBrief=' + injectBrief,
+    async (t) => {
+      const f = await setup(t, { autoCapture: true, injectBrief }, true)
+      const memory = f.open()
+      t.after(() => memory.services.close())
+      await f.save('Atlas deployment decision', 'decision', 'Use canary tests first.')
+      const exec = { agent: { session: f.session } }
+      const save = () =>
+        memory.services.write(
+          {
+            type: 'decision',
+            title: 'Release schedule',
+            body: 'Tests before the release.',
+            assertion: 'stated',
+            idempotencyKey: 'agent:v1:release-day',
+          },
+          undefined,
+          exec,
+        )
+      await f.start('What is the Atlas deployment decision? Do not save this turn.')
+      await assert.rejects(save(), { code: 'agent-memory-skipped' })
+      f.emit('tool/call', {
+        name: 'read',
+        callId: 'no-activity',
+        arguments: JSON.stringify({ file_path: join(f.vaultPath, 'index.md') }),
+      })
+      assert.deepEqual(f.control.activity, [])
+      await f.step('')
+      await assert.rejects(save(), { code: 'agent-memory-skipped' })
+      await f.start('Now check the tests.')
+      f.emit('tool/call', { name: 'read', callId: 'with-activity', arguments: '{}' })
+      assert.ok(f.control.activity.includes('tool'))
+      assert.ok((await save()).id)
+    },
+  )
+
+test('a DSH storage refusal revokes outstanding reports without disabling explicit reads', async (t) => {
+  const f = await setup(t, { autoCapture: true, recallLearning: true }, true)
+  const memory = f.open()
+  const { path } = await memory.services.write({
+    type: 'decision',
+    title: 'Deploy the signed release',
+    body: 'Deploy only after signing.',
+    status: 'accepted',
+  })
+  t.after(() => memory.services.close())
+  const exec = { agent: { session: f.session } }
+  const read = () => memory.services.read({ path }, undefined, exec)
+  await f.start('Check the release.')
+  const note = await read()
+  assert.ok(note.useRef)
+  for (const refusal of ['不要保存这次记忆。', 'Do not log this conversation.', '不要查记忆。']) {
+    await f.start(refusal)
+    const skipped = await read()
+    assert.equal(skipped.useRef, undefined)
+    assert.equal(skipped.path, path)
+  }
+  await f.start('Check the next release.')
+  assert.ok((await read()).useRef)
+  assert.equal(
+    (await memory.services.admin({ action: 'feedback', used: [note.useRef] }, undefined, exec))
+      .result.recorded,
+    0,
+  )
 })

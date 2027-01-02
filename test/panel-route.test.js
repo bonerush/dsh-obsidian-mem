@@ -3107,3 +3107,67 @@ test('an existing session with no directory signals an invalid area instead of a
   assert.equal(r.status, 503)
   assert.equal(r.body.error.code, 'cwd-missing')
 })
+
+for (const unified of [false, true]) {
+  test(
+    'health exposes only authorized local feedback counts in ' +
+      (unified ? 'unified' : 'legacy') +
+      ' mode',
+    async (t) => {
+      const counters = {
+        authorized: true,
+        exposures: 8,
+        associations: 3,
+        ambiguousRecoveries: 1,
+        versions: 5,
+        declarations: 6,
+        preferences: 1,
+        decisions: 2,
+        conventions: 3,
+      }
+      const calls = []
+      let result = { ...counters, path: '/private', note: 'private' }
+      let changed = false
+      let revokeOnRead = false
+      const { services } = stubServices({
+        async feedbackStatus(exec, { binding, selection }) {
+          assert.equal(binding, BOUND)
+          assert.equal(!!selection, unified)
+          calls.push(exec.agent.session.header)
+          if (revokeOnRead) changed = true
+          return result
+        },
+        ...(unified
+          ? {
+              selectionFor: async () => ({
+                context: { kind: 'project', binding: BOUND },
+                policy: { excludedProjects: [] },
+                async check() {
+                  if (changed)
+                    throw Object.assign(Error(), { code: 'context-changed', status: 409 })
+                },
+              }),
+              brief: async () => ({ summary: '' }),
+            }
+          : {}),
+      })
+      const h = await harness(t, { services })
+      const health = () => h.post({ sessionId: SESSION, action: 'health' })
+      await h.post({ sessionId: SESSION, action: 'overview' })
+      assert.equal(calls.length, 0)
+      assert.deepEqual((await health()).body.value.feedback, counters)
+      assert.deepEqual(calls, [{ id: SESSION, cwd: '/home/user/repo' }])
+      result = { ...result, decisions: '/private' }
+      assert.equal((await health()).body.value.feedback, null)
+      result = { ...result, authorized: false }
+      assert.deepEqual((await health()).body.value.feedback, { authorized: false })
+      result = null
+      assert.equal((await health()).body.value.feedback, null)
+      if (unified) {
+        revokeOnRead = true
+        result = counters
+        assert.equal((await health()).status, 409)
+      }
+    },
+  )
+}

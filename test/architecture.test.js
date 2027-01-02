@@ -322,7 +322,9 @@ const LAYERS = {
   'session-planner': 5,
   // Tool events use local search, context access and the existing evidence gate.
   'event-recall': 5,
-  // The DSH adapter verifies event and capture authority before private state access.
+  // Host event and session use receipts share capture authority and scoring.
+  // The receipt map validates tool parameters, and receives the issuer by injection.
+  'usage-receipts': 4,
   'recall-feedback': 2,
   'recall-learning': 7,
   'recall-learning-cli': 8,
@@ -421,7 +423,7 @@ const BUDGETS = {
   'lib/assets.js': 300,
   'lib/brief.js': 1150,
   'lib/brief-coverage.js': 250,
-  'lib/capture.js': 1500,
+  'lib/capture.js': 1525,
   'lib/config.js': 325,
   'lib/note-health.js': 175,
   'lib/curation-state.js': 500,
@@ -437,7 +439,7 @@ const BUDGETS = {
   'lib/frontmatter.js': 650,
   'lib/fs-atomic.js': 175,
   'lib/private-state.js': 325,
-  'lib/llm-stream.js': 200,
+  'lib/llm-stream.js': 225,
   'lib/vault-walk.js': 150,
   'lib/failure-streak.js': 300,
   'lib/failure-memory.js': 150,
@@ -447,8 +449,9 @@ const BUDGETS = {
   'lib/habit-curation.js': 125,
   'lib/git.js': 175,
   'lib/hooks.js': 1175,
-  'lib/recall-feedback.js': 175,
-  'lib/recall-learning.js': 350,
+  'lib/recall-feedback.js': 225,
+  'lib/recall-learning.js': 525,
+  'lib/usage-receipts.js': 185,
   'lib/recall-learning-cli.js': 25,
   'lib/event-recall.js': 500,
   'lib/hot.js': 425,
@@ -514,7 +517,7 @@ const BUDGETS = {
   'lib/prompt-recall.js': 240,
   'lib/read-projection.js': 200,
   'lib/recall-focus.js': 255,
-  'lib/recall-intent.js': 120,
+  'lib/recall-intent.js': 140,
   'lib/recall-policy.js': 90,
   'lib/recall-resolve.js': 140,
   'lib/recall-review.js': 108,
@@ -523,7 +526,7 @@ const BUDGETS = {
   'lib/tool-schema.js': 550,
   'lib/tool-registry.js': 225,
   // Shared context and admin verification across host and MCP tools.
-  'lib/services.js': 1525,
+  'lib/services.js': 1600,
   'lib/transaction.js': 1450,
   'lib/vault.js': 1200,
   'lib/init-hint.js': 125,
@@ -915,7 +918,11 @@ const PROD_JS_DIRS = ['lib', 'client', 'adapters', 'codex', 'antigravity']
 // Scoped vector reuse, event delivery and authorized recovery statistics add
 // 2,275 lines in lib and 579 in the host adapters after simplifying settings.
 // The same counter measures 54,287 lines, including delayed access checks.
-const PROD_JS_BUDGET = 54300
+// Structured Codex tool records, deferred confirmation, session-bound use
+// receipts and model capability checks, including independent read guards.
+// Profile line evidence, in-flight vetoes and distinctions between direct,
+// nested and mixed Code Mode calls bring the measured total to 56,539.
+const PROD_JS_BUDGET = 56550
 const ATOMIC_WRITE_ALLOWLIST = new Set([
   'lib/fs-atomic.js',
   'lib/private-state.js',

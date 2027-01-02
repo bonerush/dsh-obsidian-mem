@@ -2747,18 +2747,12 @@ test('the settings form renders the host fields grouped, labelled and with curre
     'futureCount',
   ])
     assert.ok(strings.includes(copy), 'the form labels ' + copy)
-  const routeHint = strings.filter(
-    (value) => value.includes('路由 ID') && value.includes('Base URL'),
-  )
-  assert.equal(routeHint.length, 1, 'the distill group explains what the pair selects once')
-  assert.ok(
-    routeHint[0].includes('最近一次对话'),
-    'the hint says an empty pair falls back to the latest conversation model',
-  )
-  assert.ok(
-    routeHint[0].includes('Base URL'),
-    'the hint sends third-party API settings to the host model settings',
-  )
+  const routeHint = strings.filter((value) => value.includes('DSH 默认沿用当前对话的模型'))
+  assert.equal(routeHint.length, 1, 'the distill group explains the current-session default once')
+  assert.match(routeHint[0], /只有配置 HTTP 后才可在后台调用模型/u)
+  assert.ok(strings.some((s) => /路由 ID.*模型 ID.*两项都留空/u.test(s)))
+  assert.ok(strings.some((s) => /模型 ID 可覆盖 DSH 的默认选择/u.test(s)))
+  assert.ok(strings.some((s) => /API 基址.*http 时必填/u.test(s)))
   const classes = new Set(
     nodes(tree)
       .map((node) => node?.props?.className)
@@ -3339,4 +3333,120 @@ test('graph queries share compiled OR, brackets, quoted files and negative tag b
   assert.equal(colors.get('a'), '#cedfee')
   assert.equal(colors.get('c'), '#cedfee')
   assert.equal(colors.has('b'), false, 'unmatched nodes share the palette and need no color entry')
+})
+
+for (const en of [false, true]) {
+  test(
+    'advanced model effort and local feedback settings round trip in ' + (en ? 'en' : 'zh'),
+    async (t) => {
+      const fields = describeConfigFields()
+      const original = validateConfig({
+        distill: { provider: 'local', model: 'custom' },
+        recallLearning: false,
+      })
+      let values = { ...original, distill: { ...original.distill, future: 8 } }
+      const { tree, render, clock } = await mountSettingsPage(
+        t,
+        (body) => {
+          if (body.action === 'read') return settingsRead({ fields, values })
+          if (body.action === 'save') {
+            values = body.values
+            return okValue({ scheduled: true, attempt: 1 })
+          }
+          return okValue({ state: 'applied' })
+        },
+        en ? enSandbox() : {},
+      )
+      const advanced = nodes(tree).find((node) => node.type === 'details')
+      const control = settingsControl(advanced, 'distill.reasoningEffort')
+      assert.equal(control.props.value, 'auto')
+      const labels = settingsStrings(advanced)
+      assert.ok(labels.includes(en ? 'Reasoning effort' : '推理强度'))
+      assert.ok(labels.includes(en ? 'Local recall feedback' : '本地召回反馈'))
+      assert.ok(
+        labels.some(
+          (s) => s.includes('Codex') && s.includes('Antigravity') && s.includes('mem_write'),
+        ),
+      )
+      assert.ok(
+        labels.some(
+          (s) => s.includes('DSH') && s.includes('HTTP') && s.includes(en ? 'low' : '低'),
+        ),
+      )
+      assert.deepEqual(
+        settingsStrings(control),
+        en
+          ? ['Auto', 'Use model default', 'Low', 'Medium', 'High']
+          : ['自动', '沿用模型默认值', '低', '中', '高'],
+      )
+      control.props.onChange({ target: { value: 'low' } })
+      settingsButton(render(), en ? 'Save' : '保存').props.onClick()
+      await setImmediate()
+      render()
+      clock.advance(600)
+      await setImmediate()
+      const next = render()
+      assert.deepEqual(values, {
+        ...original,
+        distill: { ...original.distill, future: 8, reasoningEffort: 'low' },
+      })
+      assert.equal(settingsControl(next, 'distill.reasoningEffort').props.value, 'low')
+      assert.equal(settingsButton(next, en ? 'Save' : '保存').props.disabled, true)
+    },
+  )
+}
+
+test('Codex keeps PostToolUse independent across changes to the prompt and master switches', async () => {
+  const runtime = settingsReact()
+  let app
+  let value = {
+    enabled: true,
+    sessionStart: false,
+    userPromptSubmit: true,
+    postToolUse: true,
+    stop: false,
+  }
+  const window = {
+    React: runtime.React,
+    ReactDOM: {
+      createRoot: () => ({
+        render: (el) => {
+          app = el.type
+        },
+      }),
+    },
+    async fetch(path, init) {
+      assert.equal(path, '/codex/hooks')
+      if (init.body) value = JSON.parse(init.body)
+      return { ok: true, json: async () => ({ ok: true, value }) }
+    },
+  }
+  const source = await readFile(new URL('../codex/panel-browser.mjs', import.meta.url), 'utf8')
+  runInNewContext(source, { window, document: { documentElement: {}, getElementById: () => ({}) } })
+  window.__codexMemoryHost.onLoaded({ panel: 'panel', settings: 'settings' })
+  settingsButton(runtime.render(app), 'Settings').props.onClick()
+  const hooks = nodes(runtime.render(app)).find((node) => node.type?.name === 'HookSettings')
+  const render = (zh = false) => runtime.render(hooks.type, { zh })
+  render()
+  await setImmediate()
+  const toggle = (name) => nodes(render()).find((node) => node.props?.['aria-label'] === name)
+  assert.equal(toggle('PostToolUse')?.props.checked, true)
+  assert.match(settingsStrings(render()).join(' '), /requires UserPromptSubmit/iu)
+  assert.match(settingsStrings(render(true)).join(' '), /需开启 UserPromptSubmit/u)
+  await toggle('UserPromptSubmit').props.onChange()
+  assert.equal(toggle('PostToolUse').props.disabled, true)
+  assert.equal(value.postToolUse, true)
+  await toggle('UserPromptSubmit').props.onChange()
+  await toggle('PostToolUse').props.onChange()
+  await toggle('Codex hooks').props.onChange()
+  assert.equal(toggle('PostToolUse'), undefined)
+  await toggle('Codex hooks').props.onChange()
+  assert.equal(toggle('PostToolUse').props.checked, false)
+  assert.deepEqual(value, {
+    enabled: true,
+    sessionStart: false,
+    userPromptSubmit: true,
+    postToolUse: false,
+    stop: false,
+  })
 })

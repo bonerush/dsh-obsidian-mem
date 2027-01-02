@@ -201,6 +201,60 @@ test('matching a stated habit leaves the source bytes and authority unchanged', 
 })
 
 // Real queue and writer seams: source snapshots must survive retries without becoming confirmation.
+test('habit curation with an unavailable active model waits for an explicit override', async (t) => {
+  const f = await fixture(t)
+  const { enqueueHabitCuration } = await import('../lib/habit-curation.js')
+  const { processQueue } = await import('../lib/capture.js')
+  const { queueRootFor, writeJobAtomic, readPendingJobs } = await import('../lib/pending.js')
+  const queueRoot = queueRootFor(f.deps.dataRoot)
+  const source = await writeMemory(
+    f.binding,
+    { type: 'convention', title: '工作方法', body: QUOTE, assertion: 'stated', status: 'active' },
+    f.deps,
+  )
+  const queued = await enqueueHabitCuration(f.binding, [source.path], {
+    ...f.deps,
+    config: CONFIG,
+    route: null,
+  })
+  assert.ok(queued)
+  // An older same-project job still has its route on disk.
+  await writeJobAtomic(queueRoot, {
+    ...queued,
+    ...job(),
+    origin: undefined,
+    requireExplicitRoute: undefined,
+    state: 'failed',
+  })
+  const calls = []
+  const drain = (distill) =>
+    processQueue({
+      ...f.deps,
+      queueRoot,
+      now: Date.now,
+      debounceMs: 0,
+      resolveBinding: async () => f.binding,
+      config: { distill },
+      llm: {
+        async *stream({ provider, model }) {
+          calls.push([provider, model])
+          yield { type: 'text-delta', text: '{"items":[]}' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        },
+      },
+    })
+  const first = await drain({})
+  assert.deepEqual(calls, [])
+  assert.equal(first.results.find((r) => r.jobId === queued.jobId).reason, 'no-route')
+  assert.equal(
+    (await readPendingJobs(queueRoot)).jobs.find((j) => j.jobId === queued.jobId).route,
+    null,
+  )
+  const second = await drain({ provider: 'manual', model: 'chosen' })
+  assert.equal(second.completed, 1, JSON.stringify(second.results))
+  assert.deepEqual(calls, [['manual', 'chosen']])
+})
+
 test('curation queues stated memory once, writes a quarantined habit, and cannot learn from its own output', async (t) => {
   const f = await fixture(t)
   const source = await writeMemory(
