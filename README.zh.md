@@ -1,379 +1,105 @@
-# dsh-obsidian-mem
-
-> 把每个项目的长期记忆写成 Obsidian 里的纯 Markdown：人可读、可 git、可被任何工具读取。AI 只是写入和维护它的一个适配器。
-
-`4.2.0` · MIT · Node `>=22.22.2` · DSH `>=0.1.5-rc.2` · 两个运行时依赖（`@deepseek-ai/schemastery`、`yaml`）· Obsidian 可选
-
-**4.0 新功能**　多个目录可以共用一个库，无需逐个创建指针。每个库只要[开启一次统一记忆](#unified-memory-preview)，原项目指针仍然有效。跨项目历史联想单独确认后才会开启。
-
----
-
-## 它是什么
-
-大多数 "AI 记忆" 是一个你打不开、搬不走、也审不了的存储：上下文被截断、摘要被覆盖、检索结果只有一个分数。这个项目反着做：**记忆的载体是一份普通 Markdown 仓库**。
-
-默认模式使用仓库根目录的 `.obsidian-mem` 指针保存稳定的项目 ID、名称与格式版本，不含本机路径。[统一记忆预览](#unified-memory-preview)支持无指针的新目录。插件把该项目的决定、约定、踩坑、文档、日志与热层写成 vault 里的笔记；DSH 会话自动注入一份带预算的导航简报和少量相关片段，把"记了什么、为什么这样记"放在模型和用户都能读到的地方。关掉插件，vault 仍然可读、可 git、可搜索；换一个 harness，记忆仍然在。
-
-三条链路构成全部行为：
-
-| 链路 | 时机 | 输出 |
-|---|---|---|
-| 读 | 会话开始与每一轮 | 简报（上限 6,000 码点）+ 每轮召回（≤3 条 / 900 码点）+ 六个显式工具 |
-| 写 | 回合结束或工具调用 | 一次无工具调用的蒸馏 → 严格 JSON 校验 → 事务写入 vault → 刷新索引 |
-| 审计 | 随时 | 侧边栏面板（概览 / 图谱 / 健康）、诊断事件、可重放的回执 |
-
-它**不是**：一个向量数据库、一个 SaaS、或一个接管你个人知识库的工具。它是"记忆协议 + 三个适配器"（DSH 宿主插件、Codex CLI 的 MCP + hooks 适配器、以及 Antigravity 的多工作区 MCP + 全生命周期 hooks + aux-pane UI sidecar 适配器），三个入口复用同一套 `lib/` 实现。
-
----
-
-## 和典型记忆方案的区别：六处机制
-
-| 典型做法 | 这个项目怎么做 | 为什么 |
-|---|---|---|
-| 记忆存在云端或某个黑盒库里 | **vault 是唯一权威**，索引只是 vault 之外的可重建缓存；指针提交进仓库 | 记忆能被人直接读、被 git 版本化、被 grep，也能在插件消失后继续存在 |
-| 新信息覆盖/重写旧记忆 | **生命周期**：`supersedes` 链、`contested` 双向挂证据、`assertion: stated/inferred/observed` + `confidence` + `review_after` | 记忆的价值在于可追溯：不删除历史、不悄悄选赢家 |
-| 把整个 vault 或摘要塞进上下文 | **导航 + 约束**的预算化注入：简报 6,000 码点、hot 层 9,000、每轮召回 900、摘要 ≤200 | 预算不是事后优化；装不下时给分页入口，让"省略"可审计 |
-| 绑定某个聊天工具/插件 API | **协议层 + 适配层**：vault 布局、frontmatter 词表、蒸馏契约跨 harness 稳定 | 换 harness 不丢记忆；DSH 与 Codex 之外还能长出第三个适配器 |
-| 直接 `fs.writeFile` 写 Markdown | **事务引擎**：整库锁 → 清单 → 暂存 + fsync → 发布 → 收据；旧版本先入 `_meta/.history` | 崩溃可恢复、并发可检测、人类编辑永不被覆盖 |
-| 接一个向量库就宣称"语义记忆" | **三档召回**（强匹配 / 弱匹配 / 弃权）+ 校准门 + 失败回退；融合前先量词法上限 | 弱匹配不静音、不编造；每个阈值都有冻结语料上的测量 |
-
----
-
-## 这些优势是怎么造出来的
-
-这一节是项目的"做法记录"：每条优势都对应一次测量、一个被否的方案和一个留下的代价。
-
-### 1. 先承认"装不下"，再把注入改成可审计的导航
-
-真实 vault 快照（877 文件 / 1,009,768 B）上，旧版简报把 6,000 码点花到 **5,960**，却只发出 181 个导航单元中的 **37 个（20.4%）**，144 条被省略且无 id、无分页；把所有约定名字列全约 **23,800 码点，是预算的 4 倍**。
-
-改法不是"把预算调大"（12,000/24,000 的方案被否：缓存经济性与 lost-in-the-middle），而是：
-
-- 预算内只放**导航单元**（项目身份、约定预览、最近决策/踩坑、hot 层强约束/进行中）；
-- 索引提供 `statusesForPaths` 批量状态，2,000 条约定时 `buildBrief` 必须 <1 s，否则预览不发布；
-- 覆盖率记账 `{sections, considered, shown, omitted}` 必须满足恒等式，每页 ≤8,000 码点。
-
-实测结果：简报从 5,960 → **2,135 / 6,000** 码点；内联约定 37/176 → **5/176**（46 条 superseded、31 条 provisional 被排除）；最近 5 条决策/踩坑从 0/5 → **5/5**；分页 176/176 精确；warm 中位 **175.2 → 156.7 ms**。这些是单机描述性数字，不是跨机保证。
-
-### 2. 召回：先量词法天花板，再只加"可测增益"的通道
-
-冻结 200 查询语料（5 类 × 40，Cohen κ=0.893）上，词法基线 pooled P@3 **44.4%（71/160）**，in-gate 精度 20.1%，no-answer FPR 50.0%；失败模式是"候选集为空或错"。
-
-于是加入稠密通道，但融合前先立验收条件：P@3 ≥60%、exact 类不降、没有单类损失 >3pp、provider 关闭时与词法**逐字节一致**。加权 RRF（lexical 1.0 / dense 2.0 / k=60）+ 自适应词法守卫（top1 标题精确命中或 tokenHits ≥8 时保词法序）的结果：
-
-- pooled P@3 **44.4% → 61.25%（98/160）**；exact **96.9 保持**（去掉守卫会掉到 87.5，所以守卫是设计的一部分）；
-- paraphrase 53.1 → 84.4，concept 37.5 → 59.4，deictic 18.8 → 43.8，cross-lingual 15.6 → 21.9；
-- 生产模型 Qwen3-Embedding-0.6B 上 pooled P@3 **70.6%**，旧门只放行 23.3% → 召回门必须按数据重调，token 下限取 **6**（in-gate 39.8% / FPR 5.0%），弱匹配档落在 **cosine 0.55 + margin 0.02**（真实 promptRecall 重放覆盖率 **142/200 = 71%**）。
-
-被否决的方案也都留了记录：用稠密替换词法（exact P@1 0.531 vs 0.906）；无守卫 RRF；只看混合 rank 过门；线性混合（<53%）；sqlite-vec（1k 向量暴力 <1 ms）。后来还发现两个真实的工程问题：长提示被截断（86/200，P@3 70.6→61.9）→ 稠密查询改用完整文本并限 800 码点；词法查询计划全表扫 bm25（p50 202.5 ms）→ 一元 `+` 前缀 + 固定权重把词法 p50 打到 **22.3 ms**，混合 p50 降到 **121.2 ms**（残余约 99 ms 是一次 loopback embedding 往返）。
-
-明确没测的：线上触发率、900 码点注入预算的真实效果、cross-lingual/deictic 受候选召回限制的部分（gold 不在词法并集中的比例分别是 44% 与 37.5%）。
-
-**追问时怎么接上前文。** 提问里点明笔记标题，且自动召回只引用这一篇时，会话可以在多次追问之间保留来源。例如，切换话题后说“回到第一个问题”可以找回暂时搁置的来源。系统最多保留三个主题，回看距离不超过八个召回轮次。新增状态只保存摘要指纹、标题长度和轮次。定向查找只在本机当前绑定项目内进行，会重新核对来源并检查同名冲突。磁盘上的修订可以替换原摘录。对话中的更正可以中断续接，不会替你修改笔记。短笔记可用足每条 140 个字符的摘录额度。指代含糊、隐式换题或中断较久仍可能漏引或误引。需要明确区分时，请说出完整标题或用 `mem_search`。
-
-**怎样复核。** 说“把原文再贴一遍”能重新获取摘录，说“复盘刚才两条笔记”能把两份来源放在一起。两份摘录必须都通过复核，且能一起放进长度限额。原样重发的问题通常会被去重。明确指出“刚才那条记忆是错的”后，本次会话可以暂时停用有争议的正文及本项目内的同文副本，最多保留八份。正文变化后会重新检查。长期纠错仍需更新原笔记。开启混合检索后，指定返回某个主题时，如果某个近期来源的相似度明显领先，系统会用这个线索帮助识别同义说法。相似的内容也可能指向另一件事，执行前请核对原文。
-
-**自动召回如何取舍。** 当问题中出现可辨认的完整标题时，插件可以直接给出核实过来源的摘录。上轮只给过路径，下轮问得更具体时仍能补上正文。自动候选里，同项目、同类型、同标题且正文一致的副本只占一个位置。正文不同就提示对照原文，先给另一主题留出位置，再补充同名版本。过了 `review_after` 会提醒复查。候选接近且缺少词面支持，或重排结果反对弱匹配时，插件可以保持安静。用 `mem_search` 仍能主动查找，使用 `mem_read` 可核实原文。
-
-**整理如何跟上变化。** 旧向量不能为已修改的文件背书。整理器按日期重算到期提醒，分批检查文件时间与大小，在原有预算内重读变化的文件。启用自动审核时，待审项轮流获得检查机会。缺少用户事件支持的“用户明确要求替换”会降为推断，需要人工判断。免去目录页和自动摘要占用的候选位置，手动搜索仍可查到这些页面。原配置保持不变。向量服务返回 HTTP 504 时，插件会像处理本地超时一样拆小批次重试。单条超时就停止，冷启动可能需要更久。
-
-**默认模式怎样找到相关段落。** 一篇发布笔记可能在开头提到灰度发布，后面才写回滚镜像的保留期限。使用词法引擎搜索当前项目时，如果后面的段落覆盖了提问中更多不同的词，插件可以直接展示这一段。选段范围是已核验正文的前 16,384 个 UTF-16 代码单元。若多个优于原摘录的段落并列第一，在这部分正文中出现次数较少的查询词权重更高。新摘录来自一段连续原文，合并多余空白，最多 120 个码点，且不长于原摘录。采用新摘录前，插件会去掉两端被截断的非中日韩词，再检查一次匹配情况。完整短语命中与定向追问沿用原来的处理方式。摘录可能漏掉限制、例外或数值末尾，执行前请用 `mem_read` 核对原文。
-
-**统一记忆怎样补全自动摘录。** 问“批量上传附件的单个文件大小限制是多少”时，原先的摘录可能在“24”后截断。如果只有一条合格来源，且它就在当前目录，插件可以从同一句补回单位，显示“24 MiB”。插件先按原摘录长度确定入选来源和顺序。补全保留原文，只使用本轮剩余空间，单条补完后最多 120 个码点。原文定位不唯一、检测到冲突值或参数不符、跨目录、跨轮引用或需要警告时沿用原摘录。检查范围限于已核验的短正文，最多 16,384 个 UTF-16 代码单元。这一步在本机运行，无需模型。插件会检查标题与全文中的更正和冲突配置。即使是不相关的否定词或第二个数字，也可能让它放弃补全。重要数值请再对照原文。
-
-**按引文读上下文。** 摘录只说到“松针实验的盲测采用整批留出”，但你还需要下一句的阈值时，可以再调用一次 `mem_read(path=命中路径, view="excerpt", around="松针实验的盲测采用整批留出", maxLines=5, maxChars=1600)`。这一步会多花一次读取的上下文。只需要开头时，直接用 `fromLine=1`。
-
-复制一处唯一的正文，去掉展示时添加的标题和省略号。原始参数最多 512 个码点，去首尾空白并合并连续空白后为 8 至 160 个。大小写和标点要一致。不要同时给 `section` 或 `fromLine`。定位不到、出现多次、笔记解析失败或装不下完整引文时会拒绝。检查返回的哈希、状态和适用范围。旧记录本身不能授权现在的操作。首尾可能是部分行，目录为空，无续页提示。`maxChars` 限制紧凑 JSON，客户端的缩进和协议另计。
-
-**检索会保留什么。** 默认配置下向量服务关闭，项目搜索使用词法引擎。插件先核验候选文件，再为最终返回的结果生成展示文本。对于长笔记，插件可以只保留一小段内部备用摘录，避免结果一直占用整篇正文的内存。自动引用仍按原摘录判断资格和预留空间。若携带备用摘录的结果被改动了来源信息，插件会暂停展示这一批结果。重新搜索即可获取当前版本。
-
-**什么时候会调用可选的向量服务。** 被拒绝的搜索不会启动向量预热。有效搜索即使直接命中标题，也可能在后台准备后续查询所需的片段。搜索范围、笔记类型和历史筛选条件共同决定哪些片段可用。选择所有项目或包含历史会扩大范围。发送新片段和提交重排候选前，插件会再次核验来源。缓存尚未就绪时，首次弱匹配查询仍可能返回词法结果。
-
-离线验证可运行 `node scripts/bench-recall.mjs --lexical`。仅在希望把内置合成文本发给本机 8790 端口的 Qwen 服务时运行 `node scripts/bench-recall.mjs --embed sample.json`。随后用 `node scripts/bench-recall.mjs --replay sample.json [代码目录]` 在不同版本间重放同一批向量。
-
-在源码目录中，用 [LongMemEval-S 原始数据](https://github.com/xiaowu0162/LongMemEval)和一个未占用的输出路径运行 `node scripts/bench-session-retrieval.mjs longmemeval_s_cleaned.json results.json . both`，可以分别检查前五或前十条结果中找到至少一个、找齐全部所需会话的比例。把 `both` 换成 `user` 可以只用用户发言检索。要检查摘录里实际展示了哪些证据，可用 `scripts/bench-evidence.mjs`。这两项检查都不评价模型生成的答案。
-
-### 3. 失败记忆：只从"同轮 3 次硬失败 + 后来的成功/解释"里生长
-
-失败也会被记成记忆，但来源被卡得很死：同一轮里同一工具 **3 次硬失败**才进入候选；归档必须同时引用硬失败、之后同工具的已验证成功、以及用户/最终解释；`assertion: inferred`、`status: provisional`，根因**永不**标 `observed`。不复制工具输出、命令、路径或凭证。
-
-实测：同轮 3 次硬失败后，第 39 个 seq 注入了 **230 码点**的失败召回（<900 上限），8 条验收断言通过；候选停在收件箱（没有用户解释），根因保持未知。工具成功只证明"重试成功"，不被当成根因。
-
-### 4. 习惯学习：把不可靠的信号测死，把"不学"也当成结论
-
-这是仓库里最反直觉的一次证伪。第一版设计从 137 份真实会话日志（40 个根会话、107 个可用轮、178 条用户消息、6 个项目、67.9 天）里提取"工具偏好"，重放后发现 **294 次工具选择中 291 次（99.0%）没有出现在该轮用户消息里**——测到的是 agent 的默认行为；且 205/341（60%）信号只出现在一个项目，是项目属性而非用户习惯。衰减也救不了：67.9 天只有 2.26 个半衰期，而 9 条 `习惯：` 笔记里 **0 条 `observed`**。
-
-修正后的口径：只采信**跨会话复现的用户原话**。12 词持久指令词表里 ≥3 会话的 6 个候选，覆盖了全部 3 条真实跨项目习惯。噪声压测显示一次性提及的误提升率达到 **67%**，而把阈值提到 9 能清零噪声却会丢掉真实的习惯——所以防御从"调阈值"改成**隔离**：候选是 provisional + observed、不进简报，错了只多一条待审阅；75% 误提升上界被写进测试。语义分类器在 24 个标注样本上两次运行检出 7/8、5/8、误报 0/16——只证明方差，不是生产准确率。
-
-### 5. 写安全：事务引擎，而不是直接写文件
-
-所有写路径（六个工具、自动蒸馏、整理提案）共用同一套事务：
-
-1. 按 vault realpath 取整库锁（锁文件在 data root，不在 vault 内），未完成事务清单可恢复；
-2. 先写清单，再暂存全部字节并 fsync；
-3. 新文件用排他 `link()` 发布，旧文件同目录 rename 替换；改旧文件前把旧字节复制进 `_meta/.history/<txId>/`；
-4. 收据记录 txId、session/seq、动作、路径、前后 hash；同一 txId 重放幂等。
-
-边界：人类文件（`trust: owner`、没有插件所有权记录、或上次写入后又被编辑过）**永不被改写**，建议只能进 `收件箱/`；失败回滚只在"当前 hash == 本事务写入的 hash"时允许；崩溃后启动先恢复未完成事务。SIGKILL 探针实测：重启后回执恰好 1 条、无重复笔记 id、dry-run 零 vault 变更；一次性生命周期窗口与"进程退出后 job 仍 pending"等残余边界写进了 CHANGELOG 而不是 README 的"已完成"里。
-
-### 6. 工程门禁：让"没做过"无法写成"已完成"
-
-- 第一次跑 ESLint 就抓到已发布缺陷：`lib/vault.js:504` 引用了一个只被 re-export、从未 import 的 `TransactionError`，短路逻辑让一条注册表事务失败路径抛 `ReferenceError`（自 8c988dd 起、无测试覆盖）。
-- `engines.node >=22.22.2` 是实测结论：22.13.0 的 SQLite 3.47.2 **没有 FTS5**；22.22.2 / 25.9.0 有；22.14–22.21 未测。
-- `test/architecture.test.js` 检查实际导入图，要求无环且只允许向下层导入，同时检查各模块和整体的行数上限。
-- dogfood 真的会证伪 README：12 项清单 10 PASS，其中 F1 证伪了"首次写入自动绑定"的断言 → 新增自动绑定路径与 15 个用例，全套 558/558。
-- 每次发布都运行 `npm run check`（lint → format:check → types → prepack → 真实 tarball）。本次 `npm run pack:check` 实测归档包共有 137 个条目，其中 126 个是 lib 模块。
-
----
-
-## 查看和管理记忆
-
-在 **记忆** 面板里可以核对当前目录、搜索原文和检查索引。**设置** 里可以查看使用的库和插件配置。界面支持中英切换、浅色和深色主题。打开方式见[统一记忆预览](#unified-memory-preview)。
-
-### 统一记忆
-
-- **概览** 显示当前目录和历史联想状态。点数字可查看全部可见笔记、近 7 天更新或继承笔记。可以切换“类型”和“来源”，也可以点“记忆流向”中的色带同时筛选这两项。继承内容包括上级目录的笔记和项目共享规则。近 16 周的更新日历按每条笔记最后更新的日期计数，每条只计一次。点选日期会同步筛选列表和“逐条探索”中的圆点。悬停或用键盘聚焦圆点可预览标题，也可以点“换一条”随机浏览。点击圆点或标题会在当前范围检索。点“查看子目录进展”才会读取已核验的子目录。
-- **健康** 显示索引是否就绪、目录识别结果、历史联想状态，以及本次可见笔记中有有效更新日期的比例。点击日期分类可查看对应记录。两页统计都从最近至多 100 个候选中核对权限和原文，可能受响应大小限制。目录或授权变化后，请返回概览刷新。统一模式暂停整项目维护。
-- **检索** 默认在当前范围查找，先按状态筛选再分页，包括已采纳的决策和本地提案。选择“全部可见”可以扩大这次查询，仍遵守项目排除和私密规则。展开“匹配依据”可查看标题、词语和原文核验等可用信息。手动检索和自动召回各有用途，手动命中不能预测下一轮是否自动引用。
-- **设置** 按功能分组。Codex 独立面板另外提供记忆范围与钩子选项。第一次允许历史联想时全库确认一次。已有指针照常可用。统一模式下 Antigravity 内嵌设置为只读，请在本地设置面板修改。其他操作取决于宿主。
-
-### 旧项目模式和图谱
-
-旧项目模式保留项目级统计、最近 371 天的活动热图、增量与构成图、标签和时间轴。聚焦热图后可用方向键或 Home、End 读数，也可轻点日期。健康页的重新排队、整理热层、发布摘要、批准或拒绝提案仍须先预览再确认。项目未绑定时，手动输入的项目检索仍可回退到全部项目。
-
-图谱与其他页面共用标签和搜索框。中性节点、细连线、焦点颜色和初始缩放参照 [Obsidian 关系图谱](https://obsidian.md/help/plugins/graph)，已在桌面版 1.16.2 核对。拖动画布或按方向键平移，按住 Shift 可加速平移。滚轮或 `+` 和 `-` 可缩放，双击或按 `0` 查看全图。颜色组为空时，点 **颜色组 → 按记忆类型配色** 可恢复五组可编辑的预设。已有的自定义颜色组会保留。
-
-图谱用 D3 布局，Canvas 2D 绘制。窄侧栏里设置面板初始收起，只显示图标。统一模式下核验最近至多 200 个候选，显示可见笔记之间的链接，以及项目索引和目录索引中核验过的链接。目录节点只用通用名称，隐藏目标不会出现在图中。没有可核验链接的笔记仍会单独显示。
-
-### 演化：每一轮都由测量驱动
-
-- 2026-10-27 第一版视觉 "vault ledger" 第二天就被废除：衬线字体强加、Chrome 式 tab、重复的 idle 文案、假时间、自相矛盾的计数；随后是 2026-10-28 的现代重设计（42px 标签条、roving tabIndex、单一状态机、Windows CI + `.gitattributes`）。
-- 图表轮次都有像素/字节证据：树图标签预测低估字宽 32–52% → 修复后 659px 下 24/24 个标签有名字（修前 16）；`rx:2` 在拉伸坐标里切出零线缺口；KPI 四格中心从贴左修到 x=93.63；热图固定 53×371 格后 371 天 payload 13,910 B；round5 的 53/53 栅栏检查与 14,138 B 预算余量。
-- 图谱先修碰撞：1,236 节点/1,417 边时最小邻居距离中位数 51.85 → 恢复碰撞后 112.07；当晚整体替换为 Obsidian 同款模拟（偏差 0.000），代价是放弃 wasm/SAB 快路径。
-
-### 一次被实测否掉的实验：语义地图
-
-2026-11-03 尝试把 embedding 点云做成 PCA 二维投影，让用户"直观看到混合检索为什么变好"。真实 1,400+ 笔记上的测量：首次 semantic 调用 **1,315 ms**（预算 300 ms）、payload **174,915 B**（预算 48 KB）、PCA `explained` **0.0913**、渲染进程 RSS **1.3 GB / ~50% CPU**。用户在真实桌面试用后要求回退："加入语义本身让记忆搜索的效果变好了，但是可视化我实验了一下没啥必要。"
-
-回退只删可视化（`lib/semantic-map.js`、`lib/recall-trace.js`、`lib/graph-semantic.js` 及对应动作/客户端），**保留**混合检索与同一个提交里的通用标签密度护栏。这是"我们试过、量过、否掉"的例子，不是"没做过的想法"。
-
-### 截图
-
-概览实拍自使用临时示例库的 DSH 侧边栏，图谱使用示例笔记展示共用面板。独立面板使用同一套组件。深色健康页展示可见笔记的日期覆盖情况。
-
-![统一记忆概览，按笔记类型或来源筛选](assets/memory-overview-zh.png)
-
-![统一记忆的健康页与日期覆盖](assets/memory-health-zh.png)
-
-<details>
-<summary>展开查看项目模式、检索、设置和图谱</summary>
-
-![项目模式的活动热图和构成图](assets/memory-project-zh.png)
-
-![检索结果与匹配依据](assets/memory-search-zh.png)
-
-![记忆范围与钩子设置](assets/memory-settings-zh.png)
-
-![示例图谱中高亮的笔记及相邻节点](assets/memory-graph-zh.png)
-
-</details>
-
----
-
-## 架构：一个协议，三个适配器，一套事务引擎
-
-```mermaid
-flowchart TB
-  subgraph hosts["宿主：只负责接线"]
-    direction LR
-    dsh["DSH 宿主<br/>六个 mem_* 工具<br/>会话钩子：简报 / 召回<br/>插件页：面板、图谱、设置"]
-    codex["Codex<br/>MCP server、会话钩子、本地面板<br/>复用同一套 lib/ 与 vault"]
-    antigravity["Antigravity 插件<br/>多工作区 MCP server<br/>SessionStart / PreInvocation / PostToolUse / Stop<br/>aux-pane Memory sidecar + worker"]
-  end
-
-  subgraph libs["lib/：记忆协议的实现（依赖只能向下）"]
-    direction TB
-    entry["L8-L12 入口与装配<br/>lib/index.js apply：校验配置 -> 建服务 -> 注册工具 / 钩子 / 路由"]
-    orch["L5-L7 编排：读链、写链、整理<br/>brief · prompt-recall · capture · distill · curation · hot"]
-    domain["L2-L4 领域与策略（与宿主无关）<br/>memory · vault · transaction · pending · search · hybrid-recall · config · index-db"]
-    leaf["L0-L1 叶子与单域<br/>fs-atomic · pointer · frontmatter · paths · model-egress · model-transport"]
-  end
-
-  vault["Obsidian vault（唯一权威）<br/>Projects/&lt;项目目录&gt;/<br/>Decisions · Conventions · Pitfalls · Docs · Daily · Inbox<br/>_meta/hot.md · user.md<br/>纯 Markdown：人可读、可 git、可搜索"]
-  index["索引 / 运行态<br/>$DSH_HOME/data/obsidian-mem/<br/>index 数据库 · pending 队列 · locks · receipts<br/>可重建、可删除（pending 队列除外）"]
-  model["模型端点（默认关闭）<br/>distill.transport=http -> OpenAI 兼容 /chat/completions<br/>retrievalProvider + egress=remote<br/>凭据只配环境变量名；缺失不打开 socket；非 2xx 只报状态码"]
-
-  dsh --> entry
-  codex --> entry
-  antigravity --> entry
-  entry --> orch
-  orch --> domain
-  domain --> leaf
-  orch -->|事务写| vault
-  domain -->|读缓存| index
-  vault -.->|重建| index
-  leaf -.->|只有显式配置才出网| model
-
-  classDef authority fill:#fff7ed,stroke:#f59e0b,stroke-width:1.5px
-  classDef off fill:#f8fafc,stroke:#cbd5e1,stroke-dasharray:6 5
-  classDef band fill:#eef2ff,stroke:#b8c4f0
-  class vault authority
-  class model off
-  class entry,orch,domain,leaf band
-```
-
-三句话：
-
-1. **产品是 vault**，不是这个插件：`lib/` 只是把会话、模型与时序翻译成 Markdown 的适配器；索引和缓存都能重建，vault 是唯一权威。
-2. **两条可靠链路**：读链在会话开始与每一轮注入预算化导航与少量片段；写链把提交回合放进持久队列，用一次无工具调用的模型调用抽取决策/踩坑/约定，再经事务引擎落盘。
-3. **一套实现服务三个入口**：DSH 宿主插件（工具 + 钩子 + 可选 web 路由）、Codex（MCP server、`SessionStart` / `UserPromptSubmit` / `Stop` 钩子与本地回环面板）与 Antigravity（多工作区 MCP + 全生命周期钩子 + 原生 sidecar/应用面板 + 配置继承），没有第二套记忆实现。
-
-### 一次会话里的三次读、一条写链
-
-```mermaid
-sequenceDiagram
-  autonumber
-  participant U as 用户
-  participant H as DSH 宿主
-  participant R as lib 读链
-  participant V as Obsidian vault
-  participant W as lib 写链
-  participant M as 模型端点（默认关闭）
-  participant T as 事务引擎
-
-  Note over U,M: 读：会话开始与每一轮
-  H->>R: agent/session-start、agent/pre-step
-  R->>R: buildBrief 等索引就绪，最多 5 秒
-  R->>V: 读 _meta/user.md、hot 层、hub、约定预览、最近 5 条
-  R-->>H: 简报 <= 6,000 码点，装不下给 mem_brief 分页
-  R->>V: 每轮提示召回，<= 3 条 / 900 码点
-  R-->>H: 引用数据 + 来源标记 + 简短片段
-  H-->>U: 回合继续（注入失败 fail-open）
-
-  Note over U,M: 写：回合结束之后
-  H->>W: session/event -> turn/end
-  W->>W: 白名单投影 + 凭证扫描 + 合并空闲窗口
-  W->>W: pending 队列：job 先落盘（0600）再推水位
-  W->>M: 一次无工具调用（蒸馏，严格 JSON + evidence seq）
-  M-->>W: 候选 -> 校验与分流
-  W->>T: accepted 需用户确认，否则 provisional
-  T->>T: 整库锁 -> 清单 -> 暂存 fsync -> 发布 -> 收据
-  T->>V: 写入 Markdown，改旧文件前先存 _meta/.history
-  W->>V: index.refresh，索引只是缓存
-  Note over W,M: 无路由 / 无绑定 -> deferred；失败 -> 终态保留原始输出
-```
-
-| 路径 | 何时 | 预算 / 约束 | 失败方式 |
-|---|---|---|---|
-| 会话简报 | 会话开始，hot 变化时最多一次 delta | 6,000 码点上限（Tier-2 默认紧凑目标 1,800）；装不下给 `mem_brief` 分页 | fail-open，不阻塞回合 |
-| 每轮提示召回 | 每次 `agent/pre-step`，查询取真实用户消息 | ≤3 条、900 码点、摘要 ≤140；ACT-R/FSRS 会话衰减与哈希变更重激活 | 无内容 → 每会话最多一条弃权提示 |
-| 六个工具 | 模型主动调用 | 封闭契约：`mem_search / mem_read（view="full"\|"excerpt"） / mem_write / mem_log / mem_brief / mem_admin` | 返回结构化错误，不抛给宿主 |
-| 自动蒸馏 | `turn/end` 后进入队列 | 一次无工具调用；strict JSON + evidence seq；maxItems 12 | 无路由 → deferred；失败 → 终态保留原始输出 |
-| 事务写入 | 候选通过校验后 | 整库锁、暂存 + fsync、发布、收据 | 冲突 → 保留现状并停止自动写 |
-
-### 硬不变量（节选）
-
-| 不变量 | 为什么 |
-|---|---|
-| vault 是唯一权威，索引可重建 | 插件消失、索引损坏都不损坏记忆 |
-| 所有 vault 写入走事务引擎 | 崩溃可恢复、并发可检测、不覆盖人类编辑 |
-| 人类文件零修改 | 插件只能写自己的机器域；建议进 `收件箱/` |
-| 只写机器域（决策/约定/踩坑/任务态/文档），不写"关于用户"的洞察 | `_meta/user.md` 归用户；外部材料只链接，不摘要进记忆 |
-| 注入是带预算、带来源标记的**引用数据** | 防止 vault 内容被当成指令；超预算给分页而不是截断 |
-| turn/end 先落盘再调模型；成功后收据先写再删 job | 至少一次投递；重启不重复调用模型 |
-| 网络默认关闭；`egress: remote` 是显式决定 | 端点可以是本机或远端；默认不出网，凭据只以环境变量名出现 |
-| 六个工具是模型唯一接口，契约封闭 | 换 harness 不失语义；Codex 与 Antigravity 从同一份 `TOOL_PARAMETERS` 派生 |
-| 诊断内容无关、永不抛错 | 可分享给 issue，且不泄露正文/路径/查询/密钥 |
-| 架构与文件大小是测试，不是口头约定 | 无环、只向下、同层不互引；变胖要显式决定 |
-
-### 分层
-
-`lib/` 有 126 个模块，按 L0–L12 分层，依赖只能向下：入口与装配（L8–L12）→ 编排与后台任务（L5–L7）→ 领域与策略（L2–L4：memory、vault、transaction、pending、search、hybrid-recall、config、index-db）→ 叶子与单域（L0–L1：fs-atomic、pointer、frontmatter、paths、model-egress、model-transport）。层号与行数预算都由测试读取真实 import 图强制。
-
-### 三个入口
-
-| | DSH 宿主插件 | Codex CLI 适配器 | Antigravity 适配器 |
-|---|---|---|---|
-| 入口 | Cordis `apply`：工具、会话钩子、web 路由、客户端 bundle | MCP stdio server 与 `SessionStart`、`UserPromptSubmit`、`Stop` 钩子 | 多工作区 MCP server + `hooks.json`（`SessionStart` / `PreInvocation` / `PostToolUse` / `Stop`）+ 原生 UI sidecar |
-| 读 | 会话开始/每轮注入简报与召回 | Astra 默认按需查询 MCP，保留钩子用于兼容 | 同一 brief、`bindHint`、hot 增量/续页、`weeklyLintHint`、`promptRecall`、`FailureStreak` 与压缩后恢复 |
-| 写 | turn/end 后自动蒸馏 | 配置 HTTP 模型后由 `Stop` 自动采集，也可通过工具写入 | `Stop`（`NO_TOOL_CALL`）投影转录进 `$DSH_HOME/data/obsidian-mem/pending/`；sidecar `createQueueWorker` 经 HTTP 路由蒸馏 |
-| 面板 | 概览 / 图谱 / 健康 / 设置页 | 共用页面组件，通过本地浏览器打开 | Antigravity 面板承载概览 / 图谱 / 检索 / 健康 / 整理审阅与设置（写 `<dataRoot>/antigravity-config.json`，只读继承 DSH YAML） |
-| 共享 | vault 协议、事务与锁、检索策略、六个工具 schema、数据根、skill、frontmatter 词表 | 同左 | 同左 |
-
-新装或更新 Codex 插件时，在源码目录依次运行 `npm ci` 和 `node codex/install.mjs`。安装成功后默认在全局 `$CODEX_HOME/AGENTS.md`（通常为 `~/.codex/AGENTS.md`）中维护一段规程。传入 `--no-guide` 可跳过此次写入，`--remove-guide` 可移除未经编辑的规程块。直接执行 `codex plugin add` 只安装插件。新建会话后，`gpt-6.3-astra` 按需使用 MCP。已绑定项目缺少规程时，受信任的启动钩子可补充一次提示。
-
-运行 `node codex/panel.mjs`，在 **设置 → Codex 钩子** 中可暂停全部处理程序，或分别控制 SessionStart、UserPromptSubmit 和 Stop。开关不影响 MCP、全局指令和 Codex 信任。自动写入还需要信任并启用 Stop、开启采集和配置 HTTP 模型。
-
-通过宿主环境变量 `OBSIDIAN_MEM_RECALL_MODE` 可选择 `auto`（默认）、`autonomous`（不自动提供历史）、`assisted`（按宿主支持情况提供提示或失败辅助，无启动简报）或 `automatic`（完整兼容）。其他模型与宿主默认保留原有行为。智能体仍可调用获准的工具。切换这些模式不会修改写入权限和模型配置。独立的固定读取版本和可选的 Codex 预检见源码仓库的[适配器说明](codex/README.md)。
-
-### 存储位置
-
-| 位置 | 内容 | 是否权威 |
-|---|---|---|
-| 仓库根 `.obsidian-mem` | 四字段指针：`projectId` / `slug` / `displayName` / `schema` | 是（身份） |
-| vault（默认 `~/Documents/dsh-memory`） | `Projects/<slug>--<id8>/` 下的 Docs / Decisions / Conventions / Pitfalls / Daily / Inbox，`_meta/`、`Methods/` | **唯一权威** |
-| `$DSH_HOME/data/obsidian-mem/` | index、pending、locks、transactions、receipts、diagnostics、会话/路由状态 | 缓存与运行态，可删（pending 队列除外） |
-| DSH 会话持久状态 | 已注入/已展示路径、hot 版本 | 不存正文与 prompt |
-
----
+<h1 align="center">dsh-obsidian-mem</h1>
+
+<p align="center">
+  <strong>把项目决策、开发约定和踩过的坑写成 Markdown，下一次对话可以直接查原文。</strong><br>
+  DeepSeek Harness · Codex · Antigravity
+</p>
+
+<p align="center">
+  <a href="https://github.com/bonerush/dsh-obsidian-mem/releases/latest"><img alt="最新稳定版" src="https://img.shields.io/github/v/release/bonerush/dsh-obsidian-mem?label=stable&amp;color=26735b"></a>
+  <a href="https://github.com/bonerush/dsh-obsidian-mem/actions/workflows/ci.yml?query=branch%3Amain"><img alt="main CI" src="https://github.com/bonerush/dsh-obsidian-mem/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="#requirements"><img alt="Node.js ≥22.22.2" src="https://img.shields.io/badge/Node.js-%3E%3D22.22.2-417e38?logo=nodedotjs&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="MITNC-1.0 (MIT + No Claude)" src="https://img.shields.io/badge/license-MITNC--1.0-b4473c"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>　|　
+  <a href="#quick-start">快速开始</a> · <a href="#first-note">写入第一条记忆</a> · <a href="#privacy">隐私</a> · <a href="#how-it-works">原理</a> · <a href="#configuration">配置</a> · <a href="CHANGELOG.md">更新日志</a>
+</p>
+
+**“上次为什么把上传上限定在 24 MiB？”** 换了会话，甚至换了编程助手，你也可以让它找出当时的决定、理由和笔记路径。三个入口可以共用一个本地记忆库。你可以在 Obsidian 里打开笔记，用 Git 比较修订，也可以直接用文本编辑器阅读。
+
+<p align="center">
+  <a href="assets/memory-overview-zh.png"><img width="38%" src="assets/memory-overview-zh.png" alt="统一记忆概览，按类型和来源浏览笔记"></a>
+  <a href="assets/memory-graph-zh.png"><img width="57.4%" src="assets/memory-graph-zh.png" alt="图谱高亮选中笔记和相邻笔记"></a>
+</p>
+
+*示例数据。点击图片放大，或查看[搜索](assets/memory-search-zh.png)、[健康](assets/memory-health-zh.png)、[设置](assets/memory-settings-zh.png)和[项目概览](assets/memory-project-zh.png)。*
+
+<a id="quick-start"></a>
 
 ## 快速开始
 
 <a id="requirements"></a>
 
-### 环境要求
+需要 **Node.js ≥22.22.2** 和独立的本地目录，默认使用 `~/Documents/dsh-memory`。请避开 iCloud 等同步目录。Obsidian 和向量服务均可选。启用前先看[数据会发到哪里](#privacy)。
 
-| 依赖 | 要求 | 依据 |
-|---|---|---|
-| Node | `>=22.22.2` | 22.13.0 有 `node:sqlite` 但无 FTS5；22.22.2 与 25.9.0 实测通过；22.14–22.21 未测 |
-| DSH | `>=0.1.5-rc.2`（声明在 `engines.dsh`） | 本插件在 0.1.5-rc.2 ~ 0.2.1-rc.5 上验证；已安装的宿主不读该字段，它只是声明 |
-| Obsidian | 可选 | vault 是普通目录；不装 Obsidian 也能读写 |
-| 系统 | Windows / macOS / Linux | CI 覆盖 Ubuntu 与 Windows；macOS 走同一套便携路径。整理审批的 `O_NOFOLLOW` 保护仅 macOS/Linux，读写不受影响 |
+### DeepSeek Harness
 
-### 五分钟安装
+使用 DSH ≥0.1.5-rc.2 时，把 `web` 换成实际使用的配置名，然后运行
 
-1. **选一个专用 vault 目录**：本地磁盘（iCloud / 云盘路径会被拒绝），不要混入个人知识库。
-2. **先在一次性 profile 上验证**：
+```sh
+dsh plugin --profile web add github:bonerush/dsh-obsidian-mem
+```
 
-   ```sh
-   export DSH_HOME=$(mktemp -d)
-   dsh plugin --profile memcheck add github:bonerush/dsh-obsidian-mem
-   dsh --profile memcheck --dump-config | grep -n obsidian-mem
-   ```
+完全退出并重启 DSH，在插件列表中找到 `obsidian-mem`，再[试写第一条记忆](#first-note)。需要固定版本时，可以在 [Releases](https://github.com/bonerush/dsh-obsidian-mem/releases/latest) 下载稳定版附件。
 
-   期望输出包含 `- id: obsidian-mem` 与 `name: dsh-obsidian-mem`。生产环境建议按 commit 锁定：`...add github:bonerush/dsh-obsidian-mem#<commit>`。
+### Codex 或 Antigravity
 
-3. **装进实际使用的 profile**：
+这两个入口需要源码。已有检出目录时，直接在其根目录运行 `npm ci`。
 
-   ```sh
-   dsh plugin --profile web add github:bonerush/dsh-obsidian-mem
-   ```
+```sh
+git clone https://github.com/bonerush/dsh-obsidian-mem.git
+cd dsh-obsidian-mem
+npm ci
+```
 
-   本地仓库用 `"link:$PWD"` 作为依赖。
+| 入口 | 安装命令 | 安装后 |
+| --- | --- | --- |
+| [Codex CLI](codex/README.md) | `node codex/install.mjs` | 新建会话，在 Codex 中检查并信任所需的钩子。 |
+| [Antigravity](antigravity/README.md) | `node antigravity/prepare.mjs --install` | 加载插件，打开 **Memory** 面板，核对当前工作区。 |
 
-4. **完全重启 DSH**（插件只在进程启动时加载），并新建一个会话。
-5. **在 Obsidian 中打开 vault 目录**为仓库。插件第一次写入时才创建项目目录；不会改已有笔记或类型注册表，只在自己刚创建的目录里 `git init`（从不提交）。
+Codex 安装器默认向全局 `$CODEX_HOME/AGENTS.md`（通常是 `~/.codex/AGENTS.md`）添加一段托管说明。若不希望修改全局说明，安装时加 `--no-guide`。独立面板可用 `node codex/panel.mjs /工作目录的绝对路径` 启动。终端打印的本机地址含临时凭据，请勿转发。
 
-### 验证是否生效
+<a id="first-note"></a>
 
-| 检查 | 期望 |
-|---|---|
-| 插件已挂载 | 插件列表有 `obsidian-mem` 行 |
-| 默认模式下项目已绑定 | 第一次 `mem_write` / `mem_log` 会绑定一个无指针的 Git 仓库；读永远不会自动绑定；非 Git 目录在显式 `mem_admin` 绑定前只读 |
-| 简报已注入 | 每会话一次，≤`briefBudgetChars` |
-| 默认模式的热层续页 | ≤2 次自动续页，不改变会话生成 |
-| 默认模式的约定预览 | 按持久锚点轮换；176 条约定的 vault 能在多次会话里看全 |
-| 召回 | 每轮最多 3 条匹配笔记，≤900 码点 |
-| 中文检索 | 单字与多字 CJK 查询都能命中 |
-| vault 文件 | 是真实可打开的 Markdown，不是数据库导出 |
+## 写入第一条记忆
 
----
+在临时 Git 仓库里试一次。先用 `mem_admin(action="bind", mode="show")` 核对目录和绑定。默认项目模式下，首次明确要求的 `mem_write` 或 `mem_log` 可以在仓库根目录创建 `.obsidian-mem` 指针。只读查询不会创建指针。普通目录可用 `mem_admin(action="bind", mode="local")` 手动绑定，或开启[统一记忆](#unified-memory-preview)。
+
+**会话一，保存决定**
+
+> 请把这条测试决策写进项目记忆。单个附件上限为 24 MiB，原因是要给 25 MiB 的网关请求上限留出表单开销。写完告诉我笔记路径。
+
+**会话二，在同一项目新开对话**
+
+> 查一下项目记忆。单个附件最多多大？为什么？请引用原文并给出路径。
+
+**验证结果**　两次给出的路径应指向 `Decisions/` 下的同一份 Markdown 笔记。打开笔记，核对 **24 MiB 是附件限制，25 MiB 是整个请求的限制**。找不到时，让助手先用 `mem_search` 搜标题或关键词，再用 `mem_read` 读取命中的路径。
+
+<a id="privacy"></a>
+
+## 隐私与写入控制
+
+**笔记保存在本地。** 引用、简报和提醒进入对话后，可能随请求发送给会话模型。
+
+- `autoCapture=false` 可关闭新的后台采集，仍可明确要求工具读写。DSH 可使用宿主模型进行蒸馏，Codex 和 Antigravity 需要单独配置 HTTP 模型。Codex 还需要启用并信任 `Stop` 钩子。
+- 向量服务默认关闭。普通项目模式下，启用该服务可能发送查询和笔记片段。统一记忆预览使用本机词法检索。
+
+后台采集会先在本机队列保存筛选过的用户消息、最终回复、工具名、成败和有限的路径信息。原始工具输出、参数和推理内容不进入这份记录。疑似含凭据的消息会跳过，检测仍可能漏掉秘密。请勿把凭据写进对话。直接使用 HTTP 蒸馏或向量服务时，`egress: loopback` 只接受字面地址 `127.0.0.1` 或 `::1`。确认允许向远端发送这些数据后再选 `remote`。直接使用 HTTP 蒸馏或向量服务时，`egress: loopback` 只接受字面地址 `127.0.0.1` 或 `::1`。确认允许向远端发送这些数据后再选 `remote`。
 
 <a id="unified-memory-preview"></a>
 
 ## 统一记忆预览
 
-在 Codex 独立面板（`node codex/panel.mjs /工作目录的绝对路径`）的**设置 → 统一记忆**中，为已存在的库开启一次即可。现有安装默认关闭。下方的本机命令可管理同一设置。DSH、Codex 和 Antigravity 使用同一用户、数据目录和记忆库时共用选择，无需按目录配置。
+多个目录可以共用一个库，各自保留进度。在 Codex 独立面板选择 **设置 → 统一记忆**。已有安装默认关闭。三个入口使用相同本机账户、数据目录和记忆库时共用这项设置。
+
+**跨项目联想和新目录自动采集需要分别授权。** 允许联想后，其他项目符合条件的踩坑和已采纳决定可能作为带来源的参考进入当前对话。私密笔记、约定、待办和原始日志不参与这种联想。只有插件按范围过滤，有文件访问权限的人仍可直接读取 Markdown。
+
+旧客户端和旧模式可能忽略项目排除和私密范围。依赖这些设置时请勿混用。降级前先停写，保留库、私有数据目录、队列和回执。
+
+<details>
+<summary>目录归属、命令行设置和回退步骤</summary>
 
 | 打开的目录 | 新笔记写到哪里 | 继续工作时能看到什么 |
 |---|---|---|
@@ -402,17 +128,89 @@ node lib/context-cli.js --vault "/记忆库的绝对路径" status
 
 **回退前**先停止写入，保留库、队列、收据和本机设置。使用 `disable` 清除三个开关并恢复旧行为，笔记和指针原样保留。旧客户端和旧模式可以直接读取私密笔记，也不执行项目排除。依赖这些限制时请避免混用。中断的范围任务须留给兼容的工作进程处理，降级前请核对任务状态。
 
+</details>
+
+<a id="how-it-works"></a>
+
+## 记忆如何读写
+
+三个入口共用六个工具和一套[记忆协议](skills/obsidian-mem/references/protocol.md)。
+
+```mermaid
+flowchart TB
+  D["DeepSeek Harness"] --> M["共享记忆工具"]
+  C["Codex · MCP"] --> M
+  A["Antigravity · MCP"] --> M
+  M -->|搜索| I["本地 SQLite 索引"]
+  M -->|保存| T["事务写入"]
+  T -->|先保留旧版本| V["Markdown 记忆库"]
+  V -->|重建| I
+  V -->|核对原文| M
+```
+
+| 你的操作 | 插件如何处理 |
+| --- | --- |
+| 接着上次的工作 | `mem_brief` 提供项目导航。默认简报预算为 6,000 个 Unicode 码点，每轮自动召回另有 900 个码点，最多 3 条。 |
+| 核对依据 | `mem_search` 查找候选，`mem_read` 按路径、章节或唯一引文读取。摘要可能省略单位和例外，执行前请核对原文。 |
+| 保存决定或日志 | `mem_write` 写结构化笔记，`mem_log` 追加日志。修改前保留旧版本，发现手工编辑冲突时停止覆盖。 |
+| 检查结果 | 用 `mem_admin` 查看绑定，在项目模式下还可检查索引和任务。面板可查看来源、关联笔记和待审提案。投递回执只说明内容已送达。 |
+
+笔记保存在记忆库的 `Projects/<slug>--<id8>/` 下。SQLite 索引可由笔记重建。`$DSH_HOME/data/obsidian-mem/` 还保存目录映射、队列、回执和锁，请勿整目录删除。
+
+<details>
+<summary>一轮 DSH 对话中，简报、引用和后台写入怎样衔接</summary>
+
+```mermaid
+sequenceDiagram
+  participant H as DSH
+  participant R as 记忆插件
+  participant V as 本地记忆库
+  participant M as 蒸馏模型
+  H->>R: 会话开始或用户提问
+  R->>V: 核对范围内的原文
+  R-->>H: 返回简报或相关摘录
+  opt 已启用采集且允许记录
+    H->>R: 回合结束
+    R->>R: 筛选内容并写入本机队列
+    opt 存在可用模型路由
+      R->>M: 请求提取候选笔记
+      M-->>R: 返回候选和依据
+      R->>V: 事务写入通过校验的笔记
+      R->>R: 刷新索引并保留回执
+    end
+  end
+```
+
+</details>
+
+<details>
+<summary>检索评测与复现方法</summary>
+
+在[冻结的 200 条查询](docs/validation/retrieval-hybrid-2026-11-02.md)中，使用相同的新筛选规则，混合检索提高了 P@3，也增加了延迟和无答案问题的误报。下表是当时的离线实验，使用 1,361 篇笔记和本机 multilingual-e5-small 模型。
+
+| 检索方式 | P@3 | 无答案误报率 | 延迟中位数 |
+| --- | ---: | ---: | ---: |
+| 关键词 | 44.4% | 2.5% | 307.7 ms |
+| 混合 | 61.25% | 5.0% | 444.6 ms |
+
+另一项[摘录评测](docs/validation/memory-evidence-2026-12-26.md)固定笔记排序和长度预算，在 1,145 道 LoCoMo 问题上比较选段方法。改进后，显式搜索摘录覆盖标注话轮的题数从 84 增至 408。这些实验只测检索和摘录，无法预测当前版本在你的项目中的回答准确率。[复现步骤](docs/validation/memory-evidence-reproduce-2026-12-26.md)
+
+</details>
+
+<a id="configuration"></a>
+
 ## 配置
 
-### 在插件页修改
+在 DSH 插件详情页的配置区核对记忆库路径、采集和上下文预算。`bindHint` 控制未绑定提示，`autoCurate` 控制自动整理触发。项目模式下，可在 **健康 → 待审阅** 或通过 `dsh-obsidian-mem-review --vault <path> <id>` 审批提案。
 
-DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采集与整理 / 上下文预算 / 模型蒸馏 / 检索 / 其他）。保存写入 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，约 1–2 秒重载；页面开关是 `enabled`，不在表单里。
+<details>
+<summary>高级设置、配置文件和默认值</summary>
+
+DSH 插件详情页保存到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，约 1–2 秒重载。插件启用状态 `enabled` 由宿主页面管理。
 
 - 由 home 层 `$DSH_HOME/cordis.patch.yml` 提供的行会覆盖 profile 行，此时页面只读。
 - 补丁层**不深合并**：内联 `config:` 必须写全对象（包括 `distill`）。
-- 未知键是加载错误，不是 no-op。
-
-### 关键字段
+- 含未知字段的配置无法加载。
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
@@ -435,83 +233,31 @@ DSH 插件详情页的"配置"区可以编辑宿主配置字段（基础 / 采�
 | `indexBackend` | `auto` | `auto` 在 FTS5 不可用时退回 scan 并报告；`sqlite` 会显式失败 |
 | `ignoreGlobs` | `[]` | 只支持 `*` / `**` / `?` 与路径字符；绝对路径、`..`、否定、花括号/字符类会被拒绝 |
 
-整理提案的批准路径：面板"健康 → 待审阅"、终端 `dsh-obsidian-mem-review --vault <path> <id>`、或有界自动复核。自动整理**不得**静默合并/归档/supersede/删除源笔记。
+</details>
 
----
+<a id="troubleshooting"></a>
 
-## 隐私边界
+## 常见问题
 
-- **发送前先落盘**：whitelist 投影（真实用户消息、最终回复、工具名 + 成败、有界文件路径）先在 `$DSH_HOME/data/obsidian-mem/pending/` 以 0700/0600 落盘，再调用模型；原始会话记录不进 vault。
-- **不发送**：插件注入、推理块、原始工具输出、工具参数、子 agent 转录、凭证文件、环境变量。
-- **凭证擦洗**：确定性扫描会**整条跳过**看起来像凭证的消息并记录；不是穷举，未识别的秘密仍可能到达模型。
-- **目的地**：只有配置的模型路由或会话上一次记录的路由；没有路由就 deferred，不默认调用；无遥测。
-- **出网**：`egress: loopback` 只接受字面 `127.0.0.1` / `::1`；`remote` 是显式决定，会在检索诊断里记录。端点拒绝内嵌凭证、query、fragment；从不跟随重定向；非 2xx 只报状态码，不回显上游正文；密钥经 `redactSecret` 从错误/诊断/日志中清除。
-- **面板**：只读基线；只有五个 preview → confirm 写操作能写；loopback / same-origin 栅栏（含 `dsh-app://` 代理）。
-
----
+| 现象 | 先检查 |
+| --- | --- |
+| 新会话没有简报 | 检查当前目录、绑定和钩子设置。Codex 在 `gpt-6.3-astra` 下默认按需查阅，自动钩子需要信任。 |
+| 搜不到笔记 | 核对搜索范围和 **健康** 页的索引状态。确认索引就绪后再试。 |
+| 写入停了 | 检查手工修改冲突。在项目模式下用 `mem_admin(action="jobs")` 查看队列。缺少模型路由的后台任务会推迟。请保留队列。 |
+| `vault-cloud-managed` | 把专用记忆库放在本地磁盘，确认文件已完整下载。 |
 
 <a id="honest-limits"></a>
 
-## 诚实边界
+此插件面向单用户本机环境。文件检查与打开之间仍有时间差，硬链接和绑定挂载可能无法识别。自动召回可能漏掉同义说法或指代不明的问题。更多已知限制和未验证项见[更新日志](CHANGELOG.md)。
 
-以下边界都是设计的一部分，写出来是为了让启用写入前能判断：
+<a id="development"></a>
 
-- 索引只是缓存，vault 才是事实来源；索引可删、可重建，但 data root 里的 pending 队列不能随便删。
-- vault 必须在本地磁盘：iCloud / CloudStorage 会被拒绝（无数据占位符读取不安全，同步客户端可能把占位符误读成删除）；已知边界只声明 macOS 的两个根，未知 provider 会暂停并报告。
-- Obsidian 的 `.obsidian/types.json` 属性注册表**无法离线读取**：预检只能看到笔记字节里的类型，最多读前 64 KiB，并报告上限。
-- 日期永远不来自 mtime/ctime/birthtime；索引只用 mtime+size 作为过期提示。
-- 硬链接/bind mount 不可见，`lstat` 与 `open` 之间存在 TOCTOU 窗口；事务用排他创建、替换前校验 hash、修改前快照、冲突时停止来自动兜底。威胁模型是单用户本地，不是多租户沙箱。
-- 语义检索受候选召回限制：cross-lingual 与 deictic 类别的 gold 不一定在词法并集里；`sparse` 找不到索引从未匹配到的同义词；900 码点注入路径尚未在真实会话中测量。混合召回的线上触发率、near-miss 频率、弱匹配阈值在其他模型上的适用性都未验证。
-- 回执是"已投递"的观察，不等同于"模型已注意"；面板写操作是 preview-confirmed，不是两阶段提交（60 秒内重放可用）；跨进程锁是全仓库最少测试的部分。
-- 未验证清单的唯一权威位置是 `CHANGELOG.md`（1.0.0 的 *Known limitations and remaining risks* + 每个 Unreleased 条目）。README 不重复、也不穷尽它们。
+## 开发
 
----
-
-## 故障恢复
-
-| 症状 | 先看 / 处理 |
-|---|---|
-| `vault-cloud-managed` | vault 在云盘路径；换到本地磁盘 |
-| 文件被系统 offload | 该文件的更新暂停，不会被写成空；恢复到本地后重试 |
-| bootstrap 时报属性类型冲突 | 插件不会改笔记 frontmatter；按提示修属性或换目录 |
-| 写入冲突 / generated block hash 冲突 | 保留现状、停止自动写；手工合并后重试 |
-| 检索 not-ready | `mem_admin` 的 index status / rebuild；vault 不动 |
-| job failed | `mem_admin` jobs + retry；`too-many-items` 是终态但保留原始输出，提高 `maxItems` 后重试不会重新调模型 |
-| job deferred | 无路由 / 无绑定 / 校验拒绝；每个空闲窗口重试 |
-| 崩溃后 | 启动时先恢复未完成事务；锁文件损坏可手删单个锁；死锁持有者按 pid 自动回收 |
-| hot-over-capacity | `mem_admin` hot status → hot compact；仍满则提高 `hotCapacityChars` |
-| 仓库拒绝写入 | remote 不匹配 / projectId 冲突 / worktree 兄弟目录：`mem_admin` bind show / retain / fork；插件从不自动改指针 |
-| 普通目录只读 | `mem_admin` bind local |
-| 记忆静默缺失 | 用 `mem_admin` 的 bind show 查看当前目录和原因。默认模式的首次写入可绑定 Git 仓库。统一模式请检查范围和库设置 |
-| 整理提案一直待审 | 设计如此；`dsh-obsidian-mem-review --vault <path> <id>` 或面板"健康 → 待审阅" |
-| 简报像是旧的 | 客户端缓存；下一次完整扫描重建 |
-
----
-
-## 开发与发布
-
-```sh
-npm ci                  # 按 lockfile 安装
-npm test                # 临时 DSH_HOME + node --test test/*.test.js
-npm run check           # lint → format:check → types → prepack（套件 + pack 契约）→ pack:check（真实 tarball）
-npm run prepack         # 只读：套件 + 包契约，不构建、不启动 Obsidian
-```
-
-- `npm run types` 是**逐文件棘轮**：只有 `tsconfig.json` 登记且带 `// @ts-check` 的文件被检查，`test/repo-hygiene.test.js` 保证两个列表一致。
-- 导入关系须遵守 `test/architecture.test.js` 中的 L0–L12 分层约束。变更单文件或整体行数上限时需复核。
-- 发布不是 `npm publish`：release 是 git tag + GitHub Release。`release.yml` 先跑 `npm run check`，问远端"这个版本是否已有 tag"；没有就 bootstrap 打 tag、发 Release（tarball `dsh-obsidian-mem-<version>.tgz`）；有则拒绝没有真实 Unreleased 条目的 lib/ 变更，自动 bump 补丁并移动 CHANGELOG。自 1.0.0 起，六个工具名/参数、vault 协议与配置键是 SemVer 兼容承诺。
-- README 双语对等：`README.md` 与 `README.zh.md` 同一次改动一起改，然后 `git hash-object README.md README.zh.md` 回填 `README.i18n.yaml`。
-
----
+在源码目录安装依赖后，运行 `npm test` 执行隔离测试，或用 `npm run check` 做完整检查，包含实际打包验证。
 
 ## 许可证
 
-MIT。图谱 worker 内打包的 D3 模块（`d3-force` / `d3-quadtree` / `d3-dispatch` / `d3-timer`）为 ISC，许可声明收集在 `lib/graph-worker.LICENSE`；力导向参数移植自 Obsidian 1.14.4 的 D3 fallback，出处与测量见 `docs/obsidian-graph-source.md`。
+本项目自有内容采用 [MITNC-1.0（MIT + No Claude）](LICENSE)。第 2 条将 Anthropic 及条款列明的关联方、代表和系统排除在授权范围之外。独立用户为自身且与 Anthropic 无关的目的使用本项目时，可自行选择工具，也可按条款商用。再分发时须保留声明并传递排除条款。
 
-## 更多文档
-
-- [`docs/guide/`](docs/guide/README.md)：一小时项目指南（概念、架构、会话、存储、可靠性、排障、Codex）
-- [`antigravity/README.md`](antigravity/README.md)：Antigravity 适配器总览、DSH 配置继承与本地安装（`node antigravity/prepare.mjs --install`）
-- [`docs/p0-compatibility.md`](docs/p0-compatibility.md)：宿主事实测量（会话、事件、`ctx.llm`、注入时序）
-- [`CHANGELOG.md`](CHANGELOG.md)：每个版本的能力与未验证清单
-- [`docs/dogfood-results.md`](docs/dogfood-results.md)、[`docs/smoke-results.md`](docs/smoke-results.md)：端到端运行记录
+[上游协议原文](https://github.com/the-shop/mitnc/blob/v1.0/LICENSE) · [Lucide 与 Feather 声明](LICENSE) · [D3 声明](lib/graph-worker.LICENSE) · [报告问题](https://github.com/bonerush/dsh-obsidian-mem/issues)
